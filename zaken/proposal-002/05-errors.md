@@ -261,14 +261,22 @@ ParseError`.
 The policy belongs to the allocator, as in Sutter's P0709 §4.3. P0709 notes
 that LEWG voted 20-11-0-0-0 for `bad_alloc` to terminate by default, and
 Midori found recoverable allocation "rarely used".
-- **Growth through `in alloc` aborts on exhaustion**, whatever the allocator.
-  Programs therefore never write `try` for allocation, and error sets never fill
-  up with `AllocError`. bsum's `fails ConsoleError | AllocError` becomes
-  `fails ConsoleError`. So does a `spawn` that cannot reserve its task stack
-  ([design/10-runtime](design/10-runtime.md) §7.3).
-- **Code that must survive exhaustion** (servers with budgets, embedded) uses
-  explicit fallible APIs: `list.TryPush(x) fails AllocError` and `arena.TryNew(v)
-  fails AllocError`. Fallibility is visible exactly where it is handled.
+- **The allocator's `Failure` type decides (D-211).** Every allocating API is
+  declared once, `fails A.Failure`, with `A` the container's or the `in` slot's
+  allocator type. There are no `Try…` twins.
+- **Abort class.** `Heap`, `GeneralPurpose` and arenas over them have
+  `Failure = Never`: exhaustion aborts inside the allocator
+  (`PanicKind.OutOfMemory`), the substituted set is empty, and callers write no
+  `try`. An untyped `in alloc` is always of this class (D-210), so most programs
+  never write `try` for allocation. bsum's `fails ConsoleError | AllocError`
+  becomes `fails ConsoleError`. A `spawn` that cannot reserve its task stack
+  also aborts ([design/10-runtime](design/10-runtime.md) §7.3).
+- **Reporting class.** Code that must survive exhaustion (servers with budgets,
+  embedded) chooses an allocator whose `Failure` is `mem.OutOfMemory` (a struct
+  with `requested` and `align`): `FixedBuffer`, `FallibleHeap` or `Failing`. The
+  same APIs then report it, and the signature that propagates it names
+  `A.Failure`. Fallibility is visible exactly where the program chose it
+  ([design/16-memory-control](design/16-memory-control.md) §3.2).
 
 ## 5.8 Cancellation is a failure
 
@@ -495,7 +503,8 @@ export func Main(args: str[], in alloc): int {
 ```
 
 The Zaken version has three differences:
-- `AllocError` is gone, because heap exhaustion aborts.
+- `AllocError` is gone: `mem.OutOfMemory` appears only where the program
+  chooses a reporting allocator (D-211).
 - Semicolons, trailing commas and Allman braces are gone.
 - Cancellation is named before the wildcard arm (ZK0419) and exits with 130.
   Otherwise the meaning is unchanged.
@@ -557,7 +566,7 @@ behind depends on the type, so each Std must-finish type documents one class:
 - The `FileWriter` of [04-memory](04-memory.md) §4.2 is **destructive** as
   written: its `Create` truncates the destination, so "no partial commit" on
   abandonment is not true of the file. It becomes the safe pattern, writing a
-  temporary file and renaming it in `Finish` (request R-M3).
+  temporary file and renaming it in `Finish` ([04-memory](04-memory.md) §4.2).
 - A panic is abandonment without even `Drop` (§5.15). The safe class still
   holds for the destination; only the temporary file is left behind.
 

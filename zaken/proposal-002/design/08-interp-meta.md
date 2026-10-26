@@ -212,7 +212,7 @@ pub struct Allocation {
   its address taken, or (in Oracle mode) has a type whose layout contains a pointer. Those locals live in a stack
   allocation, and the rest are `Immediate`. This is the main reason Const mode can meet its speed target.
 - **The evaluation arena.** `meta.Arena` (D-170) is an allocator value of the compile-time-only type
-  `meta.EvalArena`. Its allocations are `EvalArena` allocations: never freed during the evaluation, so a
+  `meta.EvalArena`: static class, `Failure = Never` (§7.3). Its allocations are `EvalArena` allocations: never freed during the evaluation, so a
   `meta.Freeze` view into them (§7.9) stays valid, and released or interned when the evaluation ends.
 - **Interning.** At the end of an evaluation, `ConstValue = { bytes, relocs: Vec<(offset, Reloc)> }` interns every
   allocation reachable from the result as a read-only static allocation, hashed by content. A `Reloc` targets an
@@ -446,9 +446,15 @@ amortized: run-length init masks, and range maps with cached last lookups.
 
 ### 7.3 Unsafe code at compile time (D-174)
 
-- **Allocation.** Std's allocators call the `HeapOp` intrinsic (12-std I13), which the interpreter backs with emulated
-  `Heap` allocations; `meta.Arena` backs `EvalArena` allocations. Arena page pools and counted handles are ordinary
-  Zaken code over those intrinsics, so a `List[T]` built in a `const` runs the same code as at run time.
+- **Allocation (D-170, D-214).** Compile-time code allocates through `meta.Arena`, a value of `meta.EvalArena`: a
+  **static-class** allocator (D-104), a zero-size handle naming the evaluation's arena, with `Failure = Never`.
+  Exhaustion is the evaluation's byte-budget error (§7.14, D-179), never an abort of the compiler. Compile-time
+  evaluation reaches no heap: `Page.Os()` is refused (ZK0620), so `Heap`, `GeneralPurpose` and `Page` cannot be built
+  in Const mode. Std's allocators over `meta.Arena` (arenas, `Bump`, `FixedBuffer`) call the `HeapOp` intrinsic
+  (12-std I13), which the interpreter backs with one emulated block per call, so provenance holds per block
+  ([16-memory-control](16-memory-control.md) INV-MEM-9). Arena page pools and counted handles are ordinary Zaken code
+  over those intrinsics, so a `List[T, meta.EvalArena]` built in a `const` runs the same code as at run time. Oracle
+  runs of Std tests use the test's `mem.Test` root instead.
 - **Raw pointers.** Pointer arithmetic and raw reads and writes are checked by §7.2 in every mode.
 - **What Const mode refuses:** `extern` calls and `extern "C" var` accesses (ZK0620); `spawn`, `StackSwitch` and clock
   or environment intrinsics (ZK0620).
@@ -658,6 +664,25 @@ The reflection API is Std code in `std/meta` over **one** intrinsic, `MetaQuery(
 section, or one of three evaluation-local operations (`Log`, `Freeze`, `Site`). `MetaEmit` (I24) is used only by the
 quote materializer. New queries are new `MetaOp` selectors, never new intrinsics.
 
+**The generated op table (D-320).** One `MetaOp` selector per distinct query name; a selector dispatches on the
+handle's kind, so `Name` serves every handle type. The 1.0 table has **48** selectors (D-221's unit):
+
+| Group | Selectors | Read-set entry |
+| --- | --- | --- |
+| Shape | `Fields`, `Cases`, `Payload`, `HasPrivateFields` | `Shape` |
+| Names | `Name`, `QualifiedName`, `Kind`, `Index`, `IsExported`, `Module`, `MakeName` | `Item` |
+| Types | `Type`, `Params`, `Bounds`, `IsParam`, `Apply`, `Result`, `Fails` | `TypeOf`, `Item` |
+| Properties | `IsView`, `IsCopy`, `NeedsDrop`, `IsLocal`, `IsNoAlloc`, `IsNoPanic` | `Props`, `Item` |
+| Layout | `SizeOf`, `AlignOf`, `OffsetOf` | `Layout` |
+| Attributes | `Attribute`, `Has`, `Attributes`, `WithAttribute` | attribute-list hash |
+| Conformance | `Implements`, `As`, `AsFunc` | conformance answers, `Item` |
+| Module and collectors | `Decls`, `Collect`, `EntryDecl`, `EntryValue` | `ModDecls`, `collect` section |
+| Build inputs | `Target`, `TargetHas`, `Option`, `Mode`, `Embed` | `Target`, `Option`, declared input |
+| Evaluation-local | `Log`, `Freeze`, `Site`, `SiteArg`, `SiteLiteral` | none |
+
+`meta.Error`, `meta.AllOf` and `meta.AnyOf` are Std code over these selectors and need none of their own. A new query
+adds a row here and one to 12-std I23's count in the same change.
+
 **Compile-time-only types** (D-170). The handle types below and `meta.EvalArena` exist only at compile time. A
 function whose declared signature mentions one is compile-time-only; a run-time body that calls it or names such a type
 is ZK0627 at that call or name. Mono never sees them, because no run-time root can reach them.
@@ -866,7 +891,9 @@ fail ordinary type checks in its deferred parts. Every such error carries the D-
 1. A top-level `$(G(args))` is a splice site, known right after parsing.
 2. Its output declarations enter `GenDecls`. A name clash with a source declaration or another output is ZK0651.
 3. `meta.Module().Decls()` excludes every splice output (INV-INT-10), so no splice can observe another and splice
-   order is unobservable.
+   order is unobservable. It returns the view `ModuleDecls` = `DeclTable` ∪ `GenDecls`, in the order that
+   [03-resolve-interfaces](03-resolve-interfaces.md) §4.3 fixes for S3: source declarations, derive heads and
+   constructed declarations in source order.
 
 **The `GenDecls` layer** (D-178). `DeclTable` stays a function of syntax (INV-RES-1). Generated declarations live in a
 separate S3 query:

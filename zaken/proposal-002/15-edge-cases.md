@@ -13,9 +13,12 @@ here. Every Zaken block below is a corpus case; its first line is its verdict.
 ```zaken
 // corpus: reject ZK0120
 // Zaken proposal
-let price = prices.Get("apple")!          // a view of a map value: borrows `prices`
-prices.Insert("pear", 3)                  // ZK0120: exclusive access while `price` is live
-Use(price)
+func Demo(change prices: Map[String, int], in alloc) {
+    let price = prices.Get("apple")!          // a view of a map value: borrows `prices`
+    prices.Insert(String.From("pear"), 3)     // ZK0120: exclusive access while `price` is live
+    Use(price)
+}
+func Use(p: view int) {}                      // a sink: the argument is a use
 ```
 
 **Verdict: rejected.** This is the same class as iterator invalidation: a map
@@ -23,7 +26,7 @@ insert can rehash and move values. Possible fixes:
 - copy the value (`let price = prices.Get("apple")!.Clone()`);
 - reorder the code;
 - for `Copy` values, `prices.GetCopy("apple")`, whose `?V` result takes rule G
-  alone and so does not borrow the map (R6, R7; `GetCopy` is requested from Std).
+  alone and so does not borrow the map (R6, R7; `GetCopy` is declared in [design/12-std](design/12-std.md) §4.3).
 
 ### Returning a view from a function that also allocates
 
@@ -104,8 +107,8 @@ tasks. `AtomicShared[Cell[T]]` is rejected, because `Cell` is `local` and
 `AtomicShared` requires `Shareable`. A `Shared` capture makes the lambda's
 function type `local` (R24), which never coerces to `take (Event) => void`
 (ZK0132), so the `local` registry spells its field type
-`local take (Event) => void`; that spelling is requested from the syntax writer
-(design/02). The diagnostic names both options.
+`local take (Event) => void`, the `FuncType` spelling of
+[design/02](design/02-syntax.md) §4.4. The diagnostic names both options.
 
 ### Recursive data with sharing (a DOM-like tree with parent pointers)
 

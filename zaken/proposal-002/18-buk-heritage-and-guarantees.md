@@ -8,8 +8,11 @@ approving Zaken:
    borrow-defect class of the October audit and every process failure maps to a
    Zaken mechanism, a design ID, and a gate or test that catches a regression
    (§18.2).
-3. **Can it be built?** Estimated line counts per crate, compared with Buk, the
-   estimated Std size per layer, and the critical path (§18.3).
+3. **Can it be built?** Estimated line counts per crate and per bucket, compared
+   with Buk in the same buckets, the estimated Std size per layer, and the
+   critical path (§18.3).
+4. **Which Buk guarantees survive?** Every guarantee, kept, weakened or dropped,
+   with the reason (§18.4).
 
 Status: Zaken proposal. **Every size in §18.3 is an estimate**, not a
 measurement. Design IDs (`INV-…`, `REQ-…`, `DEL-…`, `TEST-…`) refer to the
@@ -42,13 +45,13 @@ Buk repository.
 | `scratch N as t { }` bounded storage | ledger rows S07 | `mem.Scratch(N)` in Std | A library type, not syntax |
 | `@cleanup` (infallible) separate from fallible `Finish` | `language/ownership.md:109-171` | `Drop` plus `@must_finish` types with `Finish(take self)` (04 §4.2) | One attribute; no `use`, no five dispositions |
 | `defer` | ledger `lang.lexical-defer-copy-actions` | Same | Must be `fails Never`; runs masked |
-| Panic versus Trap; nothing unwinds across C | `language/failure.md:185-204` | `panic` aborts; nothing unwinds anywhere | Trap becomes an implementation detail |
+| Panic versus Trap; nothing unwinds across C | `language/failure.md:185-204` | `panic` aborts and runs no cleanup; nothing unwinds anywhere (05 §5.15, D-136) | Trap becomes an implementation detail; Buk's Panic ran cleanup, Zaken's runs none (§18.4 row G3) |
 | One Iterator protocol with `for` | `lib/Std.Kernel/src/kernel.buk:191-247` | `Iterator` plus `Cursor` for lending items | Cursor added for line readers (H10c) |
 | `view struct` | `language/borrowing.md:11-37` | Same | One dependency set per view value |
 | Borrow inference inside bodies, no lifetime syntax | `language/borrowing.md:42-67` | Same ([04](04-memory.md)) | Boundaries declared, not inferred |
 | `Shared[T]` / `Weak[T]` | ledger `lang.shared-weak` | Std types ([design/12-std](design/12-std.md) §4.3) | Library code, not compiler intrinsics |
 | `@derive(Eq, Hash, Ord)` | ledger `lang.derive` | `@derive(…)` with derivers written in Zaken (08 §8.5) | No compiler-known derive |
-| Reasoned `unsafe "reason" { }` | ledger `lang.c-ffi-core`; 300 run files | Same (04 §4.10) | The formatter rejects filler reasons |
+| Reasoned `unsafe "reason" { }` | ledger `lang.c-ffi-core`; 300 run files | Same (04 §4.10) | An empty or filler reason is a `zaken check` error (ZK0030); the formatter stays total (D-66) |
 | `extern` FFI with link attributes | `lib/Std.Sys.Console/src/linux.buk:15-17` | `extern "C"` with `captures errno` / `captures LastError`; linking in the manifest | Error capture is part of the declaration |
 | Literal text constants | PR67 (TEXT-CONST-001) | `const Greeting: str = "…"` | — |
 | Explicit discard `_ =` | PR67 (SYNTAX-ERGO-001) | Rule R7 (05 §5.2) | — |
@@ -117,8 +120,8 @@ belong to several classes.
 
 | Failure (Buk evidence) | Zaken mechanism | Design IDs | Gate or test |
 | --- | --- | --- | --- |
-| **Evidence bloat**: 9.44M tracked assessment lines, 36× the compiler | Evidence store outside git; one-line summaries | INV-PROC-6; REQ-PROC-6 | `zaken dev check` |
-| **Ceremony**: Tier C on most compiler code; receipts on every landing; 15,684 lines of harness | Two tiers; milestone receipts only; harness ≤ 5,000 lines; P3 findings never block | INV-PROC-3; REQ-PROC-5; 14 §7.2 | `review_floor`; TEST-A5 |
+| **Evidence bloat**: 6,029 assessment files; ≈ 5.57M text lines, ≈ 21× the compiler (9.44M "lines" with binaries) | Evidence store outside git; one-line summaries; the evidence budget of [design/14](design/14-process.md) §7.6 | INV-PROC-6; REQ-PROC-6 | `zaken dev check` |
+| **Ceremony**: Tier C on most compiler code; receipts on every landing; 15,684 lines of harness | Two tiers; milestone receipts only; harness ≤ 5,000 lines; P3 findings never block; each Buk artifact kept, dropped or replaced in the ceremony audit (14 §7.12) | INV-PROC-3; REQ-PROC-5; 14 §7.2 | `review_floor`; TEST-A5 |
 | **Depth before breadth**: 54% of commits BORROW or PERF, Std flat | Flagships and the deliverables matrix | INV-PROC-10; 14 §4.3 | Standing exit checks |
 | **Carried red tests**: 466 known golden reds per wave run | No expected-failure mechanism | INV-TEST-1 | The runner; `zaken dev check` |
 | **Stale instruction files**: a 168K-line claim for a 259K-line compiler | Generated agent context from measured numbers | INV-PROC-8; 14 §7.9 | TEST-A10 |
@@ -130,84 +133,171 @@ belong to several classes.
 | **Writer rotations**: 31 rotations and 47 handoffs in one sprint | Owner modules small enough for one agent's context | INV-X-9; 14 §7.3 | TEST-A4 |
 | **Reviews as the only defect finder** (11 of 22; test layers 0) | Each finding names the mechanical layer that should have caught it, which is then added | INV-PROC-9; REQ-PROC-8 | Defect ledger per milestone |
 
-## 18.3 The implementability budget (estimates)
+## 18.3 The implementability budget (order of magnitude)
 
-### 18.3.1 Compiler and tools, per crate
+**Everything in this section is an order-of-magnitude estimate (E)**, except
+the Buk figures, which are newline counts at `3cf422e1c` (D). Lines of Rust at
+1.0 exclude tests, generated code (the catalog rows, generated AST views) and
+data files (the `explain` database).
 
-Lines of Rust at 1.0, excluding tests, generated code (the catalog rows,
-AST views where generated) and data files (the `explain` database). **These
-are estimates.** The reasoning column gives the basis for each.
+### 18.3.1 Compiler and tools, per crate (the workspace of D-197)
 
-| Crate | Estimate | Reasoning |
+| Crate | Estimate (E) | Reasoning |
 | --- | ---: | --- |
 | `zaken_base` | 4–6K | IDs, arenas and the interner (≈ 1.5K), spans and files, wrappers over the `blake3` crate, the work pool (1–2K), budgets and counters |
-| `zaken_diag` | 6–9K | Data model, code registry (≤ 250 codes), JSON schema and serialization, the human renderer, SARIF mapping. The `explain` entries are data, not code |
-| `zaken_syntax` | 12–18K | Lexer with the newline rule (≈ 2K); a recursive-descent parser for a grammar with 36 keywords (6–8K; rust-analyzer's parser for a larger grammar is of the same order); lossless tree (≈ 1.5K); formatter (3–5K; gofmt is of this size); foreign-idiom recovery (≈ 1K) |
-| `zaken_sema` | 30–45K | Index and resolution (6–8K); signatures, type properties and coherence (5–7K); `.zki` writer and reader with verification (3–5K, against Buk's ≈ 32K of projection code, because `.zki` holds declared facts only); body checking with local inference and no overloading (10–14K); generics checked once (3–4K); HIR and desugaring (3–5K) |
-| `zaken_mir` | 25–38K | MIR structures (≈ 3K); catalog generator (≈ 1.5K); lowering (7–10K); moves, drops and elaboration (4–5K); **borrow analysis 5–8K** against Buk's ≈ 33.5K, because the rule table has at most 30 rules and nothing is inferred across functions; must-finish, errors and task analyses (4–5K together); monomorphization (4–6K); release passes (2–3K) |
-| `zaken_interp` | 22–32K | The interpreter with an emulated provenance heap, shared with the oracle (15–25K, a Miri-class subset, [08](08-metaprogramming.md) §8.11); reflection (≈ 2K); `quote` and splices (3–4K); derive and splice drivers (1–2K) |
-| `zaken_codegen` | 25–40K | ABI and layout for three operating systems and two architectures (4–6K); Cranelift lowering (8–12K); LLVM lowering through its C API (9–13K); partitions, objects and linking (3–4K); debug information beyond what the backends emit (2–4K); intrinsic lowering and contracts C1–C5 (≈ 2K) |
-| `zaken_driver` | 30–45K | Query engine and persisted cache (7–9K); CLI and daemon (4–5K); LSP (5–7K) and MCP (≈ 2K); `query`, `outline`, `expand` (2–3K); build-program runner and `CImport` (4–6K, libclang-based); documentation generator (2–3K); `api diff` (2–3K); harness and gates (≤ 5K) |
-| **Total, compiler and tools** | **≈ 155–230K** | |
-| Test infrastructure (in `zaken_driver::testkit`) | ≤ 15K | Capped by [13-testing](design/13-testing.md) REQ-TEST-9 |
+| `zaken_diag` | 6–9K | Data model, code registry (≤ 250 codes), JSON schema and serialization, the human renderer, SARIF mapping |
+| `zaken_syntax` | 12–18K | Lexer with the newline rule (≈ 2K); a recursive-descent parser for 36 keywords (6–8K); lossless tree (≈ 1.5K); formatter (3–5K); foreign-idiom recovery (≈ 1K) |
+| `zaken_sema` | 36–54K | Index and resolution (6–8K); signatures, type properties and coherence (5–7K); `.zki` writer and reader (3–5K, against Buk's ≈ 32K of projection code); body checking (10–14K); generics checked once (3–4K); HIR and desugaring (3–5K); `cimport`, raw import and the safe generator (6–9K) |
+| `zaken_mir` | 25–38K | MIR structures (≈ 3K); catalog generator (≈ 1.5K); lowering (7–10K); moves, drops and elaboration (4–5K); **borrow analysis 5–8K** against Buk's ≈ 33.5K; must-finish, errors and task analyses (4–5K); monomorphization (4–6K); release passes (2–3K) |
+| `zaken_interp` | 22–32K | The interpreter with a provenance heap shared with the oracle (15–25K); reflection (≈ 2K); `quote`, splices, type construction and collectors (3–4K); derive drivers (1–2K) |
+| `zaken_codegen` | 16–27K | ABI and layout for three OSs and two architectures (4–6K); the attribute table (≈ 1K); Cranelift lowering, kept only if the M2 shoot-out keeps it (8–12K); partitions, objects and linking (3–4K); debug information (2–4K) |
+| `zaken_llvm` | 11–16K | LLVM lowering over the C API (9–13K); release pipelines, ThinLTO and PGO (2–3K) |
+| `zaken_driver` | 13–18K | Query engine and persisted cache (7–9K); inputs, actions and generated files (2–3K); `cc` and the `.pc` reader (2–3K); the build-program runner (2–3K) |
+| `zaken_tools` | 8–12K | `query`, `outline`, `expand` (2–3K); `api diff` (2–3K); the documentation generator (2–3K); `audit` (1–2K); `explain` and the format command (≤ 1K) |
+| `zaken_server` | 11–14K | Daemon, socket and watching (4–5K); LSP (5–7K); MCP (≈ 2K) |
+| `zaken_cli` | 1–2K | Argument parsing and dispatch |
+| **Compiler and tools** | **≈ 165–246K** | |
+| `zaken_testkit`, `zaken_lattice` | ≤ 20K | Harness ≤ 5K and test infrastructure ≤ 15K, of which the lattice ≤ 6K ([13-testing](design/13-testing.md) REQ-TEST-9) |
 
-### 18.3.2 Compared with Buk
+### 18.3.2 Bucketed against Buk (R10-8)
 
-- **Buk today:** 259,305 lines of F# (tracked, excluding 176K lines of F#
-  tests), for a front end, a bound tree, HIR, MIR with five phases, the borrow
-  machinery, `.bki` projection, one LLVM backend and a compile host.
-- **What Buk does not have**, which Zaken's estimate includes: a formatter,
-  an LSP server, an MCP server, a MIR interpreter with a provenance oracle,
-  compile-time execution beyond scalar `const`, reflection, `quote` and
-  splices, a second backend, `api diff`, a test runner and a documentation
-  generator. Together these are roughly 55–80K of the Zaken estimate.
-- **The like-for-like comparison** is Zaken's base, diagnostics, syntax,
-  semantics, MIR, the LLVM half of code generation, and the query engine with
-  the CLI: about **100–150K lines, roughly 0.4–0.6× of Buk's 259K**. This is
-  an estimate against a measurement. Rust is also usually more verbose per line
-  than F#, which, if anything, understates the difference in design size.
+Buk's 259,305 tracked F# lines, per project (`git ls-files src/<project>`,
+`.fs` and `.fsi`, newline counts, **D**), put in the same buckets as Zaken:
+
+| Bucket | Buk (D) | Zaken (E) |
+| --- | ---: | ---: |
+| **Compiler**, of which: | **259,305** | **165–246K** |
+| — base and diagnostics | 3,667 (`Buk.Base`) | 10–15K |
+| — syntax | 5,424 (`Buk.SourceSyntax`) | 12–18K |
+| — semantics (resolution, signatures, bodies, HIR, interface projection) | 122,559 (`Buk.Semantics`) | 36–54K |
+| — MIR and analyses | 76,087 (`Buk.Mir`) | 25–38K |
+| — code generation and LLVM | 25,178 (`Buk.Codegen` 7,079; `Buk.Backend.Llvm` 18,099) | 27–43K |
+| — driver, host, project and client | 26,390 (`Buk.Compiler` 23,051; `Buk.Project` 2,344; `Buk.Client` 995) | 25–34K (driver, server, cli) |
+| — interpreter and compile-time execution | none as a project (scalar `const` lives in `Buk.Semantics`) | 22–32K |
+| — tools (`query`, `api diff`, docs, audit) | none as a project | 8–12K |
+| **Runtime** | inside Buk's Std (`lib/Std.Runtime`); the scheduler is not built | ≈ 8K of Zaken in `std/task` ([12-std](design/12-std.md) §9) plus ≈ 1K of per-target assembly |
+| **Std** | 9,167 lines of Buk in 39 files | ≈ 108K of Zaken besides the runtime (12-std §9: ≈ 116K with it) |
+| **C++ bridge** | none (Buk's binding generator is F# inside the compiler) | ≈ 3K of C++ ([15-ffi-unsafe](design/15-ffi-unsafe.md) §2) |
+
+**The F#-to-Rust ratio is an assumption (U):** one line of F# does the work of
+1.0–1.5 lines of Rust in compiler code. Nothing in this proposal measures it.
+
+**What the comparison says, at order of magnitude.**
+- **Like for like** (base, diagnostics, syntax, semantics without `cimport`,
+  MIR, LLVM, driver and CLI) Zaken is ≈ 100–150K lines of Rust. At a ratio of
+  1.0 that is 0.4–0.6× of Buk; at 1.5 it is 0.25–0.4× of Buk's design size.
+  Either way it is the same order of magnitude, smaller.
+- **What Buk does not have**, which the Zaken total includes: a formatter, an
+  LSP and MCP server, a MIR interpreter with a provenance oracle, compile-time
+  execution beyond scalar `const`, reflection, `quote`, splices and type
+  construction, a possible second backend, `api diff`, header import and a
+  documentation generator: ≈ 65–95K of the estimate.
 - **Where the difference comes from:** borrow code 5–8K against ≈ 33.5K;
-  verification held to ≤ 10% (at most 15–23K) against ≈ 43.6K; two IRs against
-  four; no projection of inferred facts; no containers or intrinsic dispatch in
-  the compiler (25 intrinsics against 72 unary MIR operators).
+  verification held to ≤ 10% (at most 17–25K) against ≈ 43.6K; two IRs
+  against four; no projection of inferred facts; no containers or intrinsic
+  dispatch in the compiler (25 intrinsic identities, 142 selectors, against 72
+  unary MIR operators and spelling dispatch).
 
 ### 18.3.3 Standard library, per layer
 
-| Layer | Modules | Estimate (lines of Zaken) | Milestone |
-| --- | --- | ---: | --- |
-| Std seed | `core` lang items and basics | 3–5K (part of layer 1) | M2–M3 |
-| Layer 1 | `core mem collections text fmt io fs os test`, plus the runtime core of `std/task` (≈ 6–9K of it) | 25–35K | M4 |
-| Layer 2 | `task time net log cli encoding/json hash meta build` | 20–30K | M5 |
-| Layer 3 | `net/tls net/http crypto compress regex math time/zones`, the rest of `encoding`, `collections`, `text`, `fs`, `ffi` | 35–55K | M6 |
-| **Total** | | **80–120K** | |
+The per-package estimate is [design/12-std](design/12-std.md) §9 (**E**,
+priced at Buk's measured Std rate of ≈ 1,450 lines per lane-week, **D**),
+after the D-218 cuts (TLS, HTTP/2, zstd encoding, Unicode normalization,
+AES-GCM and X25519, ≈ 25K) and with the allocator roster and stack-first
+containers added to layer 1 (≈ 9K).
 
-These follow the proposal's own estimate ([10-stdlib](10-stdlib.md) §10.7),
-which is derived from Go's and Zig's libraries for similar coverage. Buk's Std
-is 9,167 lines today.
+| Layer | Estimate (E) | Milestone | Frozen at (D-219) |
+| --- | ---: | --- | --- |
+| Std seed (`core` lang items and basics) | part of layer 1 | M2–M3 | — |
+| Layer 1: `core fmt mem collections text io fs os test` | ≈ 41K | M4 | M5 entry |
+| Layer 2: `task` (with the runtime), `time net log cli`, `encoding/json hash meta build` | ≈ 28.5K | M5 | M6 entry |
+| Layer 3: `net/http` (1.1), `crypto` without AES, `compress`, `regex`, `math`, `time/zones`, the rest of `encoding`, `collections`, `text`, `fs`, public `ffi` | ≈ 46.5K | M6 | M7 entry |
+| **Total** | **≈ 116K, ≈ 80 lane-weeks** | | |
+
+Buk's Std is 9,167 lines today.
 
 ### 18.3.4 The critical path
 
-```
+```text
+M0  DRV engine + store + synthetic benchmark ─► TEST corpus harness ─► budget and ID checker
 M1  BCK rule table ─► BCK prototype + TEST lattice + INT toy oracle ─┐      RT prototype (parallel) ─┐
                      SYN parser/formatter (may start) ───────────────┼──────────────────────────────┤
 M2  RES index/signatures/.zki ─► TYP bodies/HIR ─► MIR lowering + catalog ─► ANL moves/drops ─► INT interpreter
+                                                                    └─► CG + LLVM for the M2 subset ─► shoot-out
 M3  BCK loans on real MIR ─► ANL must-finish/errors/tasks ─► TEST lattices + INT oracle on real MIR ─► T1–T3
-M4  CG Cranelift + link ─► RT runtime in Std ─► STD layer 1 ─► flagship 1 (T4, T7, T8, T14)
-M5  INT reflection/quote/splices ─► STD layer 2 ─► flagship 2 (T6, T9)
-M6  CG LLVM ─► STD layer 3 ─► flagship 3 (T5, T10–T15)
+                                                             FFI raw layer (parallel)
+M4  CG whole language + link ─► RT runtime in Std (C10) ─► STD layer 1 ─► FFI calls + safe generator ─► flagships
+M5  INT splices, type construction, collectors ─► STD layer 2 ─► flagship 2 (T6, T9)
+M6  CG PGO, DWARF/PDB ─► tools (LSP, MCP) ─► STD layer 3 ─► flagship 3 (T5, T10–T15)
 ```
 
 - **On the critical path:** BCK (the M1 gate decides whether the language
   stands), RES and TYP (every later stage reads their products), MIR (the
   catalog), INT (oracle at M3, derive subset at M4, metaprogramming at M5), CG
-  (native code at M4), RT (the M1 decision and the M4 runtime) and STD (every
-  flagship).
-- **Off the critical path, in parallel:** the formatter after M1, DIAG's LSP
-  and MCP work (M6), the daemon, `api diff`, the documentation generator, and
-  the io_uring backend.
+  (native code from M2), RT (the M1 decision and the M4 runtime) and STD
+  (every flagship).
+- **Off the critical path, in parallel:** the formatter after M1, the FFI raw
+  layer at M3, the LSP and MCP work (M6), the daemon, `api diff`, the
+  documentation generator, and the io_uring backend.
 - **The largest schedule risk** is the M1 gate itself. If the view model needs
   more than 30 rules, or the lattice finds unsound acceptances that the rule
-  table cannot close, the fallbacks in [review-notes.md](review-notes.md)
-  ("Rule budget") apply before any compiler code is written. The second largest
-  is the runtime prototype; its fallback (an OS thread per task,
-  [design/10-runtime](design/10-runtime.md) §7.14) changes no program.
+  table cannot close, the pre-agreed D-Q1 list of
+  [design/14-process](design/14-process.md) §7.5.2 applies before any compiler
+  code is written. The second largest is the runtime prototype; its fallback
+  (F1, an OS thread per task, [design/10-runtime](design/10-runtime.md) §7.15)
+  changes no program.
+
+## 18.4 Buk's guarantees: kept, weakened or dropped (R15-3)
+
+Each row is a guarantee Buk gives or specifies today, with its Buk source, and
+what Zaken does with it. **Kept** means the same promise; **weakened** means a
+smaller promise or a tool answer instead of a checked one; **dropped** means
+no promise, with the reason.
+
+| # | Buk guarantee | Buk source | Zaken | Verdict and reason |
+| --- | --- | --- | --- | --- |
+| G1 | Safe code has no undefined behaviour | `language/constitution.md`; ledger `lang.borrow-core` | P1 ([02](02-philosophy.md)) | **Kept** as a goal. Neither language proves it: Buk has 22 wrong-code defects on `main`; Zaken's evidence is the M1 and M3 gates and the M7 proof |
+| G2 | Lifetime-free borrowing with relations inferred at every boundary | ledger `lang.borrow-core`, `lang.callable-result-relations` | Views declared at boundaries, inferred in bodies (D-Q1) | **Weakened.** Fewer programs are expressible (D-Q2: no borrowed views in owned structs); the boundary algebra was the main cost (01 §1.4) |
+| G3 | Cleanup runs on a panic | ledger `lang.panic-trap`; `language/failure.md:185-204` | `panic` aborts and runs no drop, `defer` or `Finish` in any task; the `OnPanic` hook runs once; exit code 101 | **Dropped** (D-136), departing from research/05 §1.2, which proposed infallible cleanup on panic. Reasons: unwinding costs every function that holds a droppable value (against D-94), and cleanup for one task still kills its siblings without cleanup. Mitigation: OS locks, the safe writers of `std/fs`, `OnPanic` |
+| G4 | Linear resources: `MustDrop`, `use`, `@cleanup`, fallible `Finish`, five failure dispositions | ledger `lang.mustdrop-use-static-cleanup`, `lang.fallible-take-disposition` | `Drop` plus `@must_finish` with `Finish(take self)` | **Kept, simplified.** The five dispositions are gone: cleanup on a failure edge is the ordinary drop |
+| G5 | Typed failure, visible `try`, failure sets, `try for` | ledger `lang.typed-failure`, `lang.try-marker`, `lang.failure-sets` | Same ([05](05-errors.md)) | **Kept.** Bare private `fails` inference and `From` on propagation are dropped (P3; NEW-RS05-3) |
+| G6 | Explicit allocation routing, no hidden global allocator | ledger `lang.allocation-routing` | `in alloc`, allocator totality (D-93), stack as first-class as heap (D-96) | **Kept and strengthened:** no implicit heap allocation anywhere, including closure environments |
+| G7 | No `Try…` twins of allocating APIs | `F:\Buk\std\charter.md:75` | Each allocating API is declared once, `fails A.Failure`; an allocator whose `Failure` is `mem.OutOfMemory` reports exhaustion (D-211) | **Kept** (it was adopted then reversed in D-96's first text; D-211 restores it). Enforced by the naming lint |
+| G8 | `noalloc`, `no_panic` and `no_trap` callable ceilings | `F:\Buk\language\callables.md:306` | `@noalloc`, `@no_panic`, declared and checked, never inferred (D-99, D-164, D-215) | **Kept, narrowed:** declared rather than inferred, and in 1.0 scoped to freestanding code and Std layers 0–1. Traps are not panics, as in Buk's `no_panic`/`no_trap` split. Gate: the M4 freestanding flagship |
+| G9 | `@no_suspend`: a function does not suspend | research/01:124 (attribute in use) | No suspension marking (P5); `zaken query blocks` and `effects` answer it (D-88) | **Weakened** to a tool answer. Zaken tasks are colourless, so suspension is not part of a signature |
+| G10 | Inferred execution class (Direct, Suspending, Selectable) with `await` | ledger `lang.async-core` | Colourless stackful tasks, no `await` (D-Q4) | **Dropped:** it was a body-inferred boundary fact (P3) |
+| G11 | Data-race freedom through six crossing facts and `@no_send` | ledger `lang.scoped-runtime-domain` | One `local` property plus the `Shareable` bound (D-Q18) | **Kept** with one fact instead of six |
+| G12 | Overflow traps | ledger `lang.complete-integers` | Traps in every build (D-Q9); D-194 lets a pure loop check once at exit | **Kept.** D-194 awaits owner ratification ([known-weaknesses](known-weaknesses.md)) |
+| G13 | Reasoned `unsafe` | ledger `lang.c-ffi-core` | `unsafe "reason" { }`; an empty or filler reason is ZK0030 from `zaken check`, and the formatter stays total (D-66) | **Kept.** This row corrects the former text of §18.1, which said the formatter rejected filler reasons |
+| G14 | Nothing unwinds across C | `language/failure.md:185-204` | Zaken panics never unwind into C (D-82) | **Kept** |
+| G15 | Source-free interfaces (`.bki`) with projected facts and generic capsules | ledger `lang.projection-core` | `.zki` with declared facts only; `inline` and `comptime` sections for generic and compile-time bodies | **Kept, narrowed:** nothing body-inferred is projected |
+| G16 | Explicit platform authority and per-machine grants | ledger `lang.explicit-platform-authority` | `unsafe`, `extern` and `@shareable` are listed by `zaken audit`; Std is trusted by package identity | **Dropped** as a gate (ceremony audit, [design/14](design/14-process.md) §7.12); the audit keeps visibility |
+| G17 | Disjoint mutable partition iteration (`GetDisjointMut`) | ledger `lang.exclusive-partition-iteration` | Split producers in the rule table (H8c, R19) | **Weakened:** only the split forms the table names |
+| G18 | Higher-kinded types, specialization, open sums, generative domains (designed) | ledger `lang.hkt`, `lang.specialization`, `lang.open-sums`, `lang.generative-domains` | None in 1.0 (OD-4, D-100) | **Dropped:** no users; large cost |
+| G19 | Generator iterators (designed) | ledger `lang.generator-iterators` | Struct iterators and `iter.FromFn` (D-Q14) | **Dropped** for 1.0 |
+| G20 | Recursive owned storage | ledger `lang.recursive-storage` | `Box[T, A]` with the forwarded allocator | **Kept** |
+| G21 | Callable environment disposal, `must_drop` callables | ledger `lang.callable-environment-disposal` | Owned `take` lambdas; an environment above four words needs an explicit allocator (D-61, D-96) | **Kept,** with the allocation visible |
+| G22 | Deterministic work-budget replay as a caching invariant | `compiler/query-engine.md:40-47` | Exact work counters gated as invariants; no replay | **Dropped:** it was a Buk process cost (01 §1.4, cause 11) |
+
+**Honesty notes.**
+- **The "0.03%" parity figure** (research/09 line 255: "parity with Rust within
+  about 0.03% of functions") is over-precise for a census of one sample. The
+  supported claim is "about the same annotation burden as Rust". Research/09 is
+  not this writer's file; the correction is requested of its owner.
+- **Two small Buk miscounts**, now corrected in [01](01-buk-assessment.md)
+  §1.1: `Buk.Semantics` has 113 files, not 118, and `Buk.Mir` 48, not 55. The
+  line counts hold. Research/03's 56 `lib` files are 39 files plus 17 cache
+  directories, and its 259,473 compiler lines include untracked files; the
+  tracked figure is 259,305 (research/03 errata).
+
+**Both directions (R15-3).**
+- *Buk problems surviving under a new name.* Feature-like options: `build.Options`
+  exist, but a value derived from them may not appear in an exported
+  signature, constant or layout (D-46). Selector budgets: 25 intrinsic
+  identities carry 142 selectors, counted and published as such (D-221), not
+  hidden behind the identity count. Process ceremony: each Buk artifact is
+  audited in design/14 §7.12.
+- *Buk goods dropped.* Checked against `F:\Buk\language\` and
+  `status\language-capabilities.json`: the drops are G3, G10, G16, G18, G19
+  and G22, and the weakenings G2, G8, G9, G15 and G17, each with its reason
+  above. Nothing else is dropped.

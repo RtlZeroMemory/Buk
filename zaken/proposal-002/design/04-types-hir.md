@@ -278,10 +278,29 @@ hash of the canonical encoding), computed once on interning.
 4. **Untyped constants** (`const MaxLine = 4096`) have an untyped-literal type
    that adapts at each use like a literal. They are always signature-grade; a
    body-graded constant needs an explicit type (D-150).
-5. **Default type arguments** (D-105) are filled in by resolution before a
-   type is interned (03 §4.3), so S4 never sees an incomplete argument list
-   and `List[int]` is the same `TypeId` as `List[int, mem.Heap]`. Inference
-   never falls back to a default (§7.1 rule 4).
+5. **Default type arguments** (D-105, refined by D-210) are filled in by
+   resolution before a type is interned (03 §4.3), so S4 never sees an
+   incomplete argument list. In a type position an omitted trailing
+   allocator argument is `mem.Heap` (`List[int]` is the same `TypeId` as
+   `List[int, mem.Heap]`), except in the result type of a signature that
+   declares an `in` slot, where it is the slot's type (16 IN-4). In expression
+   position it is inferred from the `in` argument and never defaulted (IN-5).
+   Under `--runtime none` and in Std layers 0–1 the default does not exist
+   (ZK0174, with a fix-it naming an allocator). A non-stored allocator type as
+   a type argument, or a container whose allocator argument differs from the
+   `in` argument's, is ZK0177; a call that needs an allocator with none in
+   scope is ZK0173 (IN-3). Inference never falls back to a default (§7.1
+   rule 4).
+6. **The `in` slot** (D-210, 16 §3.2; `InSlot` is 03 §4.3). An untyped
+   `in alloc` gives the body the implicit type parameter `S: mem.Allocator`
+   with `S.Stored == S` and `S.Failure == Never`, and the last parameter
+   `alloc: view S`; a typed `in alloc: A` requires `A.Stored == A`. At a
+   call, S4 records `AllocArg::Forwarded` when no `in:` is written,
+   `AllocArg::Explicit` for `in: x` (a view of `x`, or of the temporary
+   `x.Retain()` when `x`'s type is not stored), and `AllocArg::Adapted` when
+   an argument whose `Failure` is not `Never` meets an untyped slot; S5 lowers
+   `Adapted` by building `mem.Aborting[…]` (L15 member `aborting`) at zero
+   cost, and `zaken lint` notes it unless written `.OrAbort()`.
 
 ### 4.2 The HIR
 
@@ -383,7 +402,8 @@ pub enum HirExpr {
     // compile time
     ConstIf { cond: ConstRef, then: BlockId, els: Option<ExprId> },   // both arms typed
     ConstMatch { scrutinee: ConstRef, arms: ListRange<ArmId> },
-    Quote { fragment: QuoteId, holes: ListRange<ExprId> },            // meta.Code (M4, D-57)
+    Quote { fragment: QuoteId, holes: ListRange<ExprId> },            // meta.Expr[T] for quote(e), meta.Code for item,
+                                                                      //   member and arm quotes (M4, D-57, D-172; §7.11)
     // concurrency
     Scope { handle: Option<LocalId>, body: BlockId },
     Spawn { scope: ScopeRef, task: ExprId },      // `task` is a Call or a Lambda; type Task[T, E]
@@ -391,7 +411,9 @@ pub enum HirExpr {
 
 pub struct HirArg { pub expr: ExprId, pub mode: ArgMode }
 pub enum ArgMode { Look, LookCopy, Change, Reborrow, Take, TakeCopy }
-pub enum AllocArg { None, Forwarded(LocalId), Explicit(ExprId) }
+pub enum AllocArg { None, Forwarded(LocalId), Explicit(ExprId),
+                    Adapted(ExprId) }   // a reporting allocator passed to an untyped slot; S5 wraps it in
+                                        //   mem.Aborting (L15 member `aborting`, D-210, 16 §3.2)
 pub struct FieldInit { pub field: FieldIdx, pub value: ExprId }
 pub enum Access { Shared, Exclusive }
 pub enum MatchMode { Look, Change, Take }
@@ -435,6 +457,9 @@ pub struct HirLambda {
     pub params: IdxRange<LocalId>, pub body: BlockId, pub fn_ty: TypeId,
     pub captures: ListRange<Capture>, pub owned: bool,   // `take (x) => …`
     pub fails: ErrorSetId,                               // inferred from the body (05 §5.5)
+    pub env_alloc: Option<LocalId>,  // owned lambda whose environment may exceed four words: the in-scope
+                                     //   `in` allocator that boxes it (D-201, D-222); lowering passes it as
+                                     //   `env_alloc` (05 §7.10); None when the environment fits inline
 }
 pub struct Capture { pub outer: LocalId, pub inner: LocalId, pub mode: CaptureMode }
 pub enum CaptureMode { Copy, Look, Change, Move }
@@ -744,6 +769,7 @@ S4 owns only typing, so each rule has one producer:
 | R7 discards | Emits `HirStmt::ImplicitDiscard` for an expression statement of a type other than `void`/`Never` without `_ =`, except `spawn` statements (07 §7.2) | **ZK0421**, from the `DiscardTemp` marker that lowering makes of it (05) |
 | `defer` | The deferred expression may contain no `try` that propagates out of it (structural error); its residual set is recorded | That the deferred expression's set is empty after handling |
 | must-finish | **ZK0422**: a must-finish type as a generic argument (§7.4 item 4, D-87) | **ZK0420** not finished; **ZK0423** captured by a non-spawn lambda |
+| projections | `fails A.Failure` (an associated-type projection, like `Iterator`'s `fails Error`) is admitted in a signature and substituted at each call; a member that substitutes to `Never` leaves the set. A `catch` arm matches an abstract member through a type-test arm (`e: A.Failure`) or a wildcard | `try` on a call whose substituted set is empty is accepted; `zaken lint` notes it (D-211) |
 
 ### 7.6 Desugarings (HIR output for each)
 
@@ -852,7 +878,18 @@ conn.Read(change buf))` take `f: change () => T fails E`. The lambda's type is
 every capture must be owned: C6). In 1.0 a `take` lambda may not mutate its
 captures, and a mutating lambda fits only a `change (A) => R` parameter
 (D-51). Its kind is the join of its captures' kinds (04 §4.5). The lambda's error set is the union of the residual sets of its
-body's propagating sites.
+body's propagating sites. A Copy capture is captured by `Look`, not by copy,
+when the body takes a borrow-mode view of it, and the body is checked against
+its environment as `like(self)`, so a lambda never returns a view of its own
+environment (D-110, ZK0126 from BCK).
+
+**Boxed environments (D-201, D-222).** An owned (`take`) lambda whose
+environment may exceed four words records in `HirLambda.env_alloc` the `in`
+allocator in scope that boxes it. That allocator's `Stored` must be owned
+(static or counted class) and its `Failure` must be `Never`; otherwise the
+lambda is **ZK0133**, with the fix-its "capture a view struct of four words or
+fewer" and "box explicitly with `Box.New(env, in: …)`". A borrowing lambda
+never allocates (D-115).
 
 ### 7.8 Other body-level checks owned by S4
 
@@ -883,8 +920,8 @@ body's propagating sites.
    member-name → interfaces index, then recorded conformance lookups: O(1)
    expected per call site. *Rejected:* Rust-style "trait in scope" imports (one
    more invisible rule); structural lookup (06 §6.6).
-3. **Obligation discharge**: direct lookup plus one-way head matching, depth ≤
-   64. *Rejected:* a general trait solver; coherence without overlap makes
+3. **Obligation discharge**: direct lookup plus one-way head matching, bounded
+   by the step budget of 03 §4.5 (ZK0223), not a depth. *Rejected:* a general trait solver; coherence without overlap makes
    search unnecessary.
 4. **Exhaustiveness**: Maranget's usefulness algorithm over the pattern matrix,
    with constructors from enum cases, `none`, literals (as infinite domains
@@ -897,6 +934,89 @@ body's propagating sites.
    hashing `TypeId` values (session-dependent).
 7. **Parallelism**: one pool task per body; no locks except the interner's
    sharded insert path. Lambdas are checked inside their enclosing body's task.
+
+### 7.10 The `@noalloc` and `@no_panic` check (D-99, D-164, D-215)
+
+Both facts are declared on a function or an interface member (03 §4.3
+`FnAttrs`) and never inferred. S4 checks each body that declares one against
+the **declared** facts of its callees, read through `SigEnv` and recorded, so
+a callee's body edit never re-runs the check; editing a callee's declared
+fact changes its `api` entry. The check runs once per generic body; an
+instance needs no check, because every call through a bound was checked
+against the bound's member (§7.4.1 has no row for it).
+
+| ID | Rule for a body declared `@noalloc` | Code |
+| --- | --- | --- |
+| NA-1 | The function declares no `in` slot | ZK0263 (S3, 03 §4.3) |
+| NA-2 | No call carries an `AllocArg` other than `None` | ZK0171 |
+| NA-3 | No C5 array-to-container coercion, no `HirLambda` with `env_alloc`, no `Spawn` | ZK0171 |
+| NA-4 | Every callee is declared `@noalloc`: `Callee::Fn` and `Method` by the item's `FnAttrs`, `Iface` by the bound's member, `Dyn` by the interface member. `Callee::Value` is rejected in 1.0 | ZK0171 |
+| NA-5 | Every value the body may drop (locals, temporaries, overwritten places) has `drop_noalloc` (03 §4.4 rule 5). A type parameter has it only when bounded `Copy` or `NoDrop` | ZK0171 |
+
+| ID | Rule for a body declared `@no_panic` | Code |
+| --- | --- | --- |
+| NP-1 | No `panic`, no run-time `assert`, no `!` on `none`, no other explicit panic source | ZK0172 |
+| NP-2 | Every callee is declared `@no_panic` (as NA-4); an `AllocArg::Adapted` argument is a panic source, because `mem.Aborting` aborts on exhaustion (D-215) | ZK0172 |
+| NP-3 | Every dropped value has `drop_no_panic` (as NA-5) | ZK0172 |
+| NP-4 | Traps (overflow, bounds, division by zero, stack overflow) are not panics and are allowed: Buk's `no_panic`/`no_trap` split (`F:\Buk\language\callables.md:306-308`); 1.0 has no `no_trap` | — |
+
+`@noalloc` means that no memory is obtained from an allocator (`Allocate`,
+`Resize`, `Remap`); freeing is permitted, and `Allocator.Release` is declared
+`@noalloc` in Std layer 0, so container drop glue is `drop_noalloc` (D-215).
+`Drop.Drop` is not `@noalloc`. A conformance member must declare every fact
+its interface member declares (ZK0116, S3, 03 §4.3); S4 then checks its body
+like any other. The layer-0 members that carry the facts are listed in
+[16-memory-control](16-memory-control.md) §3.7.
+
+```zaken
+// corpus: reject ZK0171, ZK0172
+@noalloc
+func Total(xs: int[]): int {
+    var t = 0
+    for x in xs { t += x }                       // accepted: an overflow trap is neither allocation nor panic
+    return t
+}
+
+@noalloc
+func Grow(change out: List[int]) {
+    out.Push(1)                                  // ZK0171: List.Push is not @noalloc
+}
+
+@no_panic
+func First(xs: int[]): int {
+    return xs.Get(0)!                            // ZK0172: `!` on none panics; write `xs.Get(0) ?? 0`
+}
+```
+
+### 7.11 Quotes and compile-time-only types (D-170, D-172)
+
+- **Quotes are checked once, at the quote** (D-172), as a generic body whose
+  parameters are its holes and `meta.Self`. `quote(e)` has type
+  `meta.Expr[T]`, `T` the type of `e`; the item, member and arm quotes have
+  type `meta.Code`. Each hole's type is its static description (the hole table
+  of [08-interp-meta](08-interp-meta.md) §7.10: expression, element-list,
+  statement-list (applied), type, field, name, case, binder, code and
+  constant holes, with what each assumes). S4 sets `QuoteTemplate.defers`
+  when a `meta.Name` is used as a reference or an expression of unknown type
+  is spliced; those parts are checked when the fragment is materialized. An
+  operation that needs a bound the hole's type does not carry is ZK0657; a
+  quote reference to a non-exported declaration is ZK0656 (INT block, emitted
+  by TYP).
+- **Compile-time-only types** (D-170). A function whose declared signature
+  mentions a `meta.*` handle type is compile-time-only. A run-time body that
+  calls one or names such a type is ZK0627 (INT block, emitted by TYP).
+- **Constructed declarations** (D-171) get their `TypeDef` from `GenDecls`
+  (03 §4.3, D-178); a `@derive` head on one follows D-173 like any other.
+
+```zaken
+// corpus: reject ZK0627
+import std/meta
+
+func Main() {
+    var t: ?meta.Type = none                     // ZK0627: a run-time body names a compile-time-only type
+    _ = t
+}
+```
 
 ## 8. Failure modes
 
@@ -971,11 +1091,27 @@ covers lowering of every desugaring (13-testing).
    throughput counters within 10%?
 10. Do file and function budgets hold (≤ 1,500 / ≤ 200 lines)?
 
-## 12. Open items
+### 11.1 Diagnostics allocated here (block ZK0300–ZK0399)
+
+| Code | Meaning | Section |
+| --- | --- | --- |
+| ZK0300 | A bound is not satisfied at an application (`Map[f64, V]` carries the fix-it `f64.Total()`, D-220) | §7.4 item 2 |
+| ZK0330 | Ambiguous member call: two or more candidates (fix: `I.M(x, …)`) | §7.3 step 5 |
+| ZK0340 | A growing instantiation cycle at the definition (D-156) | §7.4 item 8 |
+| ZK0341 | An expression over constant parameters in a type (`T[N + M]`, D-155) | §7.4 item 9 |
+| ZK0342 | A constant parameter of a type other than integer, `bool` or `rune`; or a negative concrete array length in a signature | §7.4 items 5, 9 |
+
+Five codes against the block's budget of 40. ZK0350–ZK0352, requested for
+registration by the first draft of this revision, are not allocated: the
+§7.10 check uses ZK0171 and ZK0172 (D-215, D-300). Codes in other blocks that
+S4 emits: ZK0030 (SYN); ZK0132, ZK0133, ZK0171–ZK0174, ZK0177 (0100 block); ZK0422 (ANL block,
+§7.5); ZK0610, ZK0627, ZK0656, ZK0657 (INT block).
+
+## 12. Resolved contradictions
 
 Contradictions found in 00 and the chapters, with the resolution this document
 applies. Every item is closed by 00 or by a decision in
-[../17-open-questions.md](../17-open-questions.md):
+[../17-open-questions.md](../17-open-questions.md) (D-89):
 
 1. **Closed (00 §3).** S6 keys include type properties: `props_digest`
    (INV-TYP-13), carried through MIR into S6 keys. 00 §3's S6 key column now

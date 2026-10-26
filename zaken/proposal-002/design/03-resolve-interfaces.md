@@ -97,7 +97,9 @@ pub fn member_candidates(scope: &ScopeChain, name: Symbol, rec: &mut ReadRecorde
     -> MemberCandidates;                       // from visible `N` entries (§4.7); recorded per name
 
 // zaken_sema::sig
-pub fn module_decls(m: ModuleId, target: TargetId, cx: &SigCx) -> Arc<ModuleDecls>;   // DeclTable ∪ splice outputs
+pub fn gen_output(site: GenSite, cx: &SigCx) -> Arc<GenOutput>;       // Splice(M, i) | Construct(decl) (D-178)
+pub fn gen_decls(m: ModuleId, target: TargetId, cx: &SigCx) -> Arc<GenDecls>;  // union of M's GenOutputs
+pub fn module_decls(m: ModuleId, target: TargetId, cx: &SigCx) -> ModuleDecls; // view: DeclTable ∪ GenDecls, not stored
 pub fn signature(item: ItemId, cx: &SigCx, rec: &mut ReadRecorder) -> Arc<Signature>;
 pub fn type_def(item: ItemId, cx: &SigCx, rec: &mut ReadRecorder) -> Arc<TypeDef>;
 pub fn interface_def(item: ItemId, cx: &SigCx, rec: &mut ReadRecorder) -> Arc<InterfaceDef>;
@@ -137,13 +139,14 @@ by its header hash plus that read set (INV-RES-13).
 | Fact | Produced here | Read from |
 | --- | --- | --- |
 | `DeclTable` | `index` (S2) | syntax trees (`zaken_syntax`) |
-| `ModuleDecls` | `sig` (S3) | `DeclTable`, splice outputs (S7, upstream-only) indexed as generated fragments |
+| `GenOutput`, `GenDecls` | `sig` (S3, D-178) | the `EvalResult`s of the module's splices and constructed declarations (S7, upstream-only), materialized as generated fragments |
+| `ModuleDecls` | a view, not a product | `DeclTable` ∪ `GenDecls` |
 | `Signature`, `TypeDef`, `InterfaceDef`, `ConstDef`, `ErrorSet`, `DepSpec`, `WriteBack`, `Passing` | `sig` (S3) | `ModuleDecls`, imported `api` entries, `EvalResult` |
 | `TypeProps`, `PropsScheme` | `props` (S3) | `TypeDef`s, imported `api` and `layout` `P` entries |
 | `InstanceProps` | **computed only by `props::instance_props`**; cached as a fact by `zaken_mir::mono` (S8) and called directly by S4/S6 on generic types | `PropsScheme`, argument props, resolved type-function results |
 | `ConformanceIndex` | `coherence` (S3) | `ModuleDecls` conformance heads, imported `api` |
 | `.zki` `api`, `collect`, `tooling` sections | `zki` (S3) | the facts above |
-| `.zki` `inline`, `comptime` payloads | `zaken_mir::zki_body` (05-mir), after S5 of the module's bodies | — (opaque to this crate; hashed here) |
+| `.zki` `inline`, `comptime` payloads | `zaken_mir::zki_body` (05-mir §4.9): the product `ModuleBodies`, after S6b of the module's bodies (D-200) | — (opaque to this crate; hashed here) |
 | `.zki` `layout` payload | `zaken_sema::layout` (D-56), S3 | — (opaque; hashed here) |
 | `EvalResult` | `zaken_interp` (S7) | demanded by `sig` through `EvalRequest` |
 
@@ -154,8 +157,8 @@ section by `zaken_sema::layout` (D-56), each as
 driver. The container, sorting and hashing stay here, so there is one encoder
 of the file format. **Every section an importer's S3 or S4 reads (`api`,
 `layout`, `collect`) is an S3 product**; only `inline` and `comptime`, which
-importers read at S7 and S8, come after the module's own bodies (D-150,
-INV-RES-18).
+importers read at S7 and S8, come after the module's own bodies, as the
+product `ModuleBodies` (D-150, D-200, INV-RES-18).
 
 ## 4. Data structures
 
@@ -177,6 +180,7 @@ pub struct DeclTable {
     pub test_module: bool,             // every file is `*_test.zk` (§4.2 rule 9)
     pub by_name: SortedMap<Symbol, DeclId>,    // module-level names, sorted by bytes
     pub splices: Vec<DeclId>,                  // top-level `$(…)`, in source order
+    pub constructed: Vec<DeclId>,              // `struct N[…] = $(e)` / `enum N[…] = $(e)` (D-171), in source order
     pub registrations: Vec<Registration>,      // `@register(R)` attributes (D-106), in source order
     pub header_hash: Hash256,                  // position-free hash of every header
 }
@@ -197,8 +201,8 @@ pub enum DeclKind {                    // exhaustive; no catch-all (INV-X-4)
     Func { unsafe_fn: bool },          // `func`, `unsafe func` (D-80, D-91)
     ExternFunc { abi: Symbol, captures: Option<Symbol>, has_body: bool },  // `extern "C" func`
     ExternVar { abi: Symbol },         // `extern "C" var` (design/15 grammar)
-    Struct { view: bool },
-    Enum { view: bool },
+    Struct { view: bool, constructed: bool },  // constructed: `= $(e)`; no members in DeclTable (D-171)
+    Enum { view: bool, constructed: bool },
     Interface,
     Const { typed: bool },
     TypeAlias,
@@ -227,10 +231,17 @@ Rules applied by `index`:
 2. Members of `extend T { … }` blocks in any file are merged into `T`'s member
    list. `T` must be declared in the same module. Duplicate member names are an
    error naming both sites (ZK0209).
-3. `@derive(I)` creates a `DeriveHead` immediately: the conformance head is
-   known after parsing (08 §8.5), before any generator runs.
-4. `@register(R)` is recorded in `registrations` immediately, as syntax; S3
-   resolves `R` and the registrant (§4.7, `collect`).
+3. `@derive(I)` creates a `DeriveHead` immediately, with its bounds pending:
+   the head is known after parsing (08 §8.5), before any generator runs. S3
+   computes the bounds as a pure function in `coherence`, not an evaluation
+   (D-173): for each field and case payload field without the deriver's skip
+   attribute it reduces `FieldType: I` through the conformance index,
+   coinductively for the head itself; an undischarged obligation is ZK0654.
+4. `@register(R)` and `@register(r)` are recorded in `registrations`
+   immediately, as syntax; S3 resolves the registry type, evaluates the
+   payload `r` and checks that the registrant is exported (ZK0661, RES).
+   Splice outputs may not register (ZK0661), so collection needs no fixpoint
+   (D-177; §4.7, `collect`).
 5. Naming convention for declarations and members (PascalCase types, functions,
    constants, cases; camelCase fields and parameters) is checked here, with a
    machine-applicable rename (ZK0208). Generated `cimport` raw modules are
@@ -241,8 +252,9 @@ Rules applied by `index`:
    the module changes nothing (E10). A body edit changes only `body_hash`. A
    `const` has no body: its initializer is part of its header.
 
-`DeclTable` is a function of syntax alone (INV-RES-1). Splice outputs never
-enter it; they join in `ModuleDecls` (§4.3a).
+`DeclTable` is a function of syntax alone (INV-RES-1). Generated declarations
+(splice outputs and the members of constructed declarations) never enter it;
+they are the separate keyed layer `GenDecls` (§4.3, D-178).
 
 ### 4.2 Resolution
 
@@ -345,21 +357,36 @@ runs per target.
 
 ### 4.3 Signatures (S3)
 
-**`ModuleDecls`** is the declaration set S3 resolves: the `DeclTable` plus
-the outputs of the module's splices. The order is fixed:
-1. S3 resolves the headers of the module's source declarations;
-2. each splice is evaluated upstream-only (§4.6), so its generator cannot see
-   the module's own bodies; `meta.Module().Decls()` returns source-written and
-   derived declarations and never splice outputs (08 §7.11), so splice order
-   is unobservable;
-3. splice outputs are indexed as generated fragments (S2 rules 2–6 over the
-   fragment tree) and their headers resolved;
-4. a name clash between a splice output and any other declaration is ZK0651
-   (08).
-Splice outputs are ordinary declarations: one written `export` is exported and
-gets `api` entries like source. A nominal type built by type construction
-(D-95) is a splice output and enters `api` as an ordinary `T` entry; its
-`tooling` `D` entry names the generator as its origin.
+**Generated declarations (D-178).** The unit is the per-site query
+`GenOutput(site)`, `site` = `Splice(M, i)` or `Construct(decl)`, keyed by that
+site's evaluation result hash. `GenDecls(M, target)` is their union:
+`{ decls: IndexVec<GenDeclId, GenDecl>, by_name, members_of: Map<DeclId,
+MemberRange> }` (`GenDecl` is defined in [08-interp-meta](08-interp-meta.md)
+§4.5: origin site and output index, position-free header and body hashes,
+taint). It is keyed by `M`'s `header_hash`, the result hashes of `M`'s splice
+and construct evaluations and the evaluator version. `ModuleDecls` is the view
+`DeclTable` ∪ `GenDecls`; module scope is `DeclTable.by_name` ∪
+`GenDecls.by_name`. The order inside S3 for `M` is fixed:
+1. S3 resolves `M`'s imports and the names of its source headers;
+2. a constructed declaration's members are demanded by the first need for its
+   `TypeDef`; `M`'s splices are demanded by the first name lookup that misses
+   `DeclTable`, or by `api_section(M)`, all of `M`'s splices together;
+3. each evaluation is upstream-only (§4.6). An evaluation for `M` reads `M`'s
+   source declarations, derive heads and constructed declarations, may demand
+   a `GenOutput(Construct(_))` of `M`, and never reads a
+   `GenOutput(Splice(M, _))` (INV-INT-10), so splice order is unobservable;
+4. generated outputs are indexed as fragments (S2 rules 2–6 over the fragment
+   tree) and their headers resolved;
+5. a name clash between a generated declaration and any other is ZK0651; a
+   source signature of `M` that names a generated declaration of `M` whose
+   evaluation reads that signature is a query cycle, ZK0631, with the path.
+
+Exported generated declarations and constructed types enter `api` exactly
+like source items: `ItemRef` by name, the payload from the materialized
+header, the hash over content only, never the generator's identity. The
+`tooling` `D` entry carries the origin (generator `ItemRef`, site, input
+hashes) for `zaken expand` and diagnostics. Importers read `.zki` and never
+run generators.
 
 ```rust
 pub struct Signature {
@@ -381,7 +408,10 @@ pub struct Receiver { pub mode: Mode, pub ty: TypeId }      // `self`, `change s
 pub enum Mode { Look, Change, Take }
 pub struct Param { pub name: Symbol, pub mode: Mode, pub ty: TypeId, pub source: SourceRole }
 pub enum SourceRole { NotASource, Source, InheritOnly }    // R5: which parameters can be sources
-pub struct AllocParam { pub name: Symbol, pub ty: TypeId, pub class: AllocClass }
+pub struct AllocParam { pub name: Symbol, pub slot: InSlot, pub ty: TypeId, pub class: AllocClass }
+pub enum InSlot { None, Untyped { param: TypeParamId }, Typed { ty: TypeId } }  // 16 §3.1-§3.2, D-210
+// Untyped: the implicit `S: mem.Allocator` with S.Stored == S and S.Failure == Never (IN-1); `ty` is S,
+// `class` is Param. Typed: `in alloc: A` with A.Stored == A (IN-2; ZK0177 otherwise).
 pub enum AllocClass { Static, Counted, Borrowed, Param }   // D-104; Param: `A` is a type parameter
 
 pub enum ResultKind { NotView, View, ViewThroughParams }
@@ -394,12 +424,12 @@ pub enum DepSpec {
     Missing,                                   // E4 without from(...): ZK0114 (see step 5)
 }
 pub enum DepRule { E1, E2, E3, Declared, GOnly }
-pub struct ParamDep { pub source: DepSource, pub mode: DepMode, pub via: DepVia }
-pub enum DepSource { Param(ParamIdx), Alloc, FnValue }      // FnValue: rule F, call sites only (never in a Signature)
+pub struct ParamDep { pub source: ParamIdx, pub mode: DepMode, pub via: DepVia }  // the `in` slot is the last ParamIdx (D-210)
 pub enum DepMode { Borrow(LoanKind), Inherit }
 pub enum LoanKind { Shared, Exclusive }
-pub enum DepVia { Default, FromClause, RuleG, RuleF, Like }
-pub struct WriteBack { pub into: ParamIdx, pub flows: SmallVec<[ParamDep; 2]> }   // W1
+pub enum DepVia { Default, FromClause, RuleG, Like, BorrowedAlloc }   // a parameter selected two ways has two entries
+pub struct WriteBack { pub into: ParamIdx, pub flows: SmallVec<[ParamDep; 2]>,
+                       pub checked_at_caller: bool }   // W1; checked_at_caller: a flow into an @interior look parameter (R11, R13)
 pub enum Passing { ByValue, ByRef }        // ByRef: required by R10; ByValue: not required, the ABI decides
                                            // by size and Copy-ness (09 §7.3), never by the body
 
@@ -457,10 +487,13 @@ computed by `sig::deps` from the signature alone, in this order:
    exactly one `change` parameter), then **E3** (a read-only view result and
    exactly one parameter that can be a source; a `Borrowed`-class `in`
    parameter counts, D-292). Entries are `via: Default`.
-4. **Rule G**, computed independently for every result kind except `NotView`:
-   every parameter (the receiver and a `Param`-class `in` parameter included)
-   whose type mentions a type parameter that occurs in the result gets an
-   entry with mode `Inherit` and `via: RuleG`. For a `ViewThroughParams`
+4. **Rule G**, computed independently for every result kind except `NotView`.
+   The set is the result's type parameters, closed under function types: `X`
+   joins when a function-typed parameter mentions `X` in a parameter position
+   and a member of the set in its result (D-112). Every parameter (the
+   receiver and a `Param`-class `in` parameter included) whose type mentions a
+   member of the closed set gets an entry with mode `Inherit` and
+   `via: RuleG`. "Mentions" is transitive (06 R11, D-112). For a `ViewThroughParams`
    result with no `from`, G alone decides: the rule is `GOnly`, no `from` is
    needed, and E1–E3 do not apply.
 5. Otherwise (a `View` result, no `from`, no E1–E3 match): **E4**,
@@ -472,15 +505,18 @@ computed by `sig::deps` from the signature alone, in this order:
 
 **Mode per entry** (R9). Steps 2–3 set modes; rule G never changes them. An
 entry found by steps 2–3 is `Inherit` iff the source is a view-kind `take`
-parameter; or the source's type is a shared view (`str`, `T[]`, `view T`,
-`view any I`, or a view struct or enum whose view fields are all shared **and
-which owns no non-Copy field**) **and the result contains no `change` view**;
-or `like_self` holds and the source is `self`. A `Borrowed`-class `in` source
-is `Borrow(Shared)` (D-292). Every other entry is `Borrow(Shared)` for a look
-source and `Borrow(Exclusive)` for a `change` source. G entries are always
-`Inherit`. **The two sets are independent: a source found by both carries both
-entries**, a borrow and an inherit. `Words(): List[str]` therefore inherits,
-and a view struct with an owned field lends by borrow (H24).
+parameter; or the source's type is a builtin shared view (`str`, `T[]`,
+`view T`, `view any I`, static views, non-`change` function types, and `?`,
+tuples and arrays of these) **and the result contains no `change` view**; or
+`like_self` holds and the source is `self`. **Every user `view struct` and
+`view enum` source borrows** unless the member is `like(self)` (D-111), and an
+explicit `from(self)` always borrows. A `Borrowed`-class `in` source is
+`Borrow(Shared)` with `via: BorrowedAlloc` (D-292). Every other entry is
+`Borrow(Shared)` for a look source and `Borrow(Exclusive)` for a `change`
+source. G entries are always `Inherit`. **The two sets are independent: a
+source found by both carries both entries**, a borrow and an inherit.
+`Words(): List[str]` therefore inherits, and a view struct lends by borrow
+(H24).
 
 ```zaken
 // corpus: reject ZK0120
@@ -553,7 +589,11 @@ the ABI by size and Copy-ness and never to the body. `passing` is in `api`.
 flattened, duplicates removed, sorted by the stable type key (§4.7). Each member
 must be `Owned` (a declared type whose kind is not view) or a type parameter
 bounded `Owned`; `Never` is the empty set (ZK0262 otherwise). Nothing is
-inferred.
+inferred. **Error tags (D-207).** A member's tag is the low 32 bits of its
+stable identity hash with bit 0 set, so the fallible-call status 0 always
+means success (09 §7.3, D-190). S3 checks the tags of every set written in a
+signature distinct (ZK0264, D-301, naming both members and the colliding tag);
+instantiated sets are checked by `mono` (09).
 
 **Declared function facts.** `unsafe_fn`, `noalloc` and `no_panic` are
 declared attributes, never inferred (D-99). A `noalloc` function may not
@@ -593,7 +633,9 @@ pub enum Kind { Scalar, Owned, View { exclusive: bool } }   // exclusive ⇒ mov
 pub struct TypeProps { pub kind: Kind, pub copy: bool, pub local: bool, pub interior: bool,
                        pub needs_drop: bool, pub must_finish: bool, pub has_user_drop: bool,
                        pub drop_uses_loans: bool,          // R23 / D-90
-                       pub drop_noalloc: bool, pub drop_no_panic: bool }   // D-99: every user `Drop` in the glue declares it
+                       pub drop_noalloc: bool, pub drop_no_panic: bool,   // D-99: every user `Drop` in the glue declares it
+                       pub cancel_case: Option<CaseIdx> }   // the `@cancellation` case of an error enum (D-59); read by
+                                                            //   05 `PropsReader::cancel_case`, 09 INV-CG-12
 
 pub enum PropBit {
     Const(bool),                 // the same value for every instance
@@ -777,8 +819,9 @@ pub enum ConfAnswer { Present { entry: ConfEntryRef, hash: Hash256 }, Absent }
 S3 demands an evaluation for: a constant whose value is used in a
 signature position (an array length, a `const` generic argument, a `requires`
 predicate, an attribute argument), a type function application appearing in
-a signature (rare; usually only at instantiation), every **module splice** of
-the module, and every collector call a splice makes (`meta.Collect`). Derives
+a signature (rare; usually only at instantiation), every **module splice** and
+**constructed declaration** of the module (D-178), and every collector call
+one of them makes (`meta.Collect`). Derives
 are **not** evaluated in S3: the conformance head is reserved at S2 and its
 method signatures come from the interface, so derived bodies are produced on
 demand for S4. A deriver's interface may declare associated types and
@@ -790,9 +833,10 @@ pub struct EvalRequest {
     pub root: ItemRef,              // the function to call (a const initializer is a synthesized nullary one)
     pub args: Box<[ConstValueRef]>, // already-evaluated constants
     pub forbidden_module: ModuleId, // the requesting module
-    pub purpose: EvalPurpose,       // TypeConst | ConstValue | Requires | TypeFn | ModuleSplice
+    pub purpose: EvalPurpose,       // TypeConst | ConstValue | Requires | TypeFn | ModuleSplice | Construct
 }
-pub struct EvalResult { pub value: ConstValueRef, pub taint: Taint, pub reads: EvalReadSet }
+pub struct EvalResult { pub value: ConstValueRef, pub taint: Taint, pub reads: EvalReadSet,
+                        pub unsafe_reached: UnsafeReach }   // None | Trusted | User (D-174)
 pub struct Taint { pub target: bool, pub options: bool }      // per evaluation (08 §7.8), two bits
 pub struct ConstDef { pub item: ItemId, pub ty: TypeId, pub grade: ConstGrade }
 pub enum ConstGrade { Signature, Body }
@@ -803,12 +847,16 @@ pub enum ConstGrade { Signature, Body }
    acyclicity). The first such load fails the evaluation with ZK0630 naming
    the call path. Arguments that are function values referring to items of
    `forbidden_module` are rejected before evaluation.
-2. **Taint, per evaluation.** An `EvalResult` carries two bits: `target` is set
-   when the evaluation read `build.Target` **or any layout fact**
-   (`meta.SizeOf`, `meta.AlignOf`, any `Layout` read, because layouts depend on
-   the target); `options` is set when it read `build.Options`. Both propagate
-   through every `Const` read of a tainted result. Two bits are needed because
-   D-46 treats them differently:
+2. **Taint (D-176).** Taint is two bits, `target` and `options`, carried by
+   every `EvalResult` and every interned constant (`V` entry). There are no
+   per-value shadow bits inside an evaluation: a result's bits are the union
+   over its read-set. Target sources: every `build.Target` read, every layout
+   query (`meta.SizeOf`, `AlignOf`, `OffsetOf`, and every compile-time fold of
+   `TypeQuery`), and `CpuHas` answered at compile time. Options sources: every
+   `build.Options` read and `build.Mode`. A `Const` read contributes the read
+   constant's bits. Constructed declarations and splice outputs carry the bits
+   of the evaluation that produced them (`GenDecl.taint`, 08 §4.5). Two bits
+   are needed because D-46 treats them differently (RES reports ZK0640):
    - an **Options**-tainted value in an exported signature, an exported
      constant or the layout of an exported type is ZK0640 in every module
      (09 §9.5: options change bodies only);
@@ -816,8 +864,8 @@ pub enum ConstGrade { Signature, Body }
      a module a segment of whose path is a tag from the fixed table (`linux`,
      `windows`, `macos`, `posix`, `x86_64`, `aarch64`), or a raw module
      generated by `cimport` (A7, D-163).
-   [08-interp-meta](08-interp-meta.md) §7.8 must carry the same two bits (a
-   request to the meta writer); one bit cannot express D-46.
+   [08-interp-meta](08-interp-meta.md) §7.8 states the same model; one bit
+   cannot express D-46.
 3. **Constant grades (D-150).** Every `const` has its type in S3 (the `K`
    entry). Its **grade** is computed by S3 from its header alone, which for a
    `const` includes its initializer (§4.1 rule 6), with no evaluation:
@@ -886,7 +934,8 @@ Header (128 bytes):
   target           u32                  // index into the fixed target table
   flags            u32                  // bit 0: Test configuration
   assembly_key     [u8; 32]             // hash of the six section inputs' keys (S3 api, S3 layout,
-                                        // S5 inline, S5 comptime, tooling, S3 collect); final at assembly
+                                        // ModuleBodies inline and comptime (after S6b, D-200), tooling,
+                                        // S3 collect); final at assembly
   module_path_hash [u8; 32]             // BLAKE3 of the canonical module path (path itself is in tooling)
   reserved         [u8; 24] = 0
 SectionDir[i] (64 bytes): kind u32, entry_count u32, offset u64, length u64,
@@ -920,7 +969,7 @@ an entry by binary search without decoding others.
 | `N` | `N\0name`: the exported owners in this module that declare a member `name` (R5-7) | api |
 | `R` | synthesized `requires` predicate of an item | inline |
 | `P` | private closure member (`P` + private item path) | layout, inline, comptime |
-| `G` | `G\0Registry\0Registrant`: one registration (D-106) | collect |
+| `G` | `G\0Registry\0Registrant`: one registration (D-106, D-177) | collect |
 | `D` | documentation / spans / tooling data of an item | tooling |
 
 **Canonical type encoding** (`TypeEnc`, `encoding_version` 2), used in every
@@ -986,8 +1035,9 @@ same `Hash256` (01 §4.1); no other truncation exists.
   reference.
 - `C`: head, associated type bindings, associated constant types and value
   hashes.
-- `K`: type and grade. `V`: `ConstEnc` value and its Target-taint bit (an
-  Options-tainted value is never exported, so it has no bit).
+- `K`: type and grade. `V`: `ConstEnc` value, its two taint bits and its
+  `unsafe_reached` class (2 bits, D-174, D-176). An exported `V` always has
+  `options = 0`, because an Options-tainted exported value is ZK0640.
 - `A`: generics, expanded target encoding.
 - `N`: the sorted owners declaring the member name: each is (interface, item
   name) or (type, item name, inherent), exported ones only.
@@ -998,9 +1048,14 @@ non-generic exported type, size, alignment, field offsets in declaration order
 generic exported type, the **recipe**: the full field list including private
 field types as `TypeEnc` over parameters, plus `@repr`, so an importer
 computes instance layouts itself. `H` entries carry the full shape for
-reflection (names included), separately hashed, so that a private rename
-re-runs only the evaluations that reflected on the type and re-emits no
-object. Private types reachable from `inline` bodies get `P` entries holding
+reflection (names included) and the type's `shape_hash` (D-175: BLAKE3 over
+the `header_hash` of every member in declaration order, private members
+included). They are hashed beside the `api` entry and excluded from the
+module interface hash, so E5a's "0 importer bodies" holds while every
+evaluation that read the shape (`Fields()`, `Cases()`) re-runs, and a private
+rename re-emits no object. Each exported type also exposes its `props` hash
+and its per-target `layout` hash, which evaluations record as
+`Props(type, hash)` and `Layout(type, target, hash)` (08 §7.9). Private types reachable from `inline` bodies get `P` entries holding
 their recipe **and their `TypeProps`/`PropsScheme`**, so an importer's
 `instance_props` and drop glue have every input.
 
@@ -1008,14 +1063,25 @@ their recipe **and their `TypeProps`/`PropsScheme`**, so an importer's
 checked MIR of the item in the form S7 and S8 consume (defined in
 [05-mir](05-mir.md)), followed by the closure list.
 
-**`collect` payloads** (D-106). One `G` row per `@register(R)` declaration of
-the module (source or splice output), keyed by the registry's and the
-registrant's `ItemRefEnc`, so the rows of one registry are contiguous. The
-payload is the registration record defined by [08-interp-meta](08-interp-meta.md)
-(requested from the meta writer; this document fixes only the key, the
-ordering and the hashing). The section is produced at S3 from `ModuleDecls`,
-so a collector never waits for a body. A newly registered item changes only
-this section.
+**`collect` payloads** (section kind 6, D-106, D-177), per (module, target).
+One `G` row per `@register` declaration of the module (source-written or
+constructed, never a splice output), sorted by (registry type key, item key),
+so the rows of one registry are contiguous. Each row holds `registry:
+ItemRefEnc` (the type `R`), `item: ItemRefEnc` (the registrant), `kind: u8`
+(the `DeclKind` tag: func, struct, enum, const), `payload: Option<ConstEnc>`
+(the constant of `@register(r)`) and `payload_hash: Hash128`. After the rows,
+a sub-hash table holds one `(registry ItemRefEnc, Hash128)` per distinct
+registry type of the module, over that type's rows. The section has its own
+key tag and is included in `assembly_key`; `assemble` takes six sections. It
+is produced at S3 from `DeclTable.registrations` and the constructed
+declarations, so a collector never waits for a body: a registration changes
+no `api` hash, and a registrant's body edit changes nothing in the section.
+**Scope of `meta.Collect[R]`** (D-177): the dependency closure of the
+demanding package (the package of the `EvalSite`); the driver supplies, per
+package in the closure, the module sub-hashes for `R` and the closure's
+package-set hash, which the evaluation records. A collection demanded by a
+signature of module `M` while a registrant's module depends on `M` is ZK0660,
+naming the cycle.
 
 **Hashing.** BLAKE3 in derive-key mode with context
 `"zaken.zki.v2.<section>"`:
@@ -1036,9 +1102,9 @@ this section.
 5. `section_hash = H(kind ‖ for each row in key order: key_len ‖ KeyBytes ‖
    entry_hash)`. The module's interface hash is the `api` section hash; the
    file hash covers sections 1–4 and 6, never `tooling`.
-6. **Reads of a range.** A collector records, per module it reads, the hash of
-   the contiguous `G` rows of one registry (or `ABSENT`), so a registration of
-   another registry in the same module does not re-run it.
+6. **Reads of a range.** A collector records, per module it reads, the
+   sub-hash of one registry (or `ABSENT`), so a registration of another
+   registry in the same module does not re-run it.
 
 **Closure rule.**
 - `inline` holds every exported generic function and method, every generic
@@ -1151,7 +1217,7 @@ func Total(b: ui.Button): f64 { return b.Area() }   // 1.0: one candidate; 1.1: 
 | INV-RES-17 | **One producer.** Only `sig` constructs `Signature` and `ConstDef`, only `props` constructs `TypeProps`, only `coherence` constructs `ConformanceIndex`, only `zki` writes containers. | Rust privacy; architecture test |
 | INV-RES-18 | **No post-body chain (D-150).** Every section an importer's S3 or S4 reads (`api`, `layout`, `collect`) is an S3 product; a body edit changes no entry of them. A signature position never reads a body-graded value. | Query-dependency instrumentation: no edge from an `api`, `layout` or `collect` producer to S4–S7 of the same module; the R8-1 trace test (01 §7.12): a private body edit changes 0 `api` hashes in every module |
 | INV-RES-19 | **Shapes are complete.** `shape_hash` and the `H` entry cover every field and case, private ones included, with names, types and attributes; a reflection read records it, never the `api` hash. | E5a stale-derive scenario (01 REQ-DRV-E5a): adding or renaming a private field re-runs the derive |
-| INV-RES-20 | **Collectors read only upstream.** A `meta.Collect[R]` evaluation in module M reads `collect` rows only of M and of modules upstream of M, and records each (module, registry) range hash it read, present or absent. | E13 scenario; query instrumentation |
+| INV-RES-20 | **Collectors read only their scope.** A `meta.Collect[R]` evaluation reads `collect` rows only of the modules in the dependency closure of the demanding package (D-177), and records the closure's package-set hash and each (module, registry) sub-hash it read, present or absent; a signature-demanded collection that would read a module depending on the demanding module is ZK0660. | E13, E13b scenarios; query instrumentation |
 
 ## 6. Requirements
 
@@ -1256,7 +1322,7 @@ func Total(b: ui.Button): f64 { return b.Area() }   // 1.0: one candidate; 1.1: 
 | DEL-RES-M3-1 | M3 | Write-backs and `DepSpec` consumed by the borrow analysis on real MIR; any mismatch found by the lattice is fixed here or by amendment | Lattice axes "route" and "holder: change parameter written by the callee" pass with the oracle |
 | DEL-RES-M4-1 | M4 | Std precompiled `.zki` shipped with the toolchain; Std file verification; cross-target identical-interface check on Std's `os` modules | T14 ≤ 20 ms (gate); INV-RES-5 on all four 1.0 targets |
 | DEL-RES-M4-2 | M4 | Basic derive: reserved heads for `Eq`, `Hash`, `Copy`, `Debug`; generic derive heads with the fieldwise bound | Corpus `derive/heads`; E5a/E5b with derived conformances, including the stale-derive case (INV-RES-19) |
-| DEL-RES-M5-1 | M5 | Module splices and `ModuleDecls`, type construction entering `api`, type functions in field types, `requires` predicates, taint, the `collect` section and collector reads | REQ-RES-7; INV-RES-14/20; E7, E11, E12, E13 invariants; T9 (gate) |
+| DEL-RES-M5-1 | M5 | Module splices (module-local registry splices over `meta.Module().Decls().WithAttribute`), constructed declarations, `GenOutput`/`GenDecls` (D-178), type construction entering `api`, type functions in field types, `requires` predicates, taint, collectors with the `collect` section and their reads (D-177) | REQ-RES-7; INV-RES-14/20; E7, E11, E12, E13, E13b invariants; T9 (gate) |
 | DEL-RES-M6-1 | M6 | `zaken api diff` over two `.zki` sets (per-entry diff by key, with the resolution class of §4.7 and witnesses) and the `tooling` section for LSP hover and go-to-definition | `api diff` reports exactly the changed entries on a scripted history, including the `Area` case of §4.7; T12 support |
 | DEL-RES-M7-1 | M7 | `.zki` format v2 frozen and documented as an appendix to this document; edition policy for `api`-visible changes | Review against the edition policy (14-process) |
 
@@ -1293,7 +1359,9 @@ checked:
 - E10: 0 changes for a file rename without a suffix change.
 - E13: a registration added to an upstream module changes only that module's
   `collect` section; only collectors that recorded that (module, registry)
-  range re-run.
+  sub-hash re-run. E13b (01 REQ-DRV-E13b): only collections of `R` whose
+  scope contains the registration re-run, and an unchanged output stops
+  invalidation.
 - R8-1: a private body edit behind a body-graded constant changes 0 `api`
   hashes (01 §7.12).
 - Wall-time targets: T9 (gate M5), T14 (gate M4); REQ-RES-9/10 as warnings.
@@ -1344,11 +1412,13 @@ checked:
 | ZK0252 | A body-graded constant without an explicit type | §4.6 |
 | ZK0262 | Error-set member is not `Owned` | §4.3 |
 | ZK0263 | A `noalloc` function declares an `in` parameter | §4.3 |
+| ZK0264 | Two members of an error set written in a signature share a tag (D-207) | §4.3 |
 
 ZK0240 and ZK0241 (foreign idioms, AF-L7) stay as 11 §4.4 lists them. That is
-26 codes against the block's budget of 30. Codes in other blocks that S3
+27 codes against the block's budget of 30. Codes in other blocks that S3
 emits: ZK0110, ZK0111, ZK0114 (bodiless items only), ZK0115, ZK0116 (BCK
-block, SIG checks); ZK0630, ZK0640, ZK0651 (INT block).
+block, SIG checks); ZK0630, ZK0631, ZK0640, ZK0651, ZK0654, ZK0660, ZK0661
+(INT block).
 
 ## 12. Resolved contradictions
 

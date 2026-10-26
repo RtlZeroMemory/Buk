@@ -118,7 +118,7 @@ The contract of a conformance, which every conforming type asserts with `@truste
 7. **Conforming is an unsafe assertion.** Containers trust the block's size, alignment and freedom from overlap in
    their `unsafe` code, so a wrong allocator breaks memory safety without any `unsafe` block of its own. Conforming
    to `mem.Allocator` therefore carries `@trusted("reason")`, an extension of U7 in
-   [15-ffi-unsafe](15-ffi-unsafe.md) §7.13 (request filed). `zaken audit unsafe` lists it.
+   [15-ffi-unsafe](15-ffi-unsafe.md) §7.13. `zaken audit unsafe` lists it.
 
 **What the compiler reads** (lang item L15, [12-std](12-std.md) §3.4):
 
@@ -291,7 +291,7 @@ func Erase(change buf: u8[]): mem.AnyAlloc {
   `task.Start[E, R](kind, name, take root: R, body: (str[], view R) => int fails E)`, which is L20, the lang item
   `RuntimeStart` ([12-std](12-std.md) §3.4, [10-runtime](10-runtime.md)).
 - The runtime's own storage (task stacks, task records, poller tables, task-local tables) comes from `Page`
-  reservations and from runtime-owned arenas over `Page`, never from `mem.Heap` (request to RT). The audit lists them
+  reservations and from runtime-owned arenas over `Page`, never from `mem.Heap` ([10-runtime](10-runtime.md) §7.18). The audit lists them
   separately (§7.7).
 
 ### 3.7 Declared facts: `@noalloc` and `@no_panic` (D-99, D-215)
@@ -460,7 +460,21 @@ export struct AtomicShared[T: Owned + Shareable, A: Allocator + Shareable = Heap
 }
 export struct Atomic[T: AtomicScalar] { … }              // an atomic scalar cell (D-71); unchanged
 @local export struct Cell[T] { … }                       // unchanged (12 §4.3 history; N5)
-@local export struct RefCell[T] { … }                    // unchanged
+@local export struct RefCell[T] {                        // unchanged; guards per D-116
+    export func Borrow(self): RefView[T]                 // panics while a RefChange lives
+    export func BorrowChange(self): RefChange[T]         // panics while any guard lives
+}
+// Guards (D-116): view structs with a user Drop; private view fields; no member is like(self), so every view
+// taken through a guard borrows the guard place. MutexGuard, ReadGuard and WriteGuard (12 §4.4) have the same shape.
+export view struct RefView[T] { … }
+extend[T] RefView[T] { export func Value(self): view T }
+extend[T] RefView[T]: Drop
+export view struct RefChange[T] { … }
+extend[T] RefChange[T] {
+    export func Value(self): view T
+    export func ValueMut(change self): change T
+}
+extend[T] RefChange[T]: Drop
 export func Copy(dst: *u8, src: *u8, n: int)             // unsafe to call; wraps MemCopy
 export func Fill(dst: *u8, value: u8, n: int)
 ```
@@ -567,7 +581,7 @@ Formatting and text without allocation:
 
 | ID | Invariant | Checked by |
 | --- | --- | --- |
-| INV-MEM-1 | **No ambient heap.** `mem.Heap`, `FallibleHeap` and `GeneralPurpose` values are built only by the entry thunk, by `Over(page)` or by compile-time evaluation; `Page` values only by `Page.Os()` (§3.6) | Std lint over `std/mem` (no public constant or default constructor of these types); the audit (§7.7) |
+| INV-MEM-1 | **No ambient heap.** `mem.Heap`, `FallibleHeap` and `GeneralPurpose` values are built only by the entry thunk or by `Over(page)`; `Page` values only by `Page.Os()` (§3.6), which compile-time evaluation refuses (ZK0620), so compile-time code reaches no heap (D-214) | Std lint over `std/mem` (no public constant or default constructor of these types); the audit (§7.7) |
 | INV-MEM-2 | **One mechanism.** No compiler rule names a particular allocator type. The compiler reaches allocators only through L15's four members | Architecture test (INV-X-10); a review checklist item for 04 and 06 |
 | INV-MEM-3 | **Counts move only at container creation and drop.** Passing `in:`, forwarding and calling an allocator method never change a count | The counting allocator's `retain` counter over the M4 microbenchmarks equals the containers created |
 | INV-MEM-4 | **Monomorphized by default.** A call through a statically known allocator type is a direct call, inlinable; an indirect call to an allocator happens only through `AnyAlloc` or `any Allocator` | A codegen golden test (§7.1); `zaken query instances` shows one instance per allocator type |
@@ -600,7 +614,7 @@ Formatting and text without allocation:
 | REQ-MEM-23 | Allocation through `AnyAlloc` | one indirect call per operation, ≈ 1–3 ns (**E**); reported beside REQ-MEM-20 | — | M4 |
 | REQ-MEM-24 | `SharedArena` under contention, 1, 4 and 16 tasks allocating 32-byte blocks | uncontended ≈ 20 cycles per allocation (one `lock xadd`, **E**); contended, the cache-line transfer dominates, ≈ 50–200 ns at 16 tasks (**U**); `Arena.WithCapacity(n, in: shared)` (one CAS per chunk, then local bumps) within 10% of REQ-MEM-20 (**E**) | Rust `bumpalo-herd`; Zig `ThreadSafeAllocator` over an arena | M5 |
 
-**The price list** that 12-performance's accepted-cost table carries (request filed):
+**The price list** that 12-performance's accepted-cost table carries ([12-performance](../12-performance.md) §12.7):
 
 | Mechanism | Cost (label) | Elided when |
 | --- | --- | --- |
@@ -610,7 +624,7 @@ Formatting and text without allocation:
 | Borrowed handle | +8 bytes; no instructions (**D**) | Always (static check) |
 | `AnyAlloc` | +16 bytes; one indirect call per allocator operation (**E**) | When LLVM devirtualizes a known vtable |
 | Untyped-slot adaptation (`Aborting`) | 0 bytes; one branch on the inner failure, which was already there (**D**) | Always |
-| `in` argument | 0 words for a zero-size allocator, 1 word otherwise (**D**, request to 09 §7.3) | — |
+| `in` argument | 0 words for a zero-size allocator, 1 word otherwise (**D**, [09-codegen](09-codegen.md) §7.3) | — |
 | Task scratch instead of `alloca` | A bump, a limit compare and a depth compare, ≤ 8 instructions (**D**, D-141), versus a stack-pointer subtraction | — |
 
 ## 7. Algorithms
@@ -773,8 +787,8 @@ The check never reads another body (INV-X-5). It reads signatures and the HIR of
 1. Build the instantiated call graph from the entry thunk (`.zaken/gen/entry.zk`, §3.6), including the runtime.
 2. From S8's allocation-site facts (§3.8), mark every instance that constructs or receives a value of `Heap`,
    `FallibleHeap`, `GeneralPurpose` or `Page`, and every `extern` call to a C allocation function (`malloc`,
-   `calloc`, `realloc`, `HeapAlloc`, `operator new`), named by the FFI import's `alloc` facts
-   ([15-ffi-unsafe](15-ffi-unsafe.md)).
+   `calloc`, `realloc`, `HeapAlloc`, `operator new`), named by the `FnAttrs.malloc` flag that
+   `cimport` records per imported function, or by a `bind.toml` `free` fact ([15-ffi-unsafe](15-ffi-unsafe.md) §7.6).
 3. `heap-free` passes when no reachable instance constructs a heap value and the root is not a heap. `static-memory`
    also requires that no reachable instance outside the runtime's reservation functions touches `Page`.
 4. Report every allocation site with its allocator type, the largest frames (`zaken query frame-size`), and the

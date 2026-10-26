@@ -90,8 +90,8 @@ extend Cancelled: Error, Display
 export func Check() fails Cancelled                          // long CPU work that declares `fails Cancelled` (D-97)
 export func Yield()                                          // lets other tasks of this worker run
 export func Shield(): ShieldGuard                            // masks cancellation until the guard drops (D-143)
-export func Within[T, E: Error](limit: time.Duration, f: () => T fails E): ?T fails E
-export func WithinOrFail[T, E: Error](limit: time.Duration, f: () => T fails E): T fails E | Timeout
+export func Within[T, E: Error](limit: time.Duration, f: change () => T fails E): ?T fails E          // D-168
+export func WithinOrFail[T, E: Error](limit: time.Duration, f: change () => T fails E): T fails E | Timeout
 export func Blocking[T: Shareable, E: Owned + Shareable](f: () => T fails E): T fails E | Cancelled
 export func WithStack[T: Shareable, E: Owned + Shareable](options: SpawnOptions, f: () => T fails E): T fails E
 export func WaitAll[T: Shareable, E: Owned + Shareable, A: mem.Allocator](take tasks: List[Task[T, E], A]): List[T, A] fails E
@@ -134,13 +134,13 @@ export enum EntryKind {
     Main
     Test
 }
-@lang(.RuntimeStart) export func Start[E: Error](kind: EntryKind, name: str, body: (args: str[], in alloc) => int fails E): int
+@lang(.RuntimeStart) export func Start[E: Error, R: mem.Allocator](kind: EntryKind, name: str, take root: R, body: (str[], view R) => int fails E): int   // D-214
 ```
 
 `Mutex`, `RwLock` and `WaitGroup` are public Std types
 ([12-std](12-std.md) §4.4) built on `Park`/`Wake`. `Channel`, `Sender`,
 `Receiver` and `Select` are specified normatively in §7.5; their Std page
-lists them (request R-S2).
+lists them ([12-std](12-std.md) §4.4, row 2).
 
 **Bounds and crossing (D-132, D-133).**
 - `Task` and `Scope` are `@local`: both are views of a scope state that absorbs
@@ -196,9 +196,9 @@ export func RegisterIo(handle: os.RawHandle): IoBinding     // binds to the curr
 | **C5 Stack probes** | Every function whose frame exceeds the target's probe interval (4 KiB) probes each page in order (inline probes; `__chkstk` on Windows); C code compiled by `build.CompileC` gets `-fstack-clash-protection` | Guard zone ≥ 64 KiB below every stack (§7.3); the runtime checks at start-up that the zone is at least the probe interval, read as the compile-time target constant `build.Target.StackProbeInterval()` | `runtime/stack` overflow cases with 100 KiB frames |
 | **C6 Scope lowering** | MIR lowers `scope`, `spawn` and scope handles as in [05-mir](05-mir.md) §7.9 with the collect-all shape of §7.12: `Scope.Enter`; `Spawn`/`SpawnOwned` catalog operations; `Scope.Join(take _s, &_ff)` on the normal end, `Scope.Leave(take _s, &_ff)` on `return`/`break`/`continue` edges, the cancelling `Drop` of `_s` on failure edges; `_s` in reverse declaration order (D-135); per-spawn-site glue (§7.12.1) | `Scope` (L18) implements enter, spawn, join, leave and the claim; the cancelling `Drop` | `concurrency/` corpus family; lattice TEST-L4 and TEST-L5 |
 | **C7 Drop masking** | Every cleanup run that still contains a drop or `defer` after elaboration is bracketed by `CancelMask.Enter()`/`CancelMask.Exit()` (L19; INV-ANL-4). Drop glue reached outside a cleanup run (an explicit drop of a value) brackets itself, so every `Drop.Drop` body and every `defer` runs masked; ANL relies on this to exempt them from ZK0419 | `Enter`/`Exit` adjust the task's `maskDepth`; `CancelPending` reads it | lattice TEST-L5 (a drop that locks a `Mutex` while cancelled) |
-| **C8 Entry** | CG emits the platform entry (`main`, `wmain`) that calls `task.Start(.Main, "main", Main)` (L20). Each `test` block becomes a thunk calling `task.Start(.Test, name, body)`, listed in the CG data symbol `zaken_test_table`; the test binary's `Main` is the driver-generated `.zaken/gen/testmain.zk` | `Start` starts the runtime (once, lazily, §7.18), runs the body as the first task on the process's main thread, prints a failure, returns the exit code (05 §5.11) | `runtime/entry` cases for exit codes 0, 1, `ExitCode`, 101 |
+| **C8 Entry** | CG emits the platform entry (`main`, `wmain`) that calls the driver-generated entry thunk `.zaken/gen/entry.zk` (D-214). The thunk builds the root allocator, `mem.Heap.Over(mem.Page.Os())` for a `Main` with an `in` slot and `mem.Never{}` for one without, and calls `task.Start(.Main, "main", root, (args, r) => Main(args, in: r))` or `(args, r) => Main(args)` (L20). Each `test` block becomes a thunk calling `task.Start(.Test, name, root, body)` with a fresh `mem.Test` root ([16-memory-control](16-memory-control.md) §7.5), listed in the CG data symbol `zaken_test_table`; the test binary's `Main` is the driver-generated `.zaken/gen/testmain.zk` | `Start` starts the runtime (once, lazily, §7.18), runs the body as the first task on the process's main thread, prints a failure, returns the exit code (05 §5.11) | `runtime/entry` cases for exit codes 0, 1, `ExitCode`, 101 |
 | **C9 Error-return traces** | In debug and test builds, each `fail` and propagating `try` (05-mir `TraceRecord`) runs, against the layout of `rt.TraceRing` version 1 (§4): `p = GetTraceRing()`; `c = load u32 [p + 0]`; `store u64 [p + 8 + 8·c] = return address`; `store u32 [p + 0] = (c + 1) & 31`. CG emits the data symbol `zaken_trace_ring_version` = 1 | The ring lives in the `TaskHeader` (05 §5.10); `Start` checks the version symbol in debug and test builds and aborts on a mismatch; it prints the ring when a failure leaves `Main`. `Wait` appends a consumed child error's ring entries to the waiter's ring. Under `--runtime none`, the freestanding `Start` points the word at one static ring before calling the body, so a debug freestanding build never writes through null | `runtime/trace` cases, including a freestanding one; INV-RT-15 |
-| **C10 Foreign callbacks** | Every Zaken `extern "C"` function body gets a prologue and an epilogue. If the thread slot's worker word is set: the prologue increments the FFI counter (it becomes even) and the task's `callbackDepth`; the epilogue decrements `callbackDepth` and increments the counter again (INV-FFI-11). If the worker word is null (a foreign thread), they do nothing ([15-ffi-unsafe](15-ffi-unsafe.md) §7.10) | A park while `callbackDepth > 0` hands the slot to a spare and resumes the task on the same OS thread (a pinned park, §7.10), so C frames, locks and TLS stay on their thread. On a foreign thread, a park, `scope`, `task.Local` or `CurrentTask` outside `task.Enter` aborts with "blocking operation outside a task: wrap the callback body in task.Enter". `task.Enter` runs `f` as a slotless task (§7.9) whose header and record live in `Enter`'s own frame on the foreign thread's stack; it starts the runtime once if needed (the `staticlib`/`dylib` case) | `ffi/callback/park-in-callback` with a thread-id check under `--sched-seed` (INV-FFI-12); foreign-thread entry cases |
+| **C10 Foreign callbacks** | Every Zaken `extern "C"` function body gets a prologue and an epilogue. If the thread slot's worker word is set: the prologue increments the FFI counter (it becomes even) and the task's `callbackDepth`; the epilogue decrements `callbackDepth` and increments the counter again (INV-FFI-11). If the worker word is null (a foreign thread), they do nothing ([15-ffi-unsafe](15-ffi-unsafe.md) §7.10) | A park while `callbackDepth > 0` hands the slot to a spare and resumes the task on the same OS thread (a pinned park, §7.10), so C frames, locks and TLS stay on their thread. On a foreign thread, a park, `scope`, `task.Local` or `CurrentTask` outside `task.Enter` aborts with "blocking operation outside a task: wrap the callback body in task.Enter". `task.Enter` runs `f` as a slotless task (§7.9) whose header and record live in `Enter`'s own frame on the foreign thread's stack; it starts the runtime once if needed (the `staticlib`/`dylib` case). Its cost is one registration and one deregistration per call (U); a thread that enters often enters once around its loop. Retained-callback trampolines keep their state in `std/ffi` (the box or the lease table), not in the thread slot, so C10 needs no new thread-slot word | `ffi/callback/park-in-callback` with a thread-id check under `--sched-seed` (INV-FFI-12); foreign-thread entry cases |
 | **C11 Slotless tasks** | None: `Blocking`, `WithStack` and `Enter` are ordinary Std calls; their crossing check is the signature's (§3.1) | A slotless task is a `TaskHeader` on an OS thread that is not a worker. Its parks block that thread on the header's futex, it is never stolen, its timers go to slot 0's wheel, and it is registered as a child of an internal scope of the task that created it, so the cancellation walk reaches it (§7.9) | `runtime/blocking` cases with `scope`, `Within`, `Check` and `Channel.Recv` inside `f` |
 
 **Facts:** the runtime produces no compiler fact and reads none. Task
@@ -479,36 +479,37 @@ All blocking Std types use intrusive `Waiter` nodes in the waiting task's frame
 ```zaken
 // corpus: parse
 // Zaken proposal (Std): std/task channels
-export struct Channel[T: Owned + Shareable] {
-    export func Bounded(capacity: int, in alloc): (Sender[T], Receiver[T])   // capacity ≥ 1; one buffer allocation
-    export func Rendezvous(): (Sender[T], Receiver[T])                       // capacity 0; no allocation
-    export func Unbounded(in alloc): (Sender[T], Receiver[T])                // 32-slot segments from the allocator
+export struct Channel[T: Owned + Shareable, A: mem.Allocator + Shareable = mem.Heap] {   // the buffer names its allocator (D-321)
+    export func Bounded(capacity: int, in alloc: A): (Sender[T, A], Receiver[T, A]) fails A.Failure   // capacity ≥ 1; one buffer allocation
+    export func Rendezvous(): (Sender[T, A], Receiver[T, A])                 // capacity 0; no allocation; A is written or the slot's (D-210)
+    export func Unbounded(in alloc: A): (Sender[T, A], Receiver[T, A])       // 32-slot segments from the allocator
 }
-export struct Sender[T: Owned + Shareable] {                                 // Shareable; Clone counts senders
+export struct Sender[T: Owned + Shareable, A: mem.Allocator + Shareable = mem.Heap] {                                 // Shareable; Clone counts senders
     export func Send(self, take v: T) fails SendError[T]
-    export func TrySend(self, take v: T) fails TrySendError[T]               // never parks
+    export func Offer(self, take v: T) fails OfferError[T]                   // never parks; no Try twin (12 §4.2, D-211, D-321)
     export func Close(self)                                                  // idempotent
 }
-export struct Receiver[T: Owned + Shareable] {                               // Shareable; Clone counts receivers
+export struct Receiver[T: Owned + Shareable, A: mem.Allocator + Shareable = mem.Heap] {                               // Shareable; Clone counts receivers
     export func Recv(self): ?T fails Cancelled                               // none: closed and drained
-    export func TryRecv(self): ?T                                            // never parks
+    export func Poll(self): ?T                                               // never parks
 }
-extend[T: Owned + Shareable] Sender[T]: Clone, Drop
-extend[T: Owned + Shareable] Receiver[T]: Clone, Drop, Iterator              // Item = T, Error = Cancelled
+extend[T: Owned + Shareable, A: mem.Allocator + Shareable] Sender[T, A]: Clone, Drop
+extend[T: Owned + Shareable, A: mem.Allocator + Shareable] Receiver[T, A]: Clone, Drop, Iterator              // Item = T, Error = Cancelled
 export enum SendError[T] {
     Closed(value: T)
+    OutOfMemory(value: T)                                                     // Unbounded over a reporting allocator only
     @cancellation Cancelled(value: T)
 }
-export enum TrySendError[T] {
+export enum OfferError[T] {
     Closed(value: T)
     Full(value: T)
-    OutOfMemory(value: T)                                                     // Unbounded only
+    OutOfMemory(value: T)                                                     // Unbounded over a reporting allocator only
 }
 ```
 
 | Case | Bounded(n), n ≥ 1 | Rendezvous | Unbounded |
 | --- | --- | --- | --- |
-| Buffer | One ring of n slots, allocated at creation from `in alloc` | None: the value stays in the sender's waiter, in its frame (INV-RT-2) | 32-slot segments from the channel's allocator, freed when drained; growth aborts on exhaustion (05 §5.7); `TrySend` fails with `OutOfMemory(v)` |
+| Buffer | One ring of n slots, allocated at creation from `in alloc` | None: the value stays in the sender's waiter, in its frame (INV-RT-2) | 32-slot segments from the channel's allocator `A`, freed when drained. Exhaustion follows `A.Failure` (D-211): an abort-class allocator aborts (05 §5.7); a reporting one makes `Send` and `Offer` fail with `OutOfMemory(v)`, returning `v` |
 | `Send` when there is room | Stores the value; wakes the first parked receiver | Parks until a receiver takes the value from the sender's frame | Stores the value; never parks |
 | `Send` when full | Parks in FIFO order among senders | — | — |
 | `Recv` when a value is available | Returns the oldest value; wakes the first parked sender | Takes the value from the first parked sender and wakes it | Returns the oldest value |
@@ -596,7 +597,7 @@ priority in `Select` (starvation; Go also randomizes).
    // Zaken proposal (Std, internal): Receiver[T].Recv over the internal waiter API
    export func Recv(self): ?T fails Cancelled {
        if rt.CancelPending() { fail .Cancelled }                  // entry check
-       if self.TryRecvFast() is .Some(v) { return v }
+       if self.PollFast() is .Some(v) { return v }
        if self.IsClosedAndDrained() { return none }
        var w = rt.Waiter.New()
        self.receivers.PushBack(change w)
@@ -1067,8 +1068,8 @@ func Render(rows: Row[], change out: io.Writer) fails io.IoError {
   no-op, except that freeing or growing the most recent allocation adjusts
   `ptr` in place.
 - **Slow paths.** Past `limit`, the allocator commits the next 64 KiB step (up
-  to `end`, the reservation's end). Past `end`, growth aborts (05 §5.7) and
-  `TryAlloc` fails with `mem.AllocError`. If the frame is not the innermost
+  to `end`, the reservation's end). Past `end`, growth aborts: the frame's `Failure` is
+  `Never` (D-211, 05 §5.7). If the frame is not the innermost
   open frame (`frame.depth != state.depth`, for example a list of an outer
   frame that grows inside a callee's frame), the allocation goes to a spill
   chunk of at least 64 KiB from the page allocator, owned by that frame, and

@@ -63,7 +63,7 @@ binaries:  zaken (crate zaken_cli: tools, server, testkit)   gen_catalog (none) 
 | `zaken_base` | IDs (`u32` newtypes, `IdxVec`), arenas, the interner, `Span`/`FileId`, content hashing (BLAKE3: `Hash128`, `Hash256`), the parallel work pool, budgets and counters | Any language concept |
 | `zaken_diag` | The diagnostic data model, codes, the JSON schema, renderers, the explain database | Analysis logic |
 | `zaken_syntax` | Lexer, parser, lossless syntax tree, AST views, formatter | Name resolution or types |
-| `zaken_sema` | Module index, name resolution, signatures, type properties (`zaken_sema::props`, including `instance_props`), coherence (`zaken_sema::coherence`), layout (`zaken_sema::layout`), lang items, the `.zki` container with its `api`, `layout` and `tooling` sections and hashing, the `.zki` reader, body type checking, generics checking, HIR | MIR or any flow analysis |
+| `zaken_sema` | Module index, name resolution, signatures, type properties (`zaken_sema::props`, including `instance_props`), coherence (`zaken_sema::coherence`), layout (`zaken_sema::layout`), lang items, the `.zki` container with its `api`, `layout`, `collect` and `tooling` sections and hashing, the `.zki` reader, body type checking, generics checking, HIR | MIR or any flow analysis |
 | `zaken_mir` | MIR data structures, the reader traits, HIR→MIR lowering, the operation catalog (generated), every MIR analysis (moves, drops, borrows, must-finish, errors, tasks), `zki_body` (the `inline`/`comptime` payloads), monomorphization and the release MIR passes | Code generation, or the interpreter's execution |
 | `zaken_interp` | The MIR interpreter (its `execute` matches every catalog operation), its emulated heap with provenance, compile-time evaluation, reflection, quote and splice materialization, the dynamic oracle mode | Static analysis |
 | `zaken_codegen` | ABI and layout lowering, the attribute table, partitioning, symbols, the debug backend if the M2 shoot-out keeps Cranelift (D-191), debug information, object writing, linking | Semantic decisions; LLVM |
@@ -123,7 +123,7 @@ language switch.
 | --- | --- | --- | --- | --- | --- |
 | S1 Parse | `zaken_syntax` | file bytes | syntax tree | file; content hash | per file |
 | S2 Index | `zaken_sema::index` | syntax trees of a module | declaration table | module; hash of declaration headers | per module |
-| S3 Signatures | `zaken_sema::sig` | declaration tables, imported `.zki` interfaces | resolved signatures, type properties, layouts, the `.zki` `api`/`layout`/`tooling` sections (`ModuleInterface`) | exported item; per-item `api` and `layout` hashes | per module-graph wave |
+| S3 Signatures | `zaken_sema::sig` | declaration tables, imported `.zki` interfaces | resolved signatures, type properties, layouts, the `.zki` `api`/`layout`/`collect`/`tooling` sections (`ModuleInterface`), generated declarations (`GenDecls`) | exported item; per-item `api` and `layout` hashes | per module-graph wave |
 | S4 Bodies | `zaken_sema::check` | signatures (read set recorded) | HIR per function | function; syntax hash plus read-set hashes | per function |
 | S5 Lower | `zaken_mir::lower` | HIR | Built MIR per function | function; HIR hash (which includes `props_digest`), the reader calls recorded, `LowerOptions` | per function |
 | S6 Analyses | `zaken_mir::analysis::*` | MIR | facts plus diagnostics; Elaborated MIR (`analysis::drops`) | function; MIR hash plus callee signature hashes plus `props_digest` | per function |
@@ -187,10 +187,12 @@ means recomputed or held in memory only.
 | Must-finish obligations | `FinishFacts` | S6 `analysis::musfinish` | diagnostics | the S6 key | memory |
 | `try` completeness, error-set flow | `ErrorFacts` | S6 `analysis::errors` | diagnostics | the S6 key | memory |
 | Task crossing (`local`, `Shareable`) | `TaskFacts` | S6 `analysis::tasks` | diagnostics | the S6 key | memory |
-| Compile-time values and generated declarations | `EvalResult` | S7 `zaken_interp` | S3, S4 | `EvalKey` | persisted |
+| Compile-time values | `EvalResult` | S7 `zaken_interp` | S3, S4 | `EvalKey` | persisted |
+| Generated declarations (splice outputs, members of constructed declarations) | `GenOutput`, `GenDecls` | S3 `zaken_sema::sig`, from `EvalResult`s (03 §4.3, D-178) | S3, S4, tools (`zaken expand`) | the site's result hash; the module's header hash and evaluator version | persisted |
 | `.zki` interface sections | `ModuleInterface` | S3, assembled by `zaken_driver` from `zaken_sema` and `zaken_sema::layout` payloads | importers' S3 and S4 | per-item `api` and `layout` hashes | persisted |
 | `.zki` body sections | `ModuleBodies` | S6b `zaken_mir::zki_body` | importers' S7 (`comptime`) and S8 (`inline`), release `inline_tiny` | per-item `inline`/`comptime` hashes (03 §4.7) | persisted |
 | The instance set | `InstanceSet` | S8 `zaken_mir::mono` | S9 | roots, body hashes, type arguments, `props_read`, layouts read | memory |
+| Allocation sites per instance (site, allocator type, operation) | `AllocSites` | S8 `zaken_mir::mono` (16 §3.8, INV-MEM-10) | `zaken audit memory`, `zaken query alloc-sites` | the instance key | memory |
 | Objects and bitcode | `EmittedObject` | S9 `zaken_codegen`, `zaken_llvm` | S10 | `ObjectKeyInputs` (09 §4) | persisted |
 | Line objects | `EmittedObject` | S9 `zaken_codegen::debuginfo` | S10 | the file's line starts and its functions' line maps | persisted |
 | Executable | file | S10 `zaken_codegen::link` | the user | `LinkKey` (09 §4) | the output file |
@@ -214,7 +216,7 @@ a change to a row's types is a design amendment to both owners.
 | S1 → S2, S4 | `GreenTree`, per-item `header_hash` and `semantic_hash` (02 §3.3) | Lossless; positions excluded from every hash (INV-X-6) |
 | S2 → S3 | `DeclTable` | Complete for the module; no bodies read |
 | S3 → S4 | `Signature`, `TypeDef`, `PropsScheme`, `ConformanceIndex`, `LangItemTable`, through `SigEnv` (04 §3.3) | Every call recorded in the `ReadRecorder` (04 §3.4); absent members and conformances recorded too |
-| S3 → importers | `ModuleInterface` (`.zki` `api`, `layout`, `tooling`) | Per-item hashes; no MIR (D-200); only present conformances stored |
+| S3 → importers | `ModuleInterface` (`.zki` `api`, `layout`, `collect`, `tooling`) | Per-item hashes; no MIR (D-200); only present conformances stored |
 | S4 → S5 | `HirBody` (and `HirSpans`, not hashed) | Fully typed (INV-TYP-1); desugared per 04 §7.6; one `FailSite` per fallible call with its `FailHandling`; `props_digest` set; arguments in declaration order |
 | S5 → S6 | `MirBody` (`Built`), `MirSpans` | Verifier-clean (INV-MIR-1 to 21); no positions in the body |
 | S6 → S8, S9, the interpreter | `MirBody` (`Elaborated`), facts | INV-MIR-8 phase rules; facts built only by their producers (INV-X-3) |
@@ -281,7 +283,8 @@ Performance is planned, not tuned later:
 | [02-syntax](02-syntax.md) | Lexer, parser, syntax tree, formatter, **the full grammar** | SYN |
 | [03-resolve-interfaces](03-resolve-interfaces.md) | Module index, resolution, signatures, type properties, coherence, `.zki` | RES |
 | [04-types-hir](04-types-hir.md) | Type checker, inference, generics, **the HIR specification** and the desugarings | TYP |
-| [05-mir](05-mir.md) | **The MIR specification** (every MIR type in Rust form), the reader traits, the operation catalog, lowering, `zki_body` | MIR |
+| [05-mir](05-mir.md) | **The MIR specification** (every MIR type in Rust form), the reader traits, lowering, `zki_body` | MIR |
+| [05a-mir-catalog](05a-mir-catalog.md) | The operation catalog of 05 (schema, generation, rows, intrinsics, lang items); same ID space as 05 | MIR |
 | [06-borrowck](06-borrowck.md) | **The view semantics rule table** (≤ 30 rules), the loan analysis, diagnostics | BCK |
 | [07-analyses](07-analyses.md) | Moves and drops, must-finish, `try` and error sets, cancellation, task crossing | ANL |
 | [08-interp-meta](08-interp-meta.md) | The interpreter, emulated heap, oracle mode, compile-time evaluation, reflection, generators, the build program | INT |
@@ -314,8 +317,9 @@ Performance is planned, not tuned later:
     this subsystem.
 11. **Review checklist**: what a reviewer verifies in every change to this
     subsystem.
-12. **Open items**: must be empty at approval, or each item names its decision
-    in [../17-open-questions.md](../17-open-questions.md).
+12. **Resolved contradictions**: no open item at approval (D-89); each former
+    item names the decision in [../17-open-questions.md](../17-open-questions.md)
+    that closed it.
 
 ## 9. Milestones (summary; details in [14-process](14-process.md))
 

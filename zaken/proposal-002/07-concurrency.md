@@ -169,13 +169,14 @@ func ChecksumAll(data: u8[], in alloc): List[u64] {
 // corpus: accept
 // 6. Shared state with a mutex (task-aware: a blocked Lock parks the task, not the thread)
 func CountToEight(in alloc): u64 fails LockError {
-    let counter = Mutex[u64].New(0)
+    let counter = Mutex[Count].New(Count{n: 0})
     try scope {
-        for _ in 0..8 { spawn () => { var g = try counter.Lock(); g.value += 1 } }
+        for _ in 0..8 { spawn () => { var g = try counter.Lock(); g.ValueMut().n += 1 } }
     }
     let g = try counter.Lock()
-    return g.value
+    return g.Value().n                           // a guard exposes accessors, not fields (D-116)
 }
+struct Count { n: u64 }
 ```
 
 ```zaken
@@ -365,7 +366,9 @@ func Archive(data: u8[], in alloc): Report fails io.IoError | BackupError {
   spawns no child (D-76). When the deadline passes, the current task's
   blocking calls inside the block fail with `Cancelled`, the children of every
   scope opened inside the block are cancelled, even while the block waits in a
-  scope's join, and `Within` returns `none` (D-131). Deadlines are
+  scope's join, and `Within` returns `none` (D-131). `Within` and
+  `WithinOrFail` take `f: change () => T fails E`, so a lambda that changes
+  its captures fits, and a non-mutating one coerces (D-168). Deadlines are
   cooperative: pure code without `Check` and masked cleanup run to completion.
   [design/10-runtime](design/10-runtime.md) §7.7 has the timing diagram.
 - **A deadline during masked cleanup (M-7).** The mask wins: a drop, a `defer`

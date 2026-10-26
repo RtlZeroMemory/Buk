@@ -106,19 +106,19 @@ pub struct MoveFacts {
     pub drops: Vec<DropFact>,                      // one per Drop statement, in statement order
     pub moves: Vec<MoveSite>,                      // (location, path), sorted
 }
-pub struct DropFact { pub at: Loc, pub path: MovePathId, pub state: InitState, pub cause: DropCause }
+pub struct DropFact { pub at: Location, pub path: MovePathId, pub state: InitState, pub cause: DropCause }
 pub enum InitState { Init, Uninit, Maybe, Partial }   // Partial: some descendant path is maybe-uninit
 
 pub struct FinishFacts { pub obligations: Vec<Obligation> }
 pub struct Obligation { pub path: MovePathId, pub ty: TypeId, pub discharged_at: Range<u32> } // discharge sites
 
 pub struct ErrorFacts {
-    pub edges: Vec<(CallId, ErrSetId)>,           // the set carried on each failure edge
+    pub edges: Vec<(CallId, ErrorSetId)>,           // the set carried on each failure edge
     pub catches: Vec<CatchFact>,                  // per CatchInfo: members reaching each arm, residual set
-    pub propagated: ErrSetId,                     // union of what reaches Fail
+    pub propagated: ErrorSetId,                     // union of what reaches Fail
 }
 pub struct TaskFacts { pub spawns: Vec<SpawnFact> }
-pub struct SpawnFact { pub site: Loc, pub crossing: Range<u32> } // range into a side vector; borrowed places are in LoanFacts
+pub struct SpawnFact { pub site: Location, pub crossing: Range<u32> } // range into a side vector; borrowed places are in LoanFacts
 ```
 
 Each fact type's constructor is private to its producer module (INV-X-3).
@@ -192,7 +192,7 @@ loop-nesting depth.
 | INV-ANL-2 | **Exactly-once drop.** After elaboration, every owned value is dropped exactly once on every path that does not abort, and never after it was moved or consumed. | Oracle: the destructor trace of Elaborated MIR equals that of Built MIR run with dynamic flags; double drop or leak of a non-`Shared` value is an oracle failure |
 | INV-ANL-3 | **One reverse order.** Drops and defers run in the reverse of declaration order, with no exception: the task-scope state `_s` is an ordinary local, declared first in its scope, so its join follows the drops of the scope's inner locals and precedes the drops of everything declared outside it (D-135). Elaboration never reorders statements. | Drop lattice axis (exit × holder × nesting); verifier phase rule; `drops/scope-guard` corpus |
 | INV-ANL-4 | **Masked cleanup.** Every cleanup run that still contains a drop or defer after elaboration is bracketed by `CancelMask`/`CancelUnmask`, and no cleanup run contains a failure edge. | 05 verifier (INV-MIR-7); runtime corpus case: a blocking call inside a `Drop` during cancellation completes |
-| INV-ANL-5 | **`take self` does not re-run `Drop`.** In a `take self` method declared on type `T` (`SelfParam { destructured: true }`), the end of `self` is a field-wise drop of the remaining fields; `T.Drop` is never called on `self` from inside such a method. | Corpus: a type with a `Drop` that counts calls and a `Finish(take self)`; the oracle counts 0 `Drop` calls after `Finish` |
+| INV-ANL-5 | **`take self` does not re-run `Drop`.** In a `take self` method declared on type `T` in `T`'s own module (`SelfParam { destructured: true }`, D-117), the end of `self` is a field-wise drop of the remaining fields; `T.Drop` is never called on `self` from inside such a method. | Corpus: a type with a `Drop` that counts calls and a `Finish(take self)`; the oracle counts 0 `Drop` calls after `Finish`, and 1 after an outside module's `Forget(take self)` |
 | INV-ANL-6 | **No partial move out of a `Drop` type** except from a destructured `self` (INV-ANL-5); no move out through a view; no move out of a dynamically indexed element. | Corpus compile-fail families ZK0151–ZK0153; lattice "move site" axis |
 | INV-ANL-7 | **Must-finish completeness.** If `musfinish` reports nothing, no value whose type is must-finish is dropped on a normal exit (scope end, return, break, continue, overwrite, discard) while initialized, including an overwrite through a view, a pointer or an index (D-137). | Oracle in must-finish mode: a normal-cause drop of a must-finish value is a failure; `finish/overwrite-through-view` corpus |
 | INV-ANL-8 | **Error-set soundness.** If `errors` reports nothing, every value reaching `Fail` belongs to the function's declared set, and every catch dispatch is exhaustive over the set reaching it (the residual propagates through a marked `try`). | Error lattice (set × handler × path) under the interpreter; ZK0418 corpus |
@@ -277,19 +277,25 @@ type that has `Drop` are forbidden". A `Finish(take self)` that hands a field
 to its caller (`return self.buffer`) needs both. This design resolves the
 interaction with one rule:
 
-> **Destructured self.** In a method with `take self` declared on `T` (in `T`'s
-> body or in `extend T`), `self` is a destructured owner: partial moves out of
-> `self` are allowed even if `T` has a user `Drop`, and the end of `self` is a
-> field-wise drop of the fields still initialized. `T.Drop` is never called on
-> it. Everywhere else, including a `take x: T` parameter of another function,
-> the full drop glue runs and ZK0152 applies.
+> **Destructured self (D-64, D-117).** In a method with `take self` declared on
+> `T` **in `T`'s own module** (in `T`'s body or in an `extend T` of that
+> module), `self` is a destructured owner: partial moves out of `self` are
+> allowed even if `T` has a user `Drop`, the end of `self` is a field-wise drop
+> of the fields still initialized, and the method discharges a must-finish
+> obligation. `T.Drop` is never called on it. Everywhere else, including a
+> `take self` method in an `extend T` of another module and a `take x: T`
+> parameter of another function, `self` is an ordinary owner: the full drop
+> glue (`T.Drop`) runs at its end, ZK0152 applies, and a must-finish `T` that
+> reaches that end on a normal exit is ZK0420. So an outside
+> `func Forget(take self) {}` neither skips a guard's unlock nor a writer's
+> flush.
 
 Drop glue for a type with a user `Drop` is therefore just "call
 `T.Drop(take self)`": the field drops happen inside `Drop`'s own body, by the
 same rule. Lowering marks the parameter (`LocalKind::SelfParam { destructured:
-true }`, [05-mir](05-mir.md) §4.1); `moves` exempts it from ZK0152; `elaborate`
-emits the field-wise drop (§7.2). Open item 1 records this as a resolved
-reading of 04 §4.4 that the chapter should state.
+true }`, [05-mir](05-mir.md) §4.1) only when the method's module is `T`'s
+defining module, a declaration fact; `moves` exempts it from ZK0152;
+`elaborate` emits the field-wise drop (§7.2).
 
 ### 7.2 `drops`: elaboration
 
@@ -314,8 +320,9 @@ the path or an ancestor. Flags are bool locals written by ordinary `Assign`
 statements; code generation needs no special support. Paths that are never
 `Maybe` get no flag (REQ-ANL-6).
 
-**Order and masking.** Elaboration replaces statements in place and inserts
-flag writes; it never reorders drops, so INV-ANL-3 carries over from lowering.
+**Order and masking.** Elaboration rebuilds the body through the `BodyBuilder`
+([05-mir](05-mir.md) §7.1), adding blocks for open enum drops, `DropFlag`
+locals and flag writes (worked example: 05 §7.5.1); it never reorders drops, so INV-ANL-3 carries over from lowering.
 The `CancelMask`/`CancelUnmask` brackets placed by lowering stay; a bracket
 whose run lost every drop and defer is deleted here for non-generic bodies,
 and by S8 for instances ([05-mir](05-mir.md) INV-MIR-16). Cancellation is
@@ -384,7 +391,10 @@ func Replace(change w: FileWriter, take next: FileWriter) fails io.IoError {
 
 What discharges an obligation, all through ordinary move facts:
 - passing the value to a `take self` method (`Finish`) or any `take`
-  parameter: the argument is moved;
+  parameter: the argument is moved, and the obligation moves to the callee.
+  Only a destructured `self` (§7.1.4: a `take self` method of `T`'s own module)
+  ends it without `Drop`; any other callee carries it to its own exits
+  (D-117);
 - `return` of the value, moving it into a field of another value, or `Spawn`
   moving it into a task (it is then the child's obligation);
 - `match take` on an `Option`/`Result` holding it: the payload is moved into
@@ -445,7 +455,7 @@ Lowering always produces a well-formed CFG (an unmarked call propagates as if
 `try` were present, tagged `TryMarker::Missing`). `errors` is the single
 reporter of the codes below.
 
-**Set representation.** An `ErrSetId` interns a sorted vector of member
+**Set representation.** An `ErrorSetId` interns a sorted vector of member
 `TypeId`s. A type-parameter member `E` is one symbolic member; `S ⊆ D` holds
 for a symbolic member iff the same parameter is a member of `D` (as in Swift's
 typed throws). Subset and difference are merges of sorted vectors.
@@ -766,9 +776,10 @@ one new code so the census of S6–S8 codes is in one place:
 
 ## 12. Open items
 
-1. **Closed (D-64).** `take self` and partial moves: a `take self` method may
-   destructure `self` without running `Drop`, the one permitted way to move
-   fields out of a `Drop` type; 04 §4.4 states it.
+1. **Closed (D-64, D-117).** `take self` and partial moves: a `take self`
+   method of the type's own module may destructure `self` without running
+   `Drop`, the one permitted way to move fields out of a `Drop` type; 04 §4.4
+   states it.
 2. **Closed (D-59).** The cancellation case is marked `@cancellation` and
    stored as `TypeProps.cancel_case`; ZK0419 and cancellation points read it.
 3. **Closed (D-63).** `analysis::errors` is the only reporter of ZK0416–ZK0419

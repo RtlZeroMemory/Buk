@@ -169,7 +169,7 @@ The seven unsafe operations are:
 - U4: reading a union field;
 - U5: accessing an `extern "C" var` (D-80's "static var"; Zaken has no mutable `static`, D-237);
 - U6: `mem.Bits`;
-- U7: `@shareable` and `@may_dangle`.
+- U7: `@shareable`, `@may_dangle` and `@trusted("reason") extend T: mem.Allocator` (D-212).
 
 Everything else (unchecked arithmetic, `FromRawParts`, `AssumeInit`) is an `unsafe func` in Std with a `/// Requires:`
 section. Creating and casting pointers is safe.

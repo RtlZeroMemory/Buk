@@ -6,7 +6,7 @@ performance or size figure is labelled **D** (derived), **E** (estimated) or **U
 
 This document owns:
 - the architecture and layers of Std;
-- **the complete intrinsic list** (25 of the budget of 25, with 142 selectors) and **the complete lang-item list**
+- **the complete intrinsic list** (25 of the budget of 25, with 139 selectors) and **the complete lang-item list**
   (20 of the budget of 20, with 59 members), each with its reason and its counting unit (§3.2–§3.5);
 - the layer-1 API outline, as Zaken signatures;
 - the layer-2 and layer-3 module lists, the 1.0 scope and its size (§4.4, §9);
@@ -196,7 +196,7 @@ signatures, the selector counts and the reasons. The "05 row" column maps each e
 | I20 | 1 | `StackSwitch(from: *Context, to: *Context)` | 20 | Saves and restores callee-saved registers, the stack pointer and, on Windows, the TEB stack bounds | the scheduler only |
 | I21 | 5 | `ThreadSlot(const op: SlotOp, v: *u8): *u8`; GetWorker, SetWorker, FfiCounter, GetTraceRing, SetTraceRing | 21, extended | Native TLS models are linker and ABI features (initial-exec TLS on ELF and Mach-O, the TLS directory on PE). `FfiCounter` returns the address of the calling thread's FFI counter word, which CG increments around every extern call; the trace-ring word is where CG writes error-return trace entries ([10-runtime](10-runtime.md) §3.3, C2, C3, C9) | the scheduler, the blocked-worker monitor, error-return traces, `GeneralPurpose`'s per-worker caches |
 | I22 | 1 | `CpuHas(const feature: CpuFeature): bool` | 23 | `CPUID` has no source spelling; at compile time it answers from the target's baseline feature set (05 §4.8.4) | `simd` runtime dispatch, `crypto` |
-| I23 | 51 | `MetaQuery(const op: MetaOp, handle: meta.Decl, args: meta.Value[]): meta.Value` (08's `meta_query`). The count is **E**: the 31 reflection queries of 08 §7.9, the target, option and `embed` queries (6), and D-170–D-183's `Shape`, `FieldType`, `Layout`, `Props`, `Attrs`, `Conf`, `As`, `AsFunc`, `Apply`, `ModDecls`, `Collect`, `Log`, `Freeze` and `Site` (14). It is fixed when INT publishes the generated op table | 24, renamed | Each op is a pure read of S3 facts, the target, options, declared inputs or `collect` sections, or one of the evaluation-local operations `Log`, `Freeze` and `Site`; compile-time only | `std/meta`, `std/build`, derivers, `embed`, the runtime's guard size |
+| I23 | 48 | `MetaQuery(const op: MetaOp, handle: meta.Decl, args: meta.Value[]): meta.Value` (08's `meta_query`). The count is exact: the generated op table of [08-interp-meta](08-interp-meta.md) §7.9, one selector per distinct query name (D-320) | 24, renamed | Each op is a pure read of S3 facts, the target, options, declared inputs or `collect` sections, or one of the evaluation-local operations `Log`, `Freeze` and `Site`; compile-time only | `std/meta`, `std/build`, derivers, `embed`, the runtime's guard size |
 | I24 | 1 | `MetaEmit(code: meta.Code): meta.Code` (08's `meta_emit`) | new (D-58) | Materializes `quote` fragments into typed declarations; only the compiler can produce them | the quote materializer only |
 | I25 | 1 | `BuildDeclare(action: build.Action): build.ActionOutput` (08's `build_declare`) | new (D-58) | Appends an action to the build graph; available only in `Mode::Build` | `std/build` |
 
@@ -281,13 +281,13 @@ The repository check recounts these from the `Sel.` and `Mem.` columns above (re
 | Budget | Identities | Limit | Selectors or members |
 | --- | --- | --- | --- |
 | intrinsic identities | 25 | 25 | — |
-| intrinsic selectors | — | — | 142 |
+| intrinsic selectors | — | — | 139 |
 | lang-item identities | 20 | 20 | — |
 | lang-item members | — | — | 59 |
 
 In like units, Buk's compiler knew 72 MIR operators, each one operation, and dispatched further methods by spelling
-(10 §10.1). Zaken's 142 operation selectors are larger because they include SIMD (35), atomics (13) and reflection
-(51, **E**), none of which Buk had. The containers' share, which Buk carried in its compiler, is zero in Zaken.
+(10 §10.1). Zaken's 139 operation selectors are larger because they include SIMD (35), atomics (13) and reflection
+(48), none of which Buk had. The containers' share, which Buk carried in its compiler, is zero in Zaken.
 
 ## 4. Data structures: architecture and APIs
 
@@ -525,6 +525,7 @@ views.
 
 ```zaken
 // corpus: parse
+@shareable("the buffer pointer is owned uniquely")             // conditional: local iff T or A is local (D-159)
 export struct List[T, A: mem.Allocator = mem.Heap] { … }     // D-105; A is a stored type (MEM §3.4)
 extend[T, A: mem.Allocator] List[T, A] {
     export static func New(in alloc: A): Self                  // allocates on first growth
@@ -540,6 +541,7 @@ extend[T, A: mem.Allocator] List[T, A] {
     export func SwapRemove(change self, i: int): T
     export func Get(self, i: int): ?view T
     export func GetMut(change self, i: int): ?change T
+    export func GetCopy(self, i: int): ?T requires T: Copy     // ?T takes rule G alone (06 R6, D-116)
     export func Items(self): ListItems[T]
     export func ItemsMut(change self): ListItemsMut[T]
     export func AsSlice(self): T[]
@@ -569,6 +571,7 @@ extend[K: HashKey + Owned, V, A: mem.Allocator, H: BuildHasher] Map[K, V, A, H] 
     export func IsEmpty(self): bool
     export func Get(self, key: K.View): ?view V
     export func GetMut(change self, key: K.View): ?change V
+    export func GetCopy(self, key: K.View): ?V requires V: Copy
     export func Has(self, key: K.View): bool
     export func Insert(change self, take key: K, take v: V): ?V fails A.Failure    // returns the replaced value
     export func Update(change self, take key: K, take initial: V, f: (V) => V) fails A.Failure
@@ -760,7 +763,7 @@ export func Main(args: str[], in alloc): int                     // called by th
 
 | Layer | Module | Content | Milestone |
 | --- | --- | --- | --- |
-| 2 | `std/task` (public) | `Scope` handles (`@local`), `Task` (`@local`; `Wait(take self): T fails E`), `WaitAll`, `WithStack`, `Check`, `Shield()` (a guard), `Within`, `WithinOrFail`, `Blocking`, `Scratch` and `ScratchFrame` (D-141), `Enter`, `PinToThread`, `Local` (`Set(…, in alloc)`); `Mutex[T]` and `RwLock[T]` with `T: Owned + Shareable` (D-132); `Channel[T, A]` (`Bounded`, `Rendezvous`, `Unbounded`) with `Sender`/`Receiver`, `Select`, `WaitGroup`; the runtime itself. Signatures and the channel and `Select` semantics are normative in [10-runtime](10-runtime.md) §3.1 and §7.5 | runtime core, `Scratch` and `Mutex` M4; the rest M5 |
+| 2 | `std/task` (public) | `Scope` handles (`@local`), `Task` (`@local`; `Wait(take self): T fails E`), `WaitAll`, `WithStack`, `Check`, `Shield()` (a guard), `Within`, `WithinOrFail`, `Blocking`, `Scratch` and `ScratchFrame` (D-141), `Enter`, `PinToThread`, `Local` (`Set(…, in alloc)`); `Mutex[T]` and `RwLock[T]` with `T: Owned + Shareable` (D-132), whose `Lock`, `Read` and `Write` return the guards `MutexGuard`, `ReadGuard` and `WriteGuard` (D-116: `Value(self): view T`, `ValueMut(change self): change T` on the writable ones, private view fields, no `like(self)` member); `Channel[T, A]` (`Bounded`, `Rendezvous`, `Unbounded`) with `Sender`/`Receiver`, `Select`, `WaitGroup`; the runtime itself. Signatures and the channel and `Select` semantics are normative in [10-runtime](10-runtime.md) §3.1 and §7.5 | runtime core, `Scratch` and `Mutex` M4; the rest M5 |
 | 2 | `std/time` | `Instant`, `Duration`, monotonic and wall clocks, `Sleep`, calendar dates (UTC) | M5 |
 | 2 | `std/net` | `IpAddr`, `SocketAddr`, `TcpListener`, `TcpStream`, `UdpSocket`, DNS resolution (system resolver through the blocking pool) | M5 |
 | 2 | `std/log` | structured records, levels, sinks, spans, counters | M5 |
@@ -1147,6 +1150,9 @@ lane-week (newline counts over `git ls-files lib | grep '\.buk$'`). "Lane-weeks"
 | | **Total** | **≈ 116,000** | ≈ 80 lane-weeks at the Buk rate |
 
 - **Layers:** layer 1 ≈ 41K, layer 2 ≈ 28.5K, layer 3 ≈ 46.5K.
+- **Per-container functions (D-100).** With no higher-kinded types, direct `Map`, `Filter`, `AndThen` and `OrElse`
+  exist only on `Option`, `Result` and `List` ([06-types](../06-types.md) §6.6), ≈ 400 lines (**E**) inside `core`
+  and `collections`; every other container reaches them through its iterator.
 - **Removed by D-218:** TLS (≈ 12K), HTTP/2 (≈ 6K), zstd encoding (≈ 4K), Unicode normalization (≈ 2K plus tables),
   AES-GCM and X25519 (≈ 1.5K), together ≈ 25K.
 - **Added in layer 1:** the allocator roster and the stack-first types, ≈ 9K.

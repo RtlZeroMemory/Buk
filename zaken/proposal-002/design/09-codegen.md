@@ -94,7 +94,7 @@ lowering.
 ```rust
 // zaken_mir::mono (S8)
 pub fn collect(roots: &[InstanceRef], q: &dyn MirQuery, props: &dyn PropsReader, cfg: &MonoConfig)
-    -> Result<InstanceSet, MonoError>;                   // MonoError: depth limit (ZK0801)
+    -> Result<InstanceSet, MonoError>;                   // MonoError: an instance budget (ZK0801, D-156)
 pub fn instance_mir(inst: InstanceId, set: &InstanceSet, q: &dyn MirQuery) -> InstanceMir;
 pub fn optimize(m: &InstanceMir, q: &dyn MirQuery, profile: Profile) -> MirBody;  // release: phase = Optimized
 
@@ -204,7 +204,8 @@ pub enum FalliblePayload { None, IntReg, ErrSlot }
 
 // zaken_codegen::part
 pub struct PartitionKey { pub space: Space, pub bucket: u16 }
-pub enum Space { Package(PackageId), PackageFile(PackageId, FileStableId), Instances }  // PackageFile on PE/COFF and Mach-O (D-202)
+pub enum Space { Package(PackageId), PackageFile(PackageId, FileStableId), Instances,
+                 InstancesFile(FileStableId) }  // the *File forms on PE/COFF and Mach-O (D-165, D-202)
 pub struct PartitionPlan { pub buckets: SortedMap<Space, u16> }       // bucket count per space (power of two)
 pub struct Partition { pub key: PartitionKey, pub members: Range<u32> } // sorted by InstanceHash
 pub struct ObjectKeyInputs {             // hashed into EmittedObject::key
@@ -334,9 +335,16 @@ folds of `TypeQuery` and `TypeParamConst`, and boxed environments
 (05 INV-MIR-16). Every props answer it uses is recorded in `props_read`
 (D-205), because needs-drop can flip without a layout change.
 
-**Depth limit.** Instantiation depth ≤ 64 (polymorphic recursion such as
-`F[T]` calling `F[List[T]]`). Beyond it: ZK0801, naming the chain. The limit
-is a compile-time budget, not a semantic rule (INV-X-9).
+**Budgets, not a depth limit (D-156).** Termination is structural: a generic
+that re-enters itself with strictly larger arguments (`F[T]` calling
+`F[List[T]]`) is ZK0340 at its definition (04 §7.4 item 8), so a deep finite
+chain (8,000 distinct generic functions) is accepted. `mono` enforces two
+build budgets: at most 2^20 instances per build and at most 2^16 type nodes
+per type argument (**U**); beyond either, ZK0801 at the first user
+application in the chain, with the counts. They are budgets, not typing rules
+(INV-X-9). The per-instance work `mono` does is exactly the table of
+[04-types-hir](04-types-hir.md) §7.4.1 (D-157); nothing else is checked per
+instance.
 
 Complexity: O(instances + Σ call sites); each body is read once per instance
 but never copied in debug builds.
@@ -347,9 +355,11 @@ across packages, the cost matklad measured (12 §12.2 lever 4).
 ### 7.2 Instance properties
 
 Needs-drop, must-finish, `local`, kind and layout of a generic instance are a
-pure function of declared `TypeProps` and the type arguments
-(`zaken_sema::props::instance_props`, 00 §5). `mono` memoizes it per
-normalized type in a build-wide cache.
+pure function of declared `TypeProps`, the type arguments and the
+type-function results (`zaken_sema::props::instance_props`, 00 §5; 03 §4.4
+rule 7, R5-3). `mono` memoizes it per normalized type in a build-wide cache;
+the instance key includes the hash of every type-function evaluation it used
+and the `props_read` of §7.1 (D-205).
 
 ### 7.3 Layout and ABI
 
@@ -379,9 +389,11 @@ normalized type in a build-wide cache.
    inline: word[4]}`**, six words. `envVtable` points to read-only data
    `{drop, size, align}` for the environment. An environment of at most four
    words is stored in `inline`. A larger one is boxed by the forwarded
-   allocator (05 §7.10, D-222): `inline[0]` holds the box pointer, the box
-   header holds the erased `mem.AnyAlloc`, and the environment vtable's `drop`
-   drops the environment and releases the box through it.
+   allocator (05 §7.10, D-222): `inline[0]` holds the box pointer, and the box
+   header holds what releases it: the erased `mem.AnyAlloc` (two words), or
+   nothing when the allocator type is static and known at creation (a
+   zero-size handle). The environment vtable's `drop` drops the environment
+   and releases the box through it.
 8. Error-set values: `{ tag: u32, payload }` with the odd stable member tags
    of 05 §7.3; an empty set has no representation.
 9. Vtables: `[drop glue, size, align, methods in interface declaration
@@ -402,7 +414,7 @@ is decided from the signature alone (INV-CG-3; 04 §4.2, §4.3):
 | `change` | Pointer (B1, B2, B5, B6 unless a W1 source, B11) |
 | `take`, ≤ 2 words | By value, split into scalars |
 | `take`, larger | Pointer to a caller-owned temporary that the callee owns from entry (B15): the callee drops it; the caller treats it as moved; the argument is built in place (05 RP-6) |
-| `in` allocator (`alloc: view S`, D-210) | Nothing if `S` is zero-size (a static allocator such as `mem.Heap`); otherwise one pointer, without `readonly` or `noalias` when `S` contains `Interior` (INV-CG-12) |
+| `in` allocator (`alloc: view S`, D-210, D-104) | A view of the slot's type: no argument when `S` is zero-size (a static handle such as `mem.Heap`; its address is never observable); otherwise one word (counted: the handle's address; borrowed: the view), without `readonly` or `noalias` when `S` contains `Interior` (INV-CG-12) |
 
 | Result | Lowered as |
 | --- | --- |
@@ -447,6 +459,16 @@ classification with clang's ABI record and fails the build on a difference
 relies on the backend's own C ABI lowering (LLVM's C API offers none for
 aggregates). Variadic functions never reach the classifier (§1).
 
+**Result placement (D-115, D-195; normative rules RP-1–RP-8 in
+[05-mir](05-mir.md) §7.13).** A call's result is written into the place that
+receives it through its `SRet` destination (or, for the register pair, stored
+once from the second register): a binding, a struct-literal field, an
+array-literal element, a `take` argument, or the caller's own `return` slot,
+which is forwarded. No intermediate copy exists in any profile; the golden of
+§7.12 checks it. **`const` placement (D-113).** A `const` whose type has an
+`@interior` part is emitted to writable static memory and is never marked
+`readonly` or `constant`; every other `const` is read-only data.
+
 **Dynamic dispatch.** `Callee::Dyn { slot }` loads the method pointer at
 `vtable + 3 + slot` words and calls it with the data pointer as the receiver.
 The load carries `!invariant.load` (B9), so LLVM forwards it when it knows the
@@ -461,7 +483,9 @@ Two partition spaces:
   (package, file, bucket within the file) (D-202), so a line shift re-emits
   only the touched file's partitions.
 - **Instance space** for generic instances, drop glue and vtables, build-wide:
-  partition = (instances, bucket of the `InstanceHash`). Instance symbols are
+  partition = (instances, bucket of the `InstanceHash`); on PE/COFF and
+  Mach-O, (the generic's defining file, bucket), because an instance's line
+  rows point into that file (D-165, D-303). Instance symbols are
   emitted as COMDAT (`any` selection) and `linkonce_odr`, so an instance
   emitted both in precompiled Std and in a release user build is kept once by
   the linker (INV-CG-4).
@@ -630,7 +654,7 @@ attributes, never a weaker check.
 | B4 | The same parameters as B3 | `noalias` | R18: no exclusive loan overlaps a live shared loan, so nothing writes the memory during the call |
 | B5 | `change` parameters, `change T`, the data pointer of `change T[]` | `noalias` | R18 (an exclusive loan conflicts with every other access) and R14 (two-phase activation at the call, so no other argument aliases); R19 (move-only) |
 | B6 | A pointer parameter that is neither a dependency source (R5–R9, `ParamSig.source = NotASource`) nor a W1 flow source (R11, `w1_source`) | `nocapture` | R4 (a view never enters an owned value, a global or a `take` function value), R22 (only declared dependencies reach the result), R11 (only declared flows reach `change` parameters), R27 (a scope inside the callee joins before it returns) |
-| B7 | The result of `Allocate` and `Remap` of a `mem.Allocator` conformance (L15), and of the `HeapOp` lowering | return `noalias` | **Not a view rule:** the allocator contract of 12-std and design/16 (an obligation of the allocator's `unsafe` code, U2/U3), checked by the oracle's provenance model (08 §7.3) |
+| B7 | The result of `Allocate` and `Remap` of a `mem.Allocator` conformance (L15), and of the `HeapOp` lowering | return `noalias` on an outlined call; for an inlined fast path, `!alias.scope`/`!noalias` metadata separating the returned block from the allocator's state (16 §7.1) | **Not a view rule:** the allocator contract of 12-std and design/16 (an obligation of the allocator's `unsafe` code, U2/U3), checked by the oracle's provenance model (08 §7.3) |
 | B8 | Several exclusive views returned by one call (R19 splits: `SplitAt`, `GetDisjointMut`) | a distinct `!alias.scope` per result, with `!noalias` of the others on every access through each, while all are live | R19: such results conflict only with their source; Std's `unsafe` implementation carries the obligation |
 | B9 | Loads through a static view (`static str`, `static T[]`, `static view T`) and vtable loads | `!invariant.load`; static data and vtables are `constant` globals | R3 (static views point to immutable literals, `const` items and `embed` data); vtables are read-only by layout rule 9 |
 | B10 | Scalars with invalid values: `bool`, enum tags, `rune`, `int` lengths (`Len`, a slice's length) | `range` parameter attribute and `!range` load metadata: `[0, 2)`, `[0, cases)`, `[0, 0xD800) ∪ [0xE000, 0x110000)`, `[0, 2⁶³)` | **Not a view rule:** type validity (layout rules 1 and 4; checked conversions trap, 05 §4.8.3) |
@@ -649,24 +673,34 @@ raw pointers can reinterpret memory and B4/B5 already give stronger facts;
 **Allocation monomorphizes on the allocator type (D-104, D-105).** A container
 `List[T, A]` calls `A`'s allocator members directly, so with a static or
 borrowed allocator the call is an ordinary direct call that tier 1 or LLVM
-inlines. Example: pushing in a loop into a `List[int]` whose `A` is a borrowed
-`mem.Bump` (D-213):
+inlines. Example: pushing in a loop into a `List[int]` over a borrowed
+`mem.Bump` (D-213; built by `Bump.Over(change buf: u8[])` or, hosted,
+`Bump.Reserve(bytes, page)`). The typed slot admits it without adaptation, and
+`Bump.Failure` is `mem.OutOfMemory`, so the failure is named (D-210, D-305):
 
 ```zaken
 // corpus: accept
-// The `in` slot fixes A; under a borrowed allocator the list borrows it (D-292).
-export func Squares(n: int, in alloc): List[int] {
-    var out = List[int].New()
+// IN-4: the result's omitted allocator is A; IN-6: under a borrowed handle the list borrows `alloc`.
+import std/mem
+
+export func Squares[A: mem.Allocator](n: int, in alloc: A): List[int] fails A.Failure {
+    var out = List[int].New()                    // A inferred from the forwarded `in` (IN-5)
     for i in 0..n {
-        out.Push(i * i)
+        try out.Push(i * i)
     }
     return out
 }
 ```
 
-In `Squares[S = mem.Bump]`, `out.Push` inlines to a length-capacity compare
-whose growth side is a cold call of the non-generic growth core; that core
-calls `Bump.Allocate`, which inlines to pointer arithmetic and one compare:
+In `Squares[A = mem.Borrowed[mem.Bump]]`, `out.Push` inlines to a
+length-capacity compare whose growth side is a cold call of the non-generic
+growth core; that core calls `Bump.Allocate`, which inlines to pointer
+arithmetic and one compare (the untyped form `in alloc` would instantiate at
+`S = mem.Aborting[mem.Borrowed[mem.Bump]]`, adding one never-taken branch,
+IN-3). The companion golden is the bump loop of
+[16-memory-control](16-memory-control.md) §7.1, whose text is the expected IR
+of `Arena.New` in a loop (REQ-MEM-20); both are golden tests of §7.11 and use
+B7:
 
 ```text
 ; Bump.Allocate(size, align) after inlining: no call, no vtable
@@ -1150,9 +1184,9 @@ zero-cost argument (D-94).
 9. Is any new MIR pass one of the four of §7.6, and does any new emission rule
    keep INV-CG-16 to INV-CG-25?
 
-## 12. Open items
+## 12. Resolved contradictions
 
-None. Former items are closed: the instance-properties function (00 §5);
+None open (D-89). Former items are closed: the instance-properties function (00 §5);
 `mem.Interior[T]` (D-60, INV-CG-12); the layout function (D-56); owned
-function values (D-201, §7.3 rule 7); E1 per target (D-62, D-202). Layout-shape
+function values (D-201, §7.3 rule 7); E1 per target (D-62, D-165, D-202). Layout-shape
 sharing is post-1.0 (D-Q15) and is not prototyped.

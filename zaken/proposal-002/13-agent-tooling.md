@@ -43,13 +43,13 @@ choices in earlier chapters:
 
 | ID | Requirement | Measure |
 | --- | --- | --- |
-| AF-L1 | The language reference ([03-language](03-language.md)) fits in ≤ 35K tokens, and the Std index in ≤ 15K | Token count in the repository check; the build fails when it is exceeded |
+| AF-L1 | The language reference ([03-language](03-language.md)) fits in ≤ 35K tokens, and the Std index in ≤ 15K | Tokens counted with the one tokenizer pinned by hash in the ZAB protocol file ([design/11](design/11-diagnostics-tooling.md) §4.15), which AF-C5 and the repository check also use; the check fails when a limit is exceeded |
 | AF-L2 | One canonical form per construct; non-canonical forms are rewritten by `zaken fix` | The formatter round-trips 100% of the corpus |
 | AF-L3 | Declarations work in any order and in any file of the module | A shuffle test permutes files and declarations; results are identical |
 | AF-L4 | A body is checked against signatures only | Query-dependency instrumentation proves no body reads another body; compile-time evaluations are exempt and keyed by the evaluated function's MIR hash |
 | AF-L5 | No user macros; generated code is materialized and source-mapped | 100% of diagnostics in generated code carry an origin trace |
 | AF-L6 | Every propagating call is marked with `try` | The false-positive rate of ZK0416 on the corpus is 0 |
-| AF-L7 | Foreign idioms get dedicated diagnostics: Allman braces, `;`, `&&`/`\|\|`/`!x`, `<T>` generics, `\|x\|` lambdas, `fn`, `->`, postfix `?`, `await`, `null`, and Buk's `in storage:` and `.Count()`/`.Length`. Each has a machine-applicable fix, and the parser recovers past it. | A corpus of foreign-idiom programs reaches green through `zaken fix` alone |
+| AF-L7 | Foreign idioms get dedicated diagnostics: Allman braces, `;`, `&&`/`\|\|`/`!x`, `<T>` generics, `\|x\|` lambdas, `fn`, `->`, postfix `?`, `await`, `null`, Go/Zig prefix arrays `[]T` and `[N]T` (fix: `T[]`, `T[N]`, D-92), and Buk's `in storage: Allocator` and `.Count()`/`.Length`. Each has a machine-applicable fix, and the parser recovers past it. | A corpus of foreign-idiom programs reaches green through `zaken fix` alone |
 
 **Compiler output**
 
@@ -75,7 +75,7 @@ choices in earlier chapters:
 | AF-T4 | `zaken test` emits JSON-lines events, uses stable test IDs and a deterministic order, supports snapshots, and prints reproducible property-test seeds | Schema validation; reruns with the printed seed reproduce the failure |
 | AF-T5 | `zaken api diff` classifies changes to the exported interface as breaking or not, with witness programs | ≥ 95% of a corpus of known breaking changes is detected |
 | AF-T6 | `zaken lsp` (LSP 3.17: pull diagnostics, code actions from AF-C3 fixes, inlay hints for inferred types and view dependencies, rename) and `zaken mcp` (tools listed in §13.4) | Conformance tests per tool |
-| AF-T7 | `zaken outline <module>` gives the exported interface in ≤ 1/10 of the module's source tokens | Measured on Std |
+| AF-T7 | `zaken outline` gives the exported interface in ≤ 1/10 of the source tokens, summed over Std; no single module's outline is longer than its own exported declarations (a declarations-only module cannot shrink tenfold) | Measured on Std |
 | AF-T8 | Reproducible builds: the same inputs give byte-identical outputs | A double-build check |
 
 **Documentation and Std**
@@ -118,7 +118,11 @@ choices in earlier chapters:
 
 - `facts` carries the checker's reasoning as data, so an agent can act without
   parsing prose. Here that is the loan, its kind, its creator and its extent.
-- `fix` is present only when it is machine-applicable and proven (AF-C3).
+- `fix` is present only when it is machine-applicable and **proven-green**:
+  green on every corpus case of its code, and, for fix classes that can change
+  meaning (`class` → `struct` turns aliasing into copying), also on
+  semantic-preservation goldens ([design/11](design/11-diagnostics-tooling.md)
+  §7.3a). It is not a proof (AF-C3).
   Otherwise the choices go into `alternatives` and the agent picks.
 - The human-readable rendering is derived from this object
   ([02-philosophy](02-philosophy.md) P8).
@@ -135,14 +139,21 @@ Every answer is computed by the same code that compiles:
 | `loans-at file:line:col` | Live loans at a point: what is borrowed, by whom, until where |
 | `can-fail Name` | The error set, and which callee each member comes from |
 | `callers Name`, `callees Name` | Call graph, within the package or across it |
-| `allocates Name`, `blocks Name`, `unsafe Name` | Whether a function allocates (it has `in alloc`), may block (it reaches a Std blocking operation) or reaches unsafe code. This is derived from the call graph as a tool answer, never as a language fact ([10-stdlib](10-stdlib.md) §10.4). |
-| `expand Item` | Generated code and its origin |
+| `allocates Name`, `blocks Name`, `unsafe Name` | Whether a function allocates (it has `in alloc`), may block (it reaches a Std blocking operation) or reaches unsafe code, with a witness path ([10-stdlib](10-stdlib.md) §10.4) |
+| `effects Name` | The three answers above in one object (D-88) |
+| `alloc-sites Name`, `frame-size Name` | Each allocation site with its allocator class; the emitted frame size and its largest locals (D-203, D-216) |
+| `instances [Name] [--size]` | Instances per generic and their emitted size |
+| `expand Item [--log] [--debug]` | Generated code, its origin chain, the read set and steps; `--debug` steps through the generator (D-180) |
+| `comptime [--cold]` | Compile-time evaluation steps per site and per package |
 | `outline module` | The exported interface |
 | `impact file` | The modules and tests affected by an edit, from the interface hashes |
 
-These queries take over the role of Buk's inferred effects (`uses(Io)`,
-`noalloc`). They answer the questions without making the answers part of any
-function's public contract.
+These queries take over the role of Buk's inferred effects (`uses(Io)`).
+They answer the questions without making the answers part of any function's
+public contract. The two facts that are contracts, `@noalloc` and `@no_panic`,
+are declared on the signature and checked, never inferred (D-99); the
+queries report them as `declared`. Every answer has a typed, versioned schema
+with stable `SymbolId`s ([design/11](design/11-diagnostics-tooling.md) §4.8).
 
 ## 13.5 Agent guidance files
 
@@ -159,7 +170,9 @@ guide cannot drift that way.
 
 ## 13.6 ZAB: the Zaken Agent Benchmark
 
-ZAB has 120 tasks, each with hidden tests:
+ZAB has 130 tasks, each with hidden tests. It is run as a preregistered
+experiment, with a holdout split and tool parity across languages, specified
+in [design/11](design/11-diagnostics-tooling.md) §4.15 (D-260):
 
 | Family | Tasks | Content |
 | --- | ---: | --- |
@@ -169,11 +182,12 @@ ZAB has 120 tasks, each with hidden tests:
 | 4. Refactor under an API gate | 15 | Restructure while `zaken api diff` must report nothing breaking |
 | 5. Std migration | 10 | A Std API renamed between editions; migrate using diagnostics only |
 | 6. Bug localization | 10 | A failing test with an unknown cause in a 20K-line project |
-| 7. Compiler tasks | 10 | Add a diagnostic, a lowering rule or a MIR pass to the compiler prototype. Runs on both the Rust and the Go prototype ([11](11-compiler.md) §11.1). |
+| 7. Compiler tasks | 10 | Add a diagnostic, a lowering rule or a MIR pass to the Rust compiler prototype ([11](11-compiler.md) §11.1) |
+| 8. Concurrency | 10 | Fan-out with `WaitAll`, a channel pipeline, an accept loop with a scope handle, a timeout with `Within`; first-compile success is reported |
 
 **Metrics:**
 - pass@1;
-- compiler rounds-to-green;
+- compiler rounds-to-green, and fix rounds (counted and published);
 - tokens used;
 - wall time;
 - invented identifiers;
@@ -181,9 +195,10 @@ ZAB has 120 tasks, each with hidden tests:
 - regressions.
 
 **Controls:** the same task families are written in Rust and Go, and run with
-the same pinned agents, at least three times each.
+the same pinned agents, budgets and tools, at least five times each.
 
 **Gates:**
+- An absolute floor: Zaken pass@1 ≥ 0.6 on families 1–3 (U).
 - Zaken pass@1 is at least 0.9× the Go control on families 1–3.
 - Rounds-to-green is at most the Rust control's on family 2.
 - At most one invented identifier per ten tasks.

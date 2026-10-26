@@ -115,9 +115,9 @@ or timestamps, and is sorted. It has separately hashed sections:
 | Section | Contents | What depends on its hash |
 | --- | --- | --- |
 | `api` | Exported names and complete signatures: types, modes, parameter names (named arguments make them API), view dependencies, error sets, interfaces, constant types and grades, the values of **signature-grade** constants only, and member-name entries. Per exported type: its kind, `@local`, needs-drop and must-finish (computed from structure where not declared). One entry per present (type, interface) conformance; a lookup that finds none is recorded in the reader's read set. An exported alias hashes its text plus its target's `api` hash. **Produced before any body of the module is checked** (D-150). | Type checking of importers, **per imported item** |
-| `layout` | Size, alignment and offsets of exported types with private fields; enum tags; full shapes for reflection | Code generation of importers, and evaluations that reflected on the type |
-| `collect` | One entry per `@register(R)` declaration (D-106) | Only the collectors that read that registry |
-| `inline` | Typed IR of exported generic bodies, and of the private generic helpers, interface default methods and type functions they reach | Instantiation in importers that use those items (per item) |
+| `layout` | Size, alignment and offsets of exported types with private fields; enum tags; full shapes for reflection with each type's shape hash, kept out of the interface hash (D-175) | Code generation of importers, and evaluations that reflected on the type |
+| `collect` | One entry per `@register(R)` or `@register(r)` declaration, source-written or constructed, never a splice output: the registry type, the registrant (which must be exported, ZK0661), its kind and the payload constant `r`; one sub-hash per registry type (D-106, D-177) | Only the collections of that registry whose scope, the dependency closure of the demanding package, contains the module |
+| `inline` | Typed IR of exported generic bodies, and of the private generic helpers, interface default methods and type functions they reach; produced after the module's bodies are checked (`ModuleBodies`, D-200), like `comptime` | Instantiation in importers that use those items (per item) |
 | `comptime` | Typed IR of exported functions callable at compile time, hashed per item | Only the compile-time evaluations that called that item |
 | `tooling` | Documentation, spans | The editor only; never a build input |
 
@@ -131,6 +131,11 @@ or timestamps, and is sorted. It has separately hashed sections:
   an error (ZK0251, D-150), so no chain from one module's bodies to another's
   signatures can form. The traced case is
   [design/01](design/01-driver-query-cache.md) §7.12.
+- **A registration is an S3 fact.** `@register` is indexed with the syntax
+  and resolved at S3, so adding one changes only its module's `collect`
+  section, never an `api` hash; a registrant's body edit changes nothing in
+  it; and only the `meta.Collect[R]` evaluations whose scope contains the
+  module re-run (E13b).
 - **Type-definition facts live in `api`.** A private field edit that flips an
   exported type's needs-drop (or kind, or `local`) changes `api`, not just
   `layout`, so importers re-check exactly the items that use the type.
@@ -184,10 +189,15 @@ max_depth = 128
 [native]                                # declarative native inputs
 c_sources  = ["native/*.c"]
 c_flags    = ["-DNDEBUG"]
-link       = [{ name = "sqlite3", kind = "dynamic" }]   # kind = "dynamic" | "static"; optional path
+link       = [{ name = "sqlite3", kind = "dynamic" },   # kind = "dynamic" | "static"; optional path
+              { pkg = "libpng" }]       # resolved by the driver's built-in .pc reader (D-239)
+pc_paths   = ["C:/sdk/lib/pkgconfig"]   # directories searched for .pc files
 link_paths = ["C:/sdk/lib"]             # root only; absolute paths allowed here and hashed into the lock
 frameworks = ["CoreFoundation"]         # macOS
 embed      = ["assets/**"]              # roots readable by compile-time embed()
+
+[comptime]
+steps = 200_000_000                     # clean-build budget of compile-time steps for this package (D-179)
 
 [[native.cimport]]                      # header import (design/15 §7.2, A9)
 bind    = "bind/sqlite.toml"
@@ -196,6 +206,21 @@ headers = ["vendor/sqlite3.h"]
 ```
 
 `[package] kind = "staticlib" | "dylib"` builds a C-consumable library (D-82).
+
+**Native link inputs (D-239).** `{ pkg = "<name>" }` is resolved by the
+driver's built-in `.pc` reader over `pc_paths`, with the flag allowlist `-I`,
+`-D`, `-L`, `-l`, `-framework` and `-pthread`; any other flag is an error that
+names the `.pc` file (design/15 §7.12). The `.pc` files read, the resolved
+flags and the copied closure of non-system shared libraries are hashed into
+`zaken.lock`, so `--locked` fails when any of them changes.
+
+**Compile-time budget (D-179).** `[comptime] steps` (default 2×10⁸) bounds the
+compile-time steps of every evaluation demanded while this package builds from
+an empty cache; a step is one executed MIR statement or terminator.
+Exceeding it is ZK0625, which lists the five largest evaluations, and
+`zaken tree` and the registry show the package's recorded cold steps beside
+it. One evaluation's own budget is 10⁷ steps unless `@budget` raises it
+(ZK0624).
 
 That is the whole format. There are no features, `build-dependencies`,
 `dev-dependencies`, per-target dependency tables or profile sprawl:
@@ -295,9 +320,12 @@ does not answer it any better.
 Most packages need only the manifest. The escape hatch is `build.zk`,
 described in [08-metaprogramming](08-metaprogramming.md) §8.7. It is written in
 Zaken and runs in the compile-time interpreter, not as a compiled host binary.
-It has no network access and may read only its declared inputs. It returns a
-cached build graph instead of doing the work itself. A package with a
-`build.zk` is flagged in `zaken tree` and in the registry.
+It has no network access and may read only its declared inputs. It reads files
+only through `embed` under the manifest's roots, and every path it passes to
+an action must lie under a declared root (`[native]` sources, headers,
+`embed`); any other path is ZK0623. It returns a cached build graph instead
+of doing the work itself. A package with a `build.zk` is flagged in
+`zaken tree` and in the registry.
 
 ## 9.8 Monorepos and large projects
 

@@ -16,12 +16,13 @@ implemented.
 A word-frequency tool. It reads a file and prints the ten most common words.
 
 ```zaken
+// corpus: accept
 // Zaken proposal
 import std/fs
 import std/io
 import std/text
 
-export func Main(args: []str, in alloc): int fails io.IoError {
+export func Main(args: str[], in alloc): int fails io.IoError {
     if args.Len() != 2 {
         io.PrintErr("usage: wordfreq FILE\n")
         return 2
@@ -76,16 +77,19 @@ What the reader already knows from this example:
   Multi-line text uses `"""…"""` raw strings.
 - An explicit `;` separates two statements, fields or enum cases on one line. The formatter rewrites it as a newline.
 - **Reserved keywords (36):** `import export func struct enum interface extend type const let var if else match for in break continue return defer try catch fail fails attempt change take unsafe extern scope spawn is and or not quote`.
-- **Contextual words**, reserved only where they appear: `view` (before `struct` and `enum`, and in the single-value view type `view T`), `from` and `like` (after a result type), `requires` (after a signature, for compile-time predicates), `any` (in types), `test` (at top level), `as` (in imports), `static` (before `func` in an interface, and as a type prefix: `static str`), `with` (in `p with { … }`), `result` (in `requires result: Bound`) and `captures` (after an `extern` signature, such as `captures errno`).
+- **Contextual words**, reserved only where they appear: `view` (before `struct` and `enum`, and in the single-value view type `view T`), `from` and `like` (after a result type), `requires` (after a signature, for compile-time predicates), `any` (in types), `test` (at top level), `as` (in imports), `static` (before `func` in an interface, and as a type prefix: `static str`), `with` (in `p with { … }`), `result` (in `requires result: Bound`), `captures` (after an `extern` signature, such as `captures errno`) and `local` (before a function type: `local take (A) => R`).
 - **Predeclared names**, not keywords: `true false none self Self void int Never` and the scalar type names.
+- **Keyword accounting (D-256).** 36 reserved keywords; 52 meaningful spellings: the 36, the 12 contextual words above, and the 4 predeclared names the parser treats specially (`true`, `false`, `none`, `self`). design/02 §4.1 is the counted source.
 - **Naming convention**, enforced by `zaken check` as an error with a
   machine-applicable rename (there are no warnings):
   - `PascalCase` for types, functions, methods, constants and enum cases;
   - `camelCase` for locals, parameters and fields.
+  - Exempt: generated raw FFI modules (header import's raw layer and `std/os/*` raw files) keep C's names, so `raw.read(fd, buf, n)` matches the header (A8, [design/15](design/15-ffi-unsafe.md) §4.5). Their safe layers follow the convention.
 
 ## 3.3 Declarations
 
 ```zaken
+// corpus: parse
 import std/fs                      // qualified use: fs.ReadText
 import std/json as j               // alias
 import acme.dev/geo                // a dependency, by package path
@@ -111,7 +115,7 @@ export enum Shape {
     Empty
 }
 
-type Grid = [16][16]u8             // alias
+type Grid = u8[16][16]             // alias: 16 rows of 16 bytes
 
 export func Area(s: Shape): f64 {
     return match s {
@@ -131,6 +135,11 @@ export func Area(s: Shape): f64 {
   another file of the same module with `extend T { … }`.
 - **Receivers** state their mode: `self`, `change self` or `take self`. Calls
   through a receiver need no marker.
+- **Constructed declarations.** `struct Name = $(e)` and `enum Name = $(e)`
+  build a type's members from a compile-time value (D-171,
+  [08](08-metaprogramming.md)); `quote` has five forms: `quote (e)`,
+  `quote { items }`, `quote struct { members }`, `quote enum { cases }` and
+  `quote match { arms }` (D-172). No keyword is added.
 
 ## 3.4 Values, types and literals
 
@@ -139,15 +148,16 @@ export func Area(s: Shape): f64 {
 | Integers | `i8 i16 i32 i64 u8 u16 u32 u64`, `int` (= `i64`), `byte` (= `u8`), `usize isize` (for FFI) | Lengths and indices are `int`. Arithmetic traps on overflow in every build; `+%` wraps, `+\|` saturates. |
 | Floats | `f32 f64` | IEEE 754 |
 | Other scalars | `bool`, `rune` | `rune` is a Unicode scalar value |
-| Fixed arrays | `[N]T` | Value type; `[4]u8{1, 2, 3, 4}`, `[4096]u8{}` (zeroed) |
-| Views | `[]T`, `str`, `view T`, `change T`, `change []T` | Non-owning: a read-only slice, text, one value read-only, one value exclusive, an exclusive slice; see §3.6. `change T` and `change []T` appear as types only in fields and results; a parameter uses the mode form `change buf: []T`, and the formatter rewrites `buf: change []T` in a parameter to it. |
+| Fixed arrays | `T[N]` | Value type; `u8[4]{1, 2, 3, 4}`, `u8[4096]{}` (zeroed), `u8[_]{1, 2, 3}` (length from the literal). `u8[4][16]` is 4 rows of 16 bytes and `x[i]` is a row (§3.14) |
+| Views | `T[]`, `str`, `view T`, `change T`, `change T[]` | Non-owning: a read-only slice, text, one value read-only, one value exclusive, an exclusive slice; see §3.6. `change T` and `change T[]` appear as types only in fields and results; a parameter uses the mode form `change buf: T[]`, and the formatter rewrites `buf: change T[]` in a parameter to it. |
 | Optional | `?T` | Sugar for `Option[T]`; `none`; `a ?? b`; `a?.b`; `a!` unwraps or panics |
 | Tuples | `(A, B)` | Structural |
 | Ranges | `Range[T]` (builtin) | `0..n` (half-open), `0..=n` (inclusive); used by `for` and slicing |
-| Functions | `(A, B) => R`, `(A) => R fails E`, `change (A) => R`, `take (A) => R` | One spelling for every function value; `change` marks a lambda that mutates a capture, `take` an owned one (§3.9). A fallible function type in result or field position is parenthesized: `func Make(): ((int) => int fails ParseError)`. |
+| Functions | `(A, B) => R`, `(A) => R fails E`, `change (A) => R`, `take (A) => R`, `local take (A) => R` | One spelling for every function value; `change` marks a lambda that mutates a capture, `take` an owned one, `local` one that may hold `local` captures (D-253, §3.9). A fallible function type in result or field position is parenthesized: `func Make(): ((int) => int fails ParseError)`. C function pointers are `extern "C" (A) => R`. |
 | Structs, enums | nominal | Enums carry payloads; `match` is exhaustive |
 | Interfaces | `view any I`, `change any I`, `Box[any I]` | Dynamic dispatch, explicit cost (§3.10) |
-| Text | `str` (UTF-8 view), `static str`, `String` (owned, Std) | String literals are `static str`; in a position that expects `fmt.Text` a literal is typed `fmt.Text` |
+| Text | `str` (UTF-8 view), `static str`, `String` (owned, Std) | String literals are `static str`; in a position that expects `fmt.Text` a literal is typed `fmt.Text`, and where `ffi.CStr` or `ffi.WStr` is expected it is typed as that, NUL-terminated at compile time (A3) |
+| C interop | `c_char`, `c_schar`, `c_uchar`, `c_short`, `c_ushort`, `c_int`, `c_uint`, `c_long`, `c_ulong`, `c_longlong`, `c_ulonglong`, `c_wchar`; `*T`, `*change T`, `T[*]`, `change T[*]`, `T[*:0]`, `?*T` | The C scalars are distinct builtin types, not aliases: `c_long` is 32 bits on Windows and 64 on Linux, and converting needs `i64(x)` (A1). Raw pointers are read and written only in `unsafe` ([20-ffi-unsafe](20-ffi-unsafe.md)) |
 
 - **Conversions are explicit.** `i32(x)` checks the value and traps if it does
   not fit; `x.Truncate[u8]()` truncates. There is no implicit numeric widening.
@@ -161,6 +171,7 @@ export func Area(s: Shape): f64 {
 ## 3.5 Bindings, ownership and the three modes
 
 ```zaken
+// corpus: parse
 let a = 1                 // immutable binding
 var b = List[int].New()   // mutable binding (List.New uses the forwarded allocator)
 b.Push(a)                 // receiver mode `change self` declared on Push
@@ -192,13 +203,14 @@ Rules:
 ## 3.6 Views and borrowing
 
 A **view** is a value that refers to storage owned by something else. Views
-are `[]T`, `str`, `view T` (one value, read-only), `change T` (one value,
+are `T[]`, `str`, `view T` (one value, read-only), `change T` (one value,
 exclusive), `view struct` types, closures that capture borrows, and instances of
 generic types that hold any of these (such as `List[str]`). These types are the
 **view kinds**. `list.Get(i)` returns `?view T`; `list.GetMut(i)` returns
 `?change T`.
 
 ```zaken
+// corpus: parse
 export view struct Tokens {          // a view struct holds views, Copy data and owned fields
     src: str
     pos: int
@@ -222,13 +234,13 @@ rationale is in [04-memory](04-memory.md).
    `view struct` or `view enum` may hold view fields. It may also own other
    fields, which drop with it. All its views share one dependency set.
 2. **Static views** (R3). Literals, `const` items and `embed` results are
-   `static str`, `static []T` or `static view T`. Nothing else converts to them.
+   `static str`, `static T[]` or `static view T`. Nothing else converts to them.
    They are Copy and count as owned, so an owned struct may hold one.
 3. **Containment** (R4). A view lives only in locals, parameters, other views,
    `Cell`/`RefCell` and scope children. It never enters an owned struct, a
    global, a `take` function value or a `T: Owned` position (`Mutex`, `RwLock`,
    `Shared`, `AtomicShared`, `Channel`, `Box[any I]`, error payloads).
-4. **Copy-ness** (R2). `str`, `[]T`, `view T`, `view any I` and `(A) => R` are
+4. **Copy-ness** (R2). `str`, `T[]`, `view T`, `view any I` and `(A) => R` are
    Copy. A view struct is Copy only if every field is Copy and every view is
    shared. `change` views, `change` functions and owned non-Copy fields make a
    type move-only. A generic instance is Copy only if the generic and all its
@@ -237,7 +249,8 @@ rationale is in [04-memory](04-memory.md).
    carries the places it borrows. A place cannot be changed, moved or dropped
    while a live view borrows it, and two overlapping exclusive views are never
    live at once. Liveness is non-lexical. A `change` argument's loan starts
-   when the call starts, so `list.Push(list.Len())` is accepted.
+   at the call, after every argument is evaluated (D-290, §3.14), so
+   `list.Push(list.Len())` is accepted.
 6. **At a boundary, the dependency is declared or defaulted from the signature
    alone** (R5, R6). Sources are view parameters, owned parameters passed by
    look or `change`, and function parameters; never the `in` allocator, and a
@@ -277,6 +290,7 @@ links, caches), Std provides `Pool[T]` with generational `Handle[T]`, `Arena`,
 ## 3.7 Control flow
 
 ```zaken
+// corpus: parse
 if x > 0 and not done { … } else if x == 0 { … } else { … }
 
 let label = if ok { "pass" } else { "fail" }      // if is an expression
@@ -309,6 +323,7 @@ let port = config.port ?? 8080
 ## 3.8 Errors
 
 ```zaken
+// corpus: parse
 export enum ConfigError {
     Missing(key: String)
     Invalid(key: String, cause: ParseError)
@@ -347,7 +362,8 @@ let outcome = attempt Load(path)                       // Result[Config, ConfigE
   so a swallowed cancellation fails again at the next blocking call
   ([05-errors](05-errors.md) §5.8).
 - **Out of memory** while a container grows aborts. Code that must survive it
-  calls explicit `Try…` APIs that fail with `AllocError`.
+  uses an allocator whose `Failure` is `mem.OutOfMemory` (`FixedBuffer`,
+  `FallibleHeap`); the same APIs then report it (D-211).
 - **Printing.** `io.Print(text)` and `io.PrintErr(text)` write to stdout and
   stderr and panic if the write fails, like Rust's `println!`. `io.Out.Write…`
   is the fallible form. Both take `fmt.Text`: a string literal there is typed
@@ -358,12 +374,13 @@ let outcome = attempt Load(path)                       // Result[Config, ConfigE
 ## 3.9 Functions, closures and generics
 
 ```zaken
+// corpus: parse
 let double = (x: int) => x * 2                     // a function value
 let add: (int, int) => int = (a, b) => a + b
 names.SortBy((n) => n.Len())
 let total = orders.Sum((o) => o.price)
 
-func MapEach[T, R, E](items: []T, f: (T) => R fails E, in alloc): List[R] fails E {
+func MapEach[T, R, E](items: T[], f: (T) => R fails E, in alloc): List[R] fails E {
     var out = List[R].WithCapacity(items.Len())
     for x in items { out.Push(try f(x)) }
     return out
@@ -399,19 +416,20 @@ export func Max[T: Ordered](a: T, b: T): T { return if a >= b { a } else { b } }
 ## 3.10 Interfaces
 
 ```zaken
+// corpus: parse
 export interface Writer {
-    func Write(change self, bytes: []u8): int fails io.IoError
-    func WriteAll(change self, bytes: []u8) fails io.IoError {       // default method
+    func Write(change self, bytes: u8[]): int fails io.IoError
+    func WriteAll(change self, bytes: u8[]) fails io.IoError {       // default method
         var rest = bytes
         for rest.Len() > 0 { rest = rest[try self.Write(rest)..] }
     }
 }
 
 extend File: Writer {
-    func Write(change self, bytes: []u8): int fails io.IoError { … }
+    func Write(change self, bytes: u8[]): int fails io.IoError { … }
 }
 
-func Report[W: Writer](change out: W, lines: []str) fails io.IoError { … }   // static dispatch
+func Report[W: Writer](change out: W, lines: str[]) fails io.IoError { … }   // static dispatch
 func Log(change out: any Writer, line: str) fails io.IoError { … }           // dynamic dispatch
 
 @derive(Eq, Hash, Debug)
@@ -435,6 +453,7 @@ export struct UserId { value: u64 }
 ## 3.11 Concurrency
 
 ```zaken
+// corpus: parse
 let (user, posts) = try scope {               // a scope is an expression
     let u = spawn FetchUser(id)               // a child task; may borrow from outside the scope
     let p = spawn FetchPosts(id)
@@ -478,7 +497,7 @@ scope s {
 | `func Name(x: T): R` | Name-first declarations scan left to right. Shared with Buk, TypeScript, Kotlin and Swift. | C-style `R Name(T x)`; Rust's `fn name(x: T) -> R` |
 | `(x) => e` for every function value and type | One spelling for lambdas and function types, familiar from C# and TypeScript | Rust/Zig/Buk `\|x\| e`; separate `func(...)` type syntax |
 | `export` | A visible, greppable word that leaves naming free | Go's capitalization rule (conflicts with PascalCase methods); Rust's `pub fn` |
-| `[T]` generics, `[N]T` arrays, `[]T` slices | Go and Zig spellings with one meaning per position. Fact lists and capture lists, Buk's other bracket uses, are gone. | `<T>` (comparison ambiguity) |
+| `[T]` generics; postfix `T[N]` arrays and `T[]` slices | The owner's choice (D-92): the C-family spelling of C, C#, Java and Swift readers, as a postfix **type** operator (declarations stay `buf: u8[4096]`). One rule fixes every composition: dimensions bind tighter than `?`, `*`, `change`, `view` and `static`, and apply outermost first, so `u8[4][16]` indexes as `x[i][j]`; a generic name's first bracket group is its argument list (D-103, design/02 §4.4.1). Fact lists and capture lists, Buk's other bracket uses, are gone. | `<T>` (comparison ambiguity); the Go/Zig prefix spelling (removed; ZK0050 rewrites it); C declarators `int x[4]` |
 | `and` / `or` / `not` | Readable, and kept from Buk | `&&` / `\|\|` / `!` |
 | `$"…{x}…"` interpolation | C# spelling; typed formatting with no allocation until a `String` is requested | `format!` macros |
 | `??` and `?.` | C# spellings for optional values | `if let` chains |
@@ -497,6 +516,13 @@ inheritance, higher-kinded types, specialization, user macros over tokens,
 global type inference, private error-set inference, warnings (a diagnostic is an
 error or nothing), and textual includes. Each absence is argued in the chapter
 that owns the topic.
+
+Absent from the grammar ([design/02](design/02-syntax.md) §4.4): non-ASCII
+identifiers (identifiers are ASCII letters, digits and `_`); tuple field
+access `t.0` (destructure with `let (a, b) = t`); labelled `break` and
+`continue`; `while`, `loop` and `switch` (`for` and `match` cover them); block
+comments; `++`/`--` and unary `+`; variadic functions; C declarators
+(`buf[4]: u8`); and the prefix array spellings `[N]T` and `[]T` (D-92).
 
 ## 3.14 Grammar appendix
 
@@ -520,22 +546,38 @@ left to right; comparisons do not chain.
 | 13 | `??` |
 | 14 | postfix `catch` handler |
 
+In types, the dimensions `[N]`, `[]`, `[*]` and `[*:0]` bind tighter than
+the prefix operators `?`, `*`, `view`, `change`, `static` and `any`, and a run
+of dimensions applies outermost first (D-103): `?u8[4]` is an optional array,
+`(?u8)[4]` an array of optionals, `u8[4][16]` four rows of sixteen. The
+composition table is design/02 §4.4.1.
+
+**Evaluation order (D-290).** Left to right everywhere: the receiver, then
+the arguments in written order, then the call; operands, literal elements and
+struct-literal fields in written order. A `change` argument's loan activates
+at the call, after all arguments. Assignment evaluates the right-hand side
+before the place's final projection.
+
 The full grammar is in [design/02-syntax](design/02-syntax.md).
 
 - **Named arguments.** `name: value` after the positional arguments, as in
   `b.CompileC(files, flags: ["-O2"])`. Names only reorder: there are no
   default parameter values, and optional settings use an options struct with
   `with` updates.
-- **List literals.** `[1, 2, 3]` infers a fixed array (`[3]int`), or is
-  converted where a `List` is expected.
+- **List literals.** `[1, 2, 3]` infers a fixed array (`int[3]`), or is
+  converted where a `List` is expected. `[` at an operand position always
+  starts a list literal.
 - **Block values.** A block used as an expression (an `if` or `match` arm, a
   `scope`) yields its last expression. Function bodies need `return`.
 - **Assignment is a statement.** A lambda body that assigns uses braces:
   `() => { x = 1 }`.
 - **Literal methods.** An integer literal followed by `.Ident` is a method
   call: `2.Seconds()`.
-- **FFI types.** `usize` and `isize` exist for foreign signatures; raw pointers
-  are `*T` and are used only in `unsafe` code.
+- **FFI types.** The C scalars, `usize`, `isize`, raw pointers (`*T`, `T[*]`,
+  `T[*:0]`), C function pointers (`extern "C" (A) => R`), `unsafe func`,
+  `extern "C" func` (with or without a body) and `extern "C" var` are
+  specified in [20-ffi-unsafe](20-ffi-unsafe.md); their grammar is in
+  design/02 §4.4 (D-252). Raw pointers are dereferenced only in `unsafe` code.
 - **`fails` binds loosest in a function type.** A fallible function type in
   result or field position is parenthesized:
   `func Make(): ((int) => int fails ParseError)`.
@@ -543,3 +585,7 @@ The full grammar is in [design/02-syntax](design/02-syntax.md).
   literal cannot appear in an `if`, `for` or `match` header:
   `if p == (Point{x: 0, y: 0}) { … }`.
 - **Newlines and `.Case`** follow §3.2.
+- **Attributes** are `@name` or `@name(…)` and are never keywords. The
+  language's attributes (`@derive`, `@must_finish`, `@local`, `@noalloc`,
+  `@no_panic`, `@trusted("reason")`, the FFI layout attributes and others)
+  are listed in design/02 §4.4.

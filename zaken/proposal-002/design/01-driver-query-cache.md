@@ -61,13 +61,14 @@ reads are unchanged.
 | `zaken_driver::db` | Implementations of each crate's provider trait over the engine (read recording) |
 | `zaken_driver::store` | Persisted graph format, blob store, locking, eviction |
 | `zaken_driver::inputs` | File scanning, racy-stat handling, manifest/lock/options/toolchain inputs |
-| `zaken_driver::cli` | Argument parsing, commands, exit codes, output selection |
-| `zaken_driver::daemon` | Daemon process, local socket, CLI forwarding, file watching, memory policy |
 | `zaken_driver::timings` | Stage timing, critical path, `--timings` rendering |
+| `zaken_cli` (binary crate) | Argument parsing, commands, exit codes, output selection (00 §2) |
+| `zaken_server::daemon` | Daemon process, local socket, CLI forwarding, file watching, the memory policy of §7.7 (00 §2) |
 
-Servers hosted by the driver (`zaken_driver::{lsp, mcp, query, test_runner,
-api_diff, outline}`) are specified by DIAG. One writer per module per wave;
-`engine` and `store` changes need a reviewer who runs the INV-DRV tests.
+Commands and servers live outside the driver (00 §2, D-197):
+`zaken_tools::{query, outline, api_diff}`, `zaken_server::{lsp, mcp}` and
+`zaken_testkit::test_runner`, specified by DIAG. One writer per module per
+wave; `engine` and `store` changes need a reviewer who runs the INV-DRV tests.
 
 ## 3. Interfaces
 
@@ -165,7 +166,7 @@ value is decided by its recorded reads (§7.2).
 | --- | --- | --- | --- | --- |
 | `SourceText` | input | file path | — (input: content fingerprint) | metadata only |
 | `ModuleFiles` | input | module path | directory listing, target suffix filter | always |
-| `Manifest`, `Lockfile`, `RootOptions`, `Toolchain`, `Target` | input | package / singleton | — | always |
+| `Manifest`, `Lockfile`, `PackageOptions`, `Toolchain`, `Target` | input | package / singleton; `PackageOptions` is per package, its values set only by the root manifest (D-152) | — | always |
 | `EmbeddedBytes` | input | path under a declared `embed` root (09 §9.5) | — (content fingerprint) | metadata only |
 | `NativeInput`, `CToolchain` | input | `[native]` source or header path; the C toolchain identity and include roots (09 §9.8) | — | metadata only |
 | `Parse` | S1 | file | `SourceText` | never (reparse is cheaper than decode; REQ-SYN-5) |
@@ -177,20 +178,22 @@ value is decided by its recorded reads (§7.2).
 | `TypeProps` | S3 | type | type definition, field types' props | always |
 | `Conformance` | S3 | (type, interface) | coherence index of the owning packages | always |
 | `Layout` | S3 | type (and instance, cached by S9) | type definition, target; produced by `zaken_sema::layout` (D-56) | always |
-| `ModuleApi` | S3 | module | signatures, `ConstDef`s, signature-grade evaluations; value = the `api`, `layout`, `collect` and `tooling` sections. **Reads no body of the module** (03 INV-RES-2, INV-RES-18, D-150) | always |
-| `ModuleBodies` | after S5 | module | `BodyMir` of the module's generic and exported non-generic items and their private closures; value = the `inline` and `comptime` sections (`zaken_mir::zki_body`; round3 F9) | always |
-| `ModuleInterface` | assembly | module | `ModuleApi`, `ModuleBodies`; value = the `.zki` file. Assembly is byte concatenation in a fixed order (03 §4.7), not a semantic step; importers never read it whole | always |
-| `ImportedItem` | S3/S7/S8 | external item | one entry of the dependency's `ModuleApi` (S3, S4 readers) or `ModuleBodies` (S7, S8 readers) | always |
+| `GenOutput` | S3 | `Splice(M, i)` or `Construct(decl)` | the site's `Eval` result hash; value = the materialized declarations or members (03 §4.3, D-178) | always |
+| `GenDecls` | S3 | (module, target) | `ItemHeaders` of the module, the `GenOutput`s of its splices and constructed declarations, evaluator version; value = the generated-declaration layer (D-178) | always |
+| `ModuleInterface` | S3 | module | signatures, `ConstDef`s, signature-grade evaluations, `GenDecls`; value = the `api`, `layout`, `collect` and `tooling` sections. **Reads no body of the module** (03 INV-RES-2, INV-RES-18, D-150, D-200) | always |
+| `ModuleBodies` | S6b | module | checked `BodyMir` (after S6) of the module's generic and exported non-generic items and their private closures; value = the `inline` and `comptime` sections, encoded by `zaken_mir::zki_body` (05 §4.9, D-200) | always |
+| `ZkiFile` | assembly | module | `ModuleInterface`, `ModuleBodies`; value = the `.zki` file. Assembly is byte concatenation in a fixed order (03 §4.7), not a semantic step; importers never read it whole | always |
+| `ImportedItem` | S3/S7/S8 | external item | one entry of the dependency's `ModuleInterface` (S3, S4 readers) or `ModuleBodies` (S7, S8 readers) | always |
 | `GenericRecursion` | after S4 | module | `generic_uses` of the module's generic bodies, upstream `inline` summaries, visible conformances; value = ZK0340 diagnostics (04 §7.4 item 8, D-156). Gates no body | always |
 | `BodyHir` | S4 | function | `ItemSyntax` of the function (never `Parse` directly), every signature, conformance, type property and item read | never (transient) |
-| `BodyMir` | S5 | function | `BodyHir` | always (checked MIR, after S6) |
+| `BodyMir` | S5 | function | `BodyHir`, and the `SigReader`/`PropsReader` calls that lowering records (05 §3.4, D-200) | always (checked MIR, after S6) |
 | `BodyFacts` | S6 | function | `BodyMir`, callee signatures, and the digest of the type properties the body read (`props_digest`, carried from HIR; 00 §3) | diagnostics always; facts LRU in memory only |
-| `Eval` | S7 | `EvalKey` | callee closure MIR hashes, reflection facts read (present and absent) **with the full-shape hash for field and case lists** (03 `H` entry or local `TypeDef.shape_hash`, never the `api` hash; INV-RES-19), **every `Layout` read as (type, target, layout hash)** (`meta.SizeOf`, `meta.AlignOf`), `collect` ranges read, options `(package, name)` and target read, `EmbeddedBytes` read, evaluator version (08 §8.10) | always |
-| `Instance` | S8 | (body, type args) | body MIR hash, `layout` and `comptime` hashes read, `InstanceProps` | never (recomputed, cheap) |
+| `Eval` | S7 | `EvalKey` | callee closure MIR hashes; reflection answers with their hashes: shapes (all members, private included; 03 `H` entry or local `TypeDef.shape_hash`, never the `api` hash, D-175), resolved field types, layouts per target as (type, target, layout hash), type properties, attribute lists, conformance answers (present or absent), module declaration lists, signatures read; the `collect` sub-hashes of the demanding package's closure and its package-set hash (D-177); options `(package, name)` and target read; `EmbeddedBytes` read; constants read; evaluator version (08 §4.6) | always |
+| `Instance` | S8 | (body, type args, `props_read`) | body MIR hash, `layout` and `comptime` hashes read, `InstanceProps`, and the props hash of each type argument the instance read (`props_read`, D-205: needs-drop can flip without a layout change) | never (recomputed, cheap) |
 | `PartitionPlan` | S9 | module | member item hashes; placement by item hash ([09-codegen](09-codegen.md)) | always |
 | `PartitionObject` | S9 | partition | members' instance fingerprints, options read | always (blob) |
 | `LineTable` | S9 | file | `Parse` positions of the file's functions | always (blob) |
-| `Link` | S10 | program | object fingerprints, line tables, link inputs | always (output file) |
+| `Link` | S10 | `LinkKey` (09 §4: linker identity, argument hash, inputs in link order, target, output kind) | object fingerprints, line tables, link inputs | always (output file) |
 | `ModuleDiagnostics` | tools | module | all diagnostic-producing queries of the module | always |
 | `TestPlan` | tools | package | `test` blocks and `*_test.zk` items | always |
 
@@ -439,7 +442,8 @@ does work proportional to the program when the edit is local**, measured as
 | REQ-DRV-E10 | File renamed within its module | 0 re-checked, 0 emitted (keys hold no file identity: `ModuleIndex` and `ItemSyntax` are backdated, §4.2); line tables of that file and diagnostics re-rendered; on PE/COFF and Mach-O objects as E1 for that file (D-62, D-165) | derived, INV-X-6; module = directory (09 §9.2) | M3 (13 §7.8; emit half M4) |
 | REQ-DRV-E11 | Generator body | The generator runs once per annotated declaration; outputs identical to before stop invalidation | derived, 08 §8.10 | M5 (13 §7.8) |
 | REQ-DRV-E12 | Embedded asset | The `const` that read it re-runs; dependents only if its value changed | derived, 08 §8.10 | M5 |
-| REQ-DRV-E13 | `@register(R)` declaration added to an upstream module (D-106) | Only that module's `collect` section changes; only `Eval`s that recorded that (module, R) range re-run; unchanged output stops invalidation (03 INV-RES-20) | derived, D-106 | M5 |
+| REQ-DRV-E13 | `@register(R)` declaration added to an upstream module (D-106) | Only that module's `collect` section changes; only `Eval`s that recorded that (module, R) sub-hash re-run; unchanged output stops invalidation (03 INV-RES-20) | derived, D-106 | M5 |
+| REQ-DRV-E13b | Registration added for `R` in a package of some closures (D-177) | Only collections of `R` whose scope (the demanding package's closure) contains it re-run; an unchanged output stops invalidation (08 §7.15) | derived, D-177 | M5 |
 | REQ-DRV-E14 | Private body behind a body-graded constant (the R8-1 chain, §7.12) | 1 re-checked; the constant's `Eval` re-runs; 0 `api` hashes change in any module; importer bodies re-checked ≤ those that recorded the constant's `Eval`, and 0 if its value is unchanged | derived, D-150 | M3 |
 
 ### 6.3 Performance
@@ -622,6 +626,7 @@ cost averages ≈ 0.12 ms per edit.
 | Analysis facts (loans, moves) | LRU, 64 MB; recomputed per function on demand for `loans-at` and hovers |
 | Diagnostics, signatures, `.zki` | Always (small) |
 | Interner | Append-only per session; see below |
+| Journal overlay | Always: the records replayed from `graph.zkj` at load plus this session's committed segments, indexed by `StableId` over the mmapped snapshot (§7.5, D-151). It is bounded by the 2 MiB journal limit (about 3 MB in memory, **E**); compaction folds it into `graph.zkg` and empties it |
 
 **Rebase.** The interner and session-local id tables grow with every new
 name an edit introduces. When dead entries (not referenced from any live node)
@@ -703,13 +708,13 @@ Modules `app/a` ← `app/b` ← `app/c` (each imports the previous). In `a`,
 | --- | --- | --- |
 | 1 | `SourceText(a/build.zk)` → `Parse` | re-executed |
 | 2 | `ItemHeaders`, every `ItemHeader` of the file | re-executed, backdated: no header changed |
-| 3 | `ModuleIndex(a)`, `Signature(*)`, `ModuleApi(a)` | green: they read only headers (INV-RES-2) |
+| 3 | `ModuleIndex(a)`, `Signature(*)`, `ModuleInterface(a)` | green: they read only headers (INV-RES-2) |
 | 4 | `ItemSyntax(Build)` → `BodyHir`, `BodyMir`, `BodyFacts(Build)` | re-executed: 1 body re-checked |
 | 5 | `ModuleBodies(a)`: the `comptime` `P` row of `Build` and the `K\0Table` initializer entry | changed (closure hash, 03 §4.7 rule 4) |
 | 6 | `Eval(Table$init)` | its trace read `Mir(Build)` → re-runs. Value unchanged → backdated; changed → `changed_at` advances |
 | 7 | `PartitionObject` holding `Table`'s data and `Build` | re-emitted; `Link` re-runs |
 | 8 | `BodyHir(b.Checksum)` | read only `ImportedItem(a: K\0Table)` (the type) → green. Had it used the value at compile time, it would have recorded `Eval(Table$init)` and re-checked only if the value changed |
-| 9 | `ModuleApi(b)`, all of `c` | green: 0 `api` hashes changed anywhere |
+| 9 | `ModuleInterface(b)`, all of `c` | green: 0 `api` hashes changed anywhere |
 
 Result: one module's work (1 body, 1 evaluation, its partitions) plus the
 link. The promise "a body edit stays in its function" is restated exactly:
@@ -831,6 +836,17 @@ store before M1, never a carry-over.
 7. Does the change add semantic logic to the driver? Move it to its owner.
 8. Is the E-scenario gate still green, and is the allocation budget within
    10%?
+
+### 11.1 Diagnostics allocated here (block ZK0750–ZK0799)
+
+| Code | Meaning | Section |
+| --- | --- | --- |
+| ZK0755 | A yanked version is selected: an error under `--locked`, a note otherwise (D-161) | [09-modules-build](../09-modules-build.md) §9.5 |
+| ZK0756 | `zaken publish` of a package with a `path` dependency (D-161) | 09 §9.5 |
+
+Two codes against the block's budget of 20. Manifest and native-input errors
+that [15-ffi-unsafe](15-ffi-unsafe.md) reports as "ZK0750 block" are
+allocated here when 15 names them.
 
 ## 12. Resolved contradictions
 

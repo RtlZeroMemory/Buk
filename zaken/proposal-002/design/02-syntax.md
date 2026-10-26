@@ -58,7 +58,7 @@ fix and recovery past it.
 | `zaken_syntax::tree` | `GreenTree`, `SyntaxTree`, `SyntaxNode`, `SyntaxToken`, the tree builder |
 | `zaken_syntax::ast` | Typed AST views (generated from `grammar/zaken.ungram`) |
 | `zaken_syntax::recover` | Recovery sets, foreign-idiom detectors (ZK0040–ZK0054) |
-| `zaken_syntax::validate` | Post-parse syntax validation (ZK0016–ZK0031) |
+| `zaken_syntax::validate` | Post-parse syntax validation (ZK0016–ZK0033) |
 | `zaken_syntax::hash` | `semantic_hash`, `header_hash`, `module_header_hash` |
 | `zaken_syntax::reparse` | Incremental relex and block reparse |
 | `zaken_syntax::fmt` | Doc IR, printer, canonicalization rules |
@@ -117,7 +117,7 @@ Read: file bytes only. Nothing else (INV-SYN-9).
 4. A `;` and a significant newline (§4.3) both contribute one `Terminator`.
 5. Forms the formatter rewrites (§4.8 F1–F14) hash as their canonical form:
    trailing commas are dropped, redundant header parentheses are dropped,
-   `buf: change []T` in a parameter hashes as `change buf: []T`.
+   `buf: change T[]` in a parameter hashes as `change buf: T[]` (F2).
 6. No byte offset, token index, line or file identity enters the hash.
 
 Consequences: a comment edit, a reindent, a blank line, `zaken fmt` itself, or
@@ -190,10 +190,17 @@ bitflags! { pub struct TokenFlags: u8 {
 **Contextual words** are `Ident` tokens that the parser recognizes by text in
 one position each: `view`, `from`, `like`, `requires`, `result` (only in
 `requires result:`), `any`, `test`, `as`, `static`, `captures`, `with` (only in
-`take e with { … }`). **Predeclared names** (`true false none self Self void
+`take e with { … }`) and `local` (only before a function type, A27, D-253).
+That is 12 contextual words. **Predeclared names** (`true false none self Self void
 int Never` and the scalar names) are plain identifiers; the parser
 special-cases only `true`, `false`, `none` and `self` in patterns and
 parameters.
+
+**Keyword accounting (D-256, X-4).** 36 reserved keywords; **52 meaningful
+spellings** = 36 reserved + 12 contextual words + 4 predeclared names that the
+parser special-cases (`true`, `false`, `none`, `self`). Attribute names
+(§4.4) and the other predeclared names are ordinary identifiers and are not
+counted. The repository check recounts the three lists from this section.
 
 ### 4.2 Lexical grammar
 
@@ -322,18 +329,18 @@ BraceList<X>  = "{" Seps [ X { T Seps X } Seps ] "}" .
 File          = Seps [ Item { T Seps Item } Seps ] EOF .
 Item          = { Attribute Seps } ItemBody .
 Attribute     = "@" Path [ "(" [ ArgList ] ")" ] .
-ItemBody      = ImportDecl | ConstDecl | ConstEval | FuncDecl | ExternFunc | StructDecl
+ItemBody      = ImportDecl | ConstDecl | ConstEval | FuncDecl | ExternFunc | ExternVar | StructDecl
               | EnumDecl | InterfaceDecl | ExtendDecl | TypeAlias | TestDecl | DeclSplice .
 ImportDecl    = "import" ImportPath [ "as" Ident ] .
 ImportPath    = Ident { "." Ident } { "/" Ident } .     (* std/fs, acme.dev/geo, acme/server/http *)
 ConstDecl     = [ "export" ] "const" Name [ ":" Type ] "=" Expr .
 ConstEval     = "const" PostfixExpr .                   (* must end in a call: const assert(…) *)
-FuncDecl      = [ "export" ] [ "static" ] "func" Name [ GenericParams ] ParamList
+FuncDecl      = [ "export" ] [ "static" ] [ "unsafe" ] "func" Name [ GenericParams ] ParamList
                 [ ":" ResultType ] [ FailsClause ] [ DepClause ] [ RequiresClause ] [ Block ] .
 ParamList     = "(" [ Param { "," Param } [ "," ] ] ")" .
 Param         = SelfParam | AllocParam | ValueParam .
 SelfParam     = [ Mode ] "self" .
-AllocParam    = "in" Ident .                            (* at most one, last: ZK0023 *)
+AllocParam    = "in" Ident [ ":" Type ] .               (* at most one, last: ZK0023; typed form D-210, D-292 *)
 ValueParam    = [ Mode ] Name ":" Type .
 Mode          = "change" | "take" .
 ResultType    = Type<nofails> .
@@ -343,11 +350,14 @@ DepClause     = "from" "(" [ Ident { "," Ident } ] ")" | "like" "(" "self" ")" .
 RequiresClause= "requires" Requirement { "," Requirement } .
 Requirement   = "result" ":" Bounds | Expr .
 ExternFunc    = [ "export" ] "extern" StringLit "func" Name ParamList [ ":" ResultType ]
-                [ "captures" Ident ] .
-StructDecl    = [ "export" ] [ "view" ] "struct" Name [ GenericParams ] BraceList<Member> .
+                [ "captures" Ident ] [ Block ] .         (* with a body: defined in Zaken, C ABI (D-82, D-83) *)
+ExternVar     = [ "export" ] "extern" StringLit "var" Name ":" Type .   (* access is U5 (D-80, D-237) *)
+StructDecl    = [ "export" ] [ "view" ] "struct" Name [ GenericParams ]
+                ( BraceList<Member> | "=" "$(" Expr ")" ) .   (* constructed declaration, D-171 *)
 Member        = { Attribute Seps } ( FieldDecl | FuncDecl ) .
 FieldDecl     = [ "export" ] Name ":" Type<nofails> .
-EnumDecl      = [ "export" ] [ "view" ] "enum" Name [ GenericParams ] BraceList<EnumMember> .
+EnumDecl      = [ "export" ] [ "view" ] "enum" Name [ GenericParams ]
+                ( BraceList<EnumMember> | "=" "$(" Expr ")" ) .   (* constructed declaration, D-171 *)
 EnumMember    = { Attribute Seps } ( CaseDecl | FuncDecl ) .
 CaseDecl      = Name [ "(" PayloadField { "," PayloadField } [ "," ] ")" ] .
 PayloadField  = [ Name ":" ] Type .
@@ -361,9 +371,9 @@ TypeAlias     = [ "export" ] "type" Name [ GenericParams ] "=" ErrorSet .
 TestDecl      = "test" StringLit Block .
 DeclSplice    = "$(" Expr ")" .
 GenericParams = "[" GenericParam { "," GenericParam } [ "," ] "]" .
-GenericParam  = Name [ ":" Bounds ] | "const" Name ":" Type .
+GenericParam  = Name [ ":" Bounds ] [ "=" Type ] | "const" Name ":" Type .   (* defaults trailing only, D-105 (ZK0212) *)
 Bounds        = Bound { "+" Bound } .
-Bound         = Path [ GenericArgs ] .
+Bound         = Path { BracketGroup } .                  (* a dimension-only group here is ZK0032 (C5) *)
 Name          = Ident | "$(" Expr ")" .                 (* splice form only inside quote: ZK0024 *)
 Path          = Ident { "." Ident } .
 ```
@@ -371,33 +381,192 @@ Path          = Ident { "." Ident } .
 Item-level validation (in `validate`, not the grammar): a `FuncDecl` without a
 body is legal only in an interface; `static` only in an interface; `export`
 not on `extend`, `test`, imports, locals or interface members (ZK0025);
-`ConstEval` only at file level or as a statement.
+`ConstEval` only at file level or as a statement. An `ExternFunc` without a
+body declares a foreign symbol; with a body it defines a C-ABI function in
+Zaken (callbacks, D-83; exports, D-82). There is no variadic `extern`
+function: a call to a variadic C function goes through a declared
+fixed-arity shim (design/15 §7.4, D-240). A constructed declaration
+(`struct N = $(e)`, `enum N = $(e)`) is legal at file level and among quoted
+items; its value must be a member list of its kind (ZK0655, D-171).
+
+**Language attributes** are ordinary `Attribute` syntax, never keywords; the
+parser checks only their shape, and their meaning is the owning document's:
+`@derive`, `@deriver(F, skip: A)`, `@register`, `@must_finish`, `@local`,
+`@interior`, `@shareable("reason")`, `@may_dangle`, `@repr(…)`, `@align(n)`,
+`@c_layout`, `@link_name("…")`, `@oracle_shim`, `@noalloc` and `@no_panic`
+(on `func` declarations and interface members, D-99, D-215), and
+`@trusted("reason")` (on `extend T: mem.Allocator`, D-212). A reason string
+of `@shareable` or `@trusted` is checked like an `unsafe` reason (ZK0030).
 
 **Types**
 
 ```ebnf
 Type          = FuncType | PrefixType .
 Type<nofails> = FuncType<nofails> | PrefixType .         (* a FuncType here takes no FailsClause *)
-FuncType      = [ "take" | "change" ] "(" [ FnTypeParam { "," FnTypeParam } [ "," ] ] ")"
-                "=>" Type<nofails> [ FailsClause ] .
+FuncType      = [ "local" ] [ "take" | "change" ] "(" [ FnTypeParam { "," FnTypeParam } [ "," ] ] ")"
+                "=>" Type<nofails> [ FailsClause ]       (* "local": contextual, D-253 *)
+              | "extern" StringLit "(" [ Type { "," Type } [ "," ] ] ")" "=>" Type<nofails> .  (* C function pointer, D-83; no fails *)
 FnTypeParam   = [ Mode ] Type .
-PrefixType    = "?" PrefixType | "*" PrefixType
-              | "[" "]" PrefixType | "[" Expr "]" PrefixType
+PrefixType    = "?" ( PrefixType | FuncType )           (* "?" before a function type: the whole function type, D-252 *)
+              | "*" PrefixType
               | "view" PrefixType | "change" PrefixType | "static" PrefixType
-              | "any" Bound
-              | PrimaryType .
-PrimaryType   = Path [ GenericArgs ] | "(" Type ")" | TupleType | "$(" Expr ")" .
+              | "any" Bound                             (* D-254: a Bound, never a dimensioned type *)
+              | PostfixType .
+PostfixType   = PrimaryType { Dim } .                   (* D-92, D-103, D-250: dimensions bind tightest *)
+PrimaryType   = Path { BracketGroup } | "(" Type ")" | TupleType | "$(" Expr ")" .
+Dim           = "[" [ DimArg ] "]" .                    (* after ")" or a splice: every group is a dimension *)
+BracketGroup  = "[" [ GenericArg { "," GenericArg } [ "," ] | DimArg ] "]" .  (* RES splits: §4.4.1 rule C3 *)
+DimArg        = Expr | "*" [ ":" Expr ] | "_" .         (* N | * | *:sentinel | _ (literal heads only, ZK0032) *)
 TupleType     = "(" Type "," Type { "," Type } [ "," ] ")" .
-GenericArgs   = "[" GenericArg { "," GenericArg } [ "," ] "]" .
 GenericArg    = Type | Expr .                           (* §4.5 A2 *)
 ```
 
-Examples covered: `[]T`, `[N]T`, `[16][16]u8`, `?view T`, `?change T`,
-`view T`, `change T`, `change []T`, `static str`, `static []T`, `*u8`,
-`any Writer`, `view any I`, `change any I`, `(A, B) => R`, `(T) => R fails E`,
-`take (A) => R`, `change (A) => R`, `take (Event) => void`, `I.Item`,
-`Task[Page, net.HttpError]`, `simd.Vec[f32, Lanes]`, `$(StorageFor(T))`,
+Examples covered: `T[]`, `T[N]`, `u8[16][16]`, `?view T`, `?change T`,
+`view T`, `change T`, `change T[]`, `static str`, `static T[]`, `*u8`,
+`T[*]`, `change T[*]`, `T[*:0]`, `?T[*:0]`, `change T[*:0]`,
+`?change T[*:0]` (D-241), `any Writer`, `view any I`, `change any I`,
+`(any Widget)[]`, `(view any Display)[n]`, `(A, B) => R`, `(T) => R fails E`,
+`take (A) => R`, `change (A) => R`, `take (Event) => void`,
+`local take (Event) => void`, `extern "C" (c_int) => c_int`,
+`?extern "C" (A) => R`, `I.Item`, `Task[Page, net.HttpError]`,
+`simd.Vec[f32, Lanes]`, `List[u8[]]`, `$(StorageFor(T))`,
 `((int) => int fails ParseError)` in result position.
+
+#### 4.4.1 Postfix dimensions: binding and composition (D-92, D-103, D-250)
+
+A **dimension** is a bracket group after a type: `[N]` (fixed array), `[]`
+(slice), `[*]` (many-item pointer), `[*:s]` (sentinel-terminated many-item
+pointer) and `[_]` (an array whose length the literal supplies). It is a
+postfix **type** operator: declarations keep `name: Type` (`buf: u8[4096]`),
+and there is no C declarator form (`buf[4096]: u8` is ZK0010).
+
+Rules:
+- **C1. Binding.** Dimensions bind tighter than every prefix operator (`?`,
+  `*`, `view`, `change`, `static`, `any`). A prefix operator applies to the
+  whole dimensioned type to its right. To apply a dimension to a prefixed
+  type, parenthesize the prefixed type.
+- **C2. Order.** A run of dimensions applies outermost first, in written
+  order: `T[d1][d2]` is an array of `d1` elements of type `T[d2]`. This is
+  also the indexing order: with `x: u8[4][16]`, `x[i]` (`i < 4`) is a
+  `u8[16]`, and `x[i][j]` (`j < 16`) is a `u8`. The layout is row-major and
+  contiguous (64 bytes, alignment 1): fixed arrays of fixed arrays, not
+  arrays of references as in C#'s jagged arrays.
+- **C3. Bracket groups after a name.** `Name[g1][g2]…` is one parse node
+  (`PathType` with its groups). Resolution splits it (design/03 §4.2 rule 7):
+  for a generic item, `g1` is the argument list (completed with trailing
+  defaults, D-105) and every later group is a dimension; for any other name
+  (a non-generic item, a predeclared scalar, a type parameter, `Self`) every
+  group is a dimension. Parentheses end the node: `(List[int])[4]` is an
+  array of four lists. For a generic `G` whose parameters all have defaults,
+  `G[]` is `G` with every default and `(G)[]` is a slice of it. Errors in the
+  split are RES's ZK0211.
+- **C4. Function types.** A dimension after a function type's result belongs to
+  the result: `(T) => u8[]` returns a slice. An array of function values is
+  `((T) => u8)[4]`.
+- **C5. `any`.** `any` takes a bound, which is an interface with its generic
+  arguments, so `any Widget[]` has no meaning. The parser reports a
+  dimension-only group (`[]`, `[*…]`, `[_]`) inside `any`'s bound as ZK0032
+  with the fix `(any Widget)[]`; a numeric group on a non-generic interface is
+  ZK0211 at resolution, with the same alternative (D-254).
+- **C6. Sentinels.** The sentinel of `[*:s]` is a constant expression of the
+  element type; `[*:0]` is the C-string form.
+
+| Written | Parse | Meaning | Canonical form |
+| --- | --- | --- | --- |
+| `u8[4][16]` | `Array(4, Array(16, u8))` | 4 rows of 16 bytes; `x[i]` is a `u8[16]` | as written |
+| `(u8[16])[4]` | same type | same | accepted; `zaken lint` suggests `u8[4][16]` (needs resolution, INV-SYN-9) |
+| `List[T][4]` | `Array(4, List[T])` | four lists | as written |
+| `List[T[4]]` | `List[Array(4, T)]` | a list of arrays | as written |
+| `List[u8[]]` | `List[Slice(u8)]` | a list of slices (a view kind, R1) | as written |
+| `T[][]` | `Slice(Slice(T))` | a slice of slices | as written |
+| `T[4][]` / `T[][4]` | `Array(4, Slice(T))` / `Slice(Array(4, T))` | four slices / a slice of 4-element arrays | as written |
+| `?T[N]` | `Option(Array(N, T))` | an optional array | as written |
+| `(?T)[N]` | `Array(N, Option(T))` | an array of optionals | as written |
+| `change T[]` | `Change(Slice(T))` | a mutable slice | as written; as a parameter type, F2 |
+| `(change T)[K]` | `Array(K, Change(T))` | an array of `K` exclusive views (formerly `?[K]change T` inside an optional: `?(change T)[K]`) | as written; F2 does not apply |
+| `static T[]` | `Static(Slice(T))` | a static slice | as written |
+| `(T) => u8[]` | `Fn([T], Slice(u8))` | a function returning a slice | as written |
+| `((T) => u8)[4]` | `Array(4, Fn([T], u8))` | four function values | as written |
+| `*T[N]` | `Ptr(Array(N, T))` | a pointer to an array | as written |
+| `(*T)[N]` | `Array(N, Ptr(T))` | an array of pointers | as written |
+| `T[*]`, `change T[*]` | `Many(T)`, `Change(Many(T))` | many-item pointers, read and write (D-79) | as written |
+| `T[*:0]`, `?T[*:0]` | `Sentinel(T, 0)`, `Option(Sentinel(T, 0))` | a C string, nullable | as written |
+| `change T[*:0]`, `?change T[*:0]` | `Change(Sentinel(T, 0))`, `Option(…)` | a writable C string (D-241) | as written |
+| `(any Widget)[]` | `Slice(Any(Widget))` | a slice of trait objects | as written |
+| `any Widget[]` | — | ZK0032 | fix: `(any Widget)[]` |
+| `[]T`, `[N]T`, `[*]T`, `[*:0]T` | — | ZK0050 (removed prefix spellings, D-92) | fix: `T[]`, `T[N]`, `T[*]`, `T[*:0]` |
+
+**Composite literals.** A brace literal after a type is one node
+(`CompositeLit`): `Point{x: 0, y: 0}`, `Pair[int]{a: 1, b: 2}`,
+`u8[4]{1, 2, 3, 4}`, `u8[4096]{}` (zeroed), `u8[_]{1, 2, 3}` (length 3) and
+`u8[2][3]{{1, 2, 3}, {4, 5, 6}}`. Resolution decides from the head: a struct
+type takes `name: value` fields, an array type takes elements, and `{}` is
+the zero value of either (an empty struct literal or a zeroed array). Inside
+an element list, a `{` at the start of an element opens a **nested
+elided-type literal** whose type is the element type, never a block, so
+`Point[2]{{x: 1, y: 2}, {x: 3, y: 4}}` and the nested byte array above parse
+without repeating the element type. A block as an element is parenthesized:
+`({ … })`. Indexing `x[i]` and slicing `x[a..b]` are unchanged.
+
+```zaken
+// corpus: accept
+const Rows = 4
+type Grid = u8[Rows][16]                       // 4 rows of 16 bytes (C2)
+
+struct Point { x: int; y: int }
+
+func Compose(src: u8[], change dst: u8[], cb: ?extern "C" (c_int) => c_int) {
+    var grid = Grid{}                          // zeroed, 64 bytes on the stack
+    grid[3][15] = 1                            // x[i][j], i < 4, j < 16
+    let row: u8[16] = grid[0]                  // one row, copied (Copy)
+    let lens = int[_]{1, 2, 3}                 // int[3]
+    let pts = Point[2]{{x: 1, y: 2}, {x: 3, y: 4}}
+    let nested = u8[2][3]{{1, 2, 3}, {4, 5, 6}}
+    let slots = Slots{none, 3}                 // an array of optionals through an alias (A26)
+    let window = src[1..3]                     // slicing is unchanged
+    _ = (row, lens, pts, nested, slots, window, dst.Len(), cb)
+}
+
+type Slots = (?int)[2]                         // (C1): parentheses apply the dimension to `?int`
+```
+
+```zaken
+// corpus: parse
+// one alias per row of the composition table (D-250)
+type R1 = u8[4][16]
+type R2 = (u8[16])[4]
+type R3 = List[int][4]
+type R4 = List[int[4]]
+type R5 = List[u8[]]
+type R6 = int[][]
+type R7 = int[4][]
+type R8 = int[][4]
+type R9 = ?int[4]
+type R10 = (?int)[4]
+type R11 = change int[]
+type R12 = (change int)[4]
+type R13 = static int[]
+type R14 = (int) => u8[]
+type R15 = ((int) => u8)[4]
+type R16 = *u8[4]
+type R17 = (*u8)[4]
+type R18 = u8[*]
+type R19 = change u8[*]
+type R20 = u8[*:0]
+type R21 = ?u8[*:0]
+type R22 = change u8[*:0]
+type R23 = ?change u8[*:0]
+type R24 = (any Widget)[]
+type R25 = ?extern "C" (c_int) => c_int
+type R26 = local take (int) => void
+```
+
+```zaken
+// corpus: reject ZK0050, ZK0032
+interface Widget {}
+func Old(buf: []u8, key: [16]u8): int { return 0 }     // fix: buf: u8[], key: u8[16]
+func Widgets(ws: any Widget[]) {}                     // fix: ws: (any Widget)[]
+```
 
 **Statements**
 
@@ -457,24 +626,27 @@ UnaryExpr     = PrefixOp UnaryExpr | UpdateExpr | PostfixExpr .
 PrefixOp      = "-" | "not" | "try" | "attempt" | "take" | "change" | "spawn" .
 UpdateExpr    = [ "take" ] PostfixExpr "with" StructBody . (* D-30: take p with {…}; p with {…} for Copy *)
 PostfixExpr   = Primary { Postfix } .
-Postfix       = "." Name | "?." Name | "(" [ ArgList ] ")" | "[" IndexArg { "," IndexArg } [ "," ] "]"
-              | "!" | StructBody .                       (* StructBody: §4.5 A6 *)
+Postfix       = "." Name | "?." Name | "(" [ ArgList ] ")" | "[" [ IndexArg { "," IndexArg } [ "," ] ] "]"
+              | "!" | CompositeBody .                    (* CompositeBody: §4.5 A6, §4.4.1 *)
 ArgList       = Arg { "," Arg } [ "," ] .
 Arg           = [ ( Ident | "in" ) ":" ] Expr .          (* named after positional: ZK0022 *)
-IndexArg      = [ BitOrExpr ] ( ".." | "..=" ) [ BitOrExpr ] | GenericArg .
+IndexArg      = [ BitOrExpr ] ( ".." | "..=" ) [ BitOrExpr ] | GenericArg | "*" [ ":" Expr ] | "_" .
+                                                         (* "", "*", "*:s", "_": dimensions; on a value, ZK0211 *)
 StructBody    = "{" Seps [ FieldInit { ( "," | T ) Seps FieldInit } [ "," ] Seps ] "}" .
+CompositeBody = "{" Seps [ Init { ( "," | T ) Seps Init } [ "," ] Seps ] "}" .   (* fields or elements, not both: ZK0033 *)
+Init          = FieldInit | ElidedLit | Expr .           (* "Ident :" starts a FieldInit (LL(2), as A16) *)
+ElidedLit     = CompositeBody .                          (* "{" at element start: nested literal, element type (A25) *)
 FieldInit     = Name ":" Expr .
 Primary       = Literal | InterpString | Ident | EnumShorthand | ParenExpr | TupleExpr | Lambda
-              | ListLit | ArrayLit | Block | IfExpr | MatchExpr | ForExpr | ScopeExpr
+              | ListLit | Block | IfExpr | MatchExpr | ForExpr | ScopeExpr
               | UnsafeExpr | ConstIfExpr | ConstMatchExpr | QuoteExpr | ExprSplice | JumpExpr .
 Literal       = IntLit | FloatLit | StringLit | RawStringLit | RuneLit .
 EnumShorthand = "." Name .
 ParenExpr     = "(" Expr ")" .
 TupleExpr     = "(" Expr "," [ Expr { "," Expr } [ "," ] ] ")" .
 Lambda        = [ "take" ] "(" [ LambdaParam { "," LambdaParam } [ "," ] ] ")" "=>" ( Block | Expr ) .
-LambdaParam   = [ Mode ] Name [ ":" Type ] .
-ListLit       = "[" [ Expr { "," Expr } [ "," ] ] "]" .
-ArrayLit      = "[" Expr "]" PrefixType "{" Seps [ Expr { ( "," | T ) Seps Expr } [ "," ] Seps ] "}" .
+LambdaParam   = [ Mode ] ( Name | "_" ) [ ":" Type ] .   (* "_": an ignored parameter, (_) => 0 *)
+ListLit       = "[" [ Expr { "," Expr } [ "," ] ] "]" .  (* "[" at operand position is always a ListLit (A7) *)
 IfExpr        = "if" Header Block [ "else" ( IfExpr | Block ) ] .
 MatchExpr     = "match" Header BraceList<Arm> .
 ForExpr       = "for" [ Pattern { "," Pattern } "in" Header | Header ] Block .
@@ -482,8 +654,10 @@ ScopeExpr     = "scope" [ Ident ] Block .
 UnsafeExpr    = "unsafe" StringLit Block .
 ConstIfExpr   = "const" IfExpr .
 ConstMatchExpr= "const" MatchExpr .
-QuoteExpr     = "quote" ( "(" Expr ")" | "{" Seps [ Item { T Seps Item } Seps ] "}" ) .
-ExprSplice    = "$(" Expr ")" .                          (* only inside quote: ZK0024 *)
+QuoteExpr     = "quote" ( "(" Expr ")" | "{" Seps [ Item { T Seps Item } Seps ] "}"
+              | "struct" BraceList<Member> | "enum" BraceList<EnumMember>
+              | "match" BraceList<Arm> ) .               (* member and arm quotes, D-172 *)
+ExprSplice    = "$(" Expr ")" .                          (* only inside quote: ZK0024; "$(e)(args)": A22 *)
 JumpExpr      = "return" [ Expr ] | "fail" Expr | "break" | "continue" .
 Header        = Expr .                                   (* with the no-struct-body restriction, A6 *)
 ```
@@ -491,6 +665,31 @@ Header        = Expr .                                   (* with the no-struct-b
 `JumpExpr` operands extend maximally (as Rust's `return`): `x ?? fail .Missing(key: k)`
 parses the whole `.Missing(…)` as `fail`'s operand. `return` followed by a
 significant newline or `}` has no operand.
+
+**Evaluation order (D-290).** Evaluation is left to right everywhere, in
+tree order: a call evaluates its receiver, then its arguments in written
+order (named arguments in written order, not parameter order), then calls.
+Operands of binary operators, elements of list and composite literals, and
+fields of struct literals (in written order) are evaluated left to right. A
+`change` argument's loan activates at the call, after every argument is
+evaluated (two-phase, D-52), so `list.Push(list.Len())` is accepted.
+Assignment evaluates the right-hand side before the place's final projection:
+in `a[i()] = f()`, `f()` runs first, then `i()`, then the bounds check and the
+store; a place prefix that needs evaluation (`g().items` in
+`g().items[i()] = f()`) is evaluated before the right-hand side. `and`, `or` and `??` evaluate their right operand only when needed. The
+order is part of the language, not of the backend; MIR lowering emits it
+(gate: M2 MIR lowering corpus).
+
+```zaken
+// corpus: accept
+func Order(change list: List[int], change xs: int[4]) {
+    list.Push(list.Len())             // receiver, then the argument, then the loan (D-290)
+    xs[Index(1)] = Value(2)           // Value runs before Index (D-290)
+}
+
+func Index(n: int): int { return n }
+func Value(n: int): int { return n }
+```
 
 **Patterns**
 
@@ -511,6 +710,27 @@ TuplePat      = "(" Pattern "," [ Pattern { "," Pattern } [ "," ] ] ")" .
 UpperPath     = Ident { "." Ident } .                     (* a single Ident must start uppercase *)
 ```
 
+**Qualified case patterns (D-255).** A case pattern may be qualified by its
+enum type: `Shape.Circle(r)`, `net.HttpError.Cancelled`. Both forms are a
+`PathPat`, and resolution decides the case. In a `catch` arm over an error
+set, an unqualified `.Case` that more than one member of the set has is the
+ambiguity error ZK0330 with a fix that qualifies it by each candidate
+(`alternatives` when there are several; the fix when the arms already handle
+all but one). The same rule applies to `.Case` in a `match` over a value of a
+set type.
+
+```zaken
+// corpus: accept
+func Fetch(url: str, in alloc): Page fails io.IoError | net.HttpError {
+    return net.Get(url) catch {                                      // every arm fails or returns: no `try`
+        net.HttpError.Cancelled => fail net.HttpError.Cancelled   // qualified: two members have Cancelled
+        io.IoError.Cancelled => fail io.IoError.Cancelled
+        e: net.HttpError => fail e
+        e: io.IoError => fail e
+    }
+}
+```
+
 Float literals are not patterns (NaN). `FieldsPat` exists for D-64 (a
 `take self` method destructuring `self`); `zaken_sema` restricts where it may
 appear. It is not allowed as a `for` binding, where `for {` would read as an
@@ -520,22 +740,24 @@ infinite loop (A14 sees no `in` and parses a block).
 `break`, `while`, `loop`, `switch`, tuple field access `t.0`, a dereference
 operator (raw pointers are read and written through `unsafe` Std methods over
 intrinsics), struct-literal field shorthand, unary `+`, `++`/`--`, variadic
-`extern` functions, `$"""…"""`, Unicode identifiers, default parameter values
-(D-40), and wrapping or saturating operators other than `+%` and `+|` (D-Q9:
-other forms are Std methods, and unchecked arithmetic is `std/core/unchecked`).
+`extern` functions (shims instead, D-240), `$"""…"""`, Unicode identifiers,
+default parameter values (D-40), prefix array spellings `[N]T`/`[]T` (D-92;
+ZK0050), C declarators (`buf[4]: u8`), and wrapping or saturating operators
+other than `+%` and `+|` (D-Q9: other forms are Std methods, and unchecked
+arithmetic is `std/core/unchecked`).
 
 ### 4.5 Ambiguities and their resolutions
 
 | # | Ambiguity | Resolution | Why |
 | --- | --- | --- | --- |
-| A1 | `e[…]` is an index, a slice or generic arguments (`args[1]`, `rest[n..]`, `List[int].New()`, `x.Truncate[u8]()`, `Map[String, int]`) | One node, `IndexExpr`, whose arguments are `IndexArg`s. `zaken_sema` decides from what `e` resolves to: a type or generic function means generic arguments, a value means an index. Range arguments are index-only. | Go 1.18 made the same choice (`IndexExpr`/`IndexListExpr`). Deciding in the parser would need name resolution. |
-| A2 | A `GenericArg` is a type or a value (`[N]T`, `simd.Vec[f32, Lanes]`, `Dot[4]`) | By first token: `?`, `*`, `[`, a function-type `(`, `view`, `change`, `static`, `any`, `take` start a type; a literal, `-`, `not` start an expression; a path is parsed as a path and `zaken_sema` reads it as a type or a constant | Only paths are genuinely ambiguous, and resolution decides paths |
+| A1 | `e[…]` is an index, a slice, generic arguments or a dimension (`args[1]`, `rest[n..]`, `List[int].New()`, `x.Truncate[u8]()`, `Map[String, int]`, `u8[4]{…}`, `u8[]`) | One node, `IndexExpr`, whose arguments are `IndexArg`s. `zaken_sema` decides from what `e` resolves to: a generic type or function means generic arguments (first group, §4.4.1 C3), a type means a dimension, a value means an index. Range arguments are index-only; an empty group, `*`, `*:s` and `_` are dimension-only (ZK0211 on a value). | Go 1.18 made the same choice (`IndexExpr`/`IndexListExpr`). Deciding in the parser would need name resolution. |
+| A2 | A `GenericArg` is a type or a value (`u8[N]`, `simd.Vec[f32, Lanes]`, `Dot[4]`) | By first token: `?`, `*`, a function-type `(`, `view`, `change`, `static`, `any`, `take`, `local`, `extern` start a type; a literal, `-`, `not`, `[` (a list literal) start an expression; a path, with its bracket groups, is parsed as one `PathType`/`IndexExpr` node and `zaken_sema` reads it as a type (generic instance or dimensioned type, §4.4.1 C3) or a constant. No type starts with `[` (D-92). | Only paths are genuinely ambiguous, and resolution decides paths |
 | A3 | `(` at operand position: lambda, tuple or parenthesized expression; in type position: function type, tuple type, parenthesized type | O(1) lookahead through `bracket_match`: if the token after the matching `)` is `=>` on the same line, it is a lambda (or function type); otherwise a tuple when a top-level `,` occurs inside, otherwise parentheses | No backtracking; the matching table exists already (L7) |
 | A4 | `take (x) => e` (owned lambda) vs `take (x)` (move of a parenthesized place) | A3 applied after `take`: `=>` after the matching `)` makes an owned lambda | Same rule as A3 |
 | A5 | Where `try`, `attempt`, `take`, `change`, `spawn`, `is` and `catch` bind (03 §3.14 does not list them) | Prefix keywords are level 2 and apply to the following unary expression, which includes its whole postfix chain: `try parts.Map(f).ToList()` covers the chain, `try a + try b` covers each operand. `is` is a level-10 comparison whose right side is a `Pattern`. `catch` is level 14, the loosest, so `let x = Load(p) catch { … }` handles the whole `Load(p)`. `try X catch {…}` would mean `(try X) catch {…}`; partial catch is therefore written `try (Load(p) catch { … })`, as 05 R3 already does. | Matches every example in 03, 05, 07 and 14 |
-| A6 | `Name {` is a struct literal or a block (`if x {`, `match s {`, `for x in xs {`) | Go's rule: in a `Header` (after `if`, `else if`, `match`, `for`) the parser does not accept a `StructBody` postfix. The restriction is lifted inside `()`, `[]` and nested blocks. Elsewhere a `StructBody` is accepted only after a path, a path with `IndexExpr` arguments, or an array type. Recovery: when a header contains `Path {` `Ident :` and the matching `}` is followed by `{` on the same line, ZK0016 offers the parenthesized form. | 03 §3.14 adopts Go's rule |
-| A7 | `[` at operand position: list literal `[1, 2]` or array literal `[4]u8{…}` | After the matching `]`, a type-start token on the same line (`Ident`, `[`, `?`, `*`) makes it an `ArrayLit`; otherwise a `ListLit` | No list literal can be followed directly by a type |
-| A8 | `extend[T: Eq] Box[T]: Eq` vs `extend [4]u8: Hash` | After `extend`, `[` always opens generic parameters. A target type starting with `[` is written in parentheses: `extend ([4]u8): Hash`; without them ZK0029 offers the fix | Generic lists and array types otherwise share a prefix |
+| A6 | `Name {` is a composite literal or a block (`if x {`, `match s {`, `for x in xs {`) | Go's rule: in a `Header` (after `if`, `else if`, `match`, `for`) the parser does not accept a `CompositeBody` postfix. The restriction is lifted inside `()`, `[]` and nested blocks. Elsewhere a `CompositeBody` is accepted only after a path with optional bracket groups (`Point{…}`, `Pair[int]{…}`, `u8[4]{…}`, `Grid{}`); resolution then decides struct or array (§4.4.1). Recovery: when a header contains `Path {` `Ident :` or `Path [ … ] {` and the matching `}` is followed by `{` on the same line, ZK0016 offers the parenthesized form: `if b == (u8[2]{0, 1}) {` | 03 §3.14 adopts Go's rule |
+| A7 | `[` at operand position | Always a `ListLit` (`[1, 2]`). Array literals start with their element type (`u8[4]{…}`), so the old A7 lookahead is gone (D-103). The removed form `[4]u8{…}` is ZK0050 with the fix `u8[4]{…}`. | No Zaken type starts with `[` |
+| A8 | `extend[T: Eq] Box[T]: Eq` vs `extend u8[4]: Hash` | After `extend`, `[` always opens generic parameters; the target type follows and may carry dimensions: `extend[T: Hash] T[]: Hash`. ZK0029 (the old parenthesizing fix) is retired, because no type starts with `[`. | — |
 | A9 | `.Case` vs leading-dot continuation | N2 (§4.3). At an operand position `.Name` is an `EnumShorthand`; at an operator position after a significant newline it continues the line, except in arm lists, where it starts an arm | 03 §3.2, review finding H-P1-1 |
 | A10 | Where `.Case` may appear (03 §3.2 lists `=`, `==`, `!=`, `(`, `,`, `return`, `fail`, `=>`, `??`) | The parser accepts `EnumShorthand` at every operand position. Whether an expected type exists is a type-checking question; `zaken_sema` reports "no expected type" with a fix to `Type.Case`. The listed contexts are where an expected type always exists; named arguments and field initializers (`mode: .Fast`) and list elements also have one. | A syntactic whitelist would reject `Config{mode: .Fast}` for no reason |
 | A11 | `\|` as bitwise OR, error-set union (`A \| B` after `fails` and in `type X = A \| B`) and pattern alternatives | By grammatical context: in a `Type` position after `fails` or in a `TypeAlias` it is `ErrorSet`; in a `Pattern` it is alternatives (including `x is .A \| .B`); otherwise it is level-8 bitwise OR | Three non-overlapping contexts |
@@ -549,8 +771,14 @@ other forms are Std methods, and unchecked arithmetic is `std/core/unchecked`).
 | A19 | `2.Seconds()` vs a float | L1 | 03 §3.14 |
 | A20 | `scope s {` vs `scope {` | `scope` followed by `Ident` then `{` names the handle | — |
 | A21 | `take p with { … }` and `p with { … }` (D-30) vs an identifier `with` | `with` is recognized only directly after a postfix expression (optionally under one prefix `take`), on the same line, followed by `{`. `take p with {…}` is one `UpdateExpr` with the consuming flag, not `take` applied to `p with {…}`. Whether `p` is Copy (no `take` needed) is checked by `zaken_sema`. | `with` is contextual |
-| A22 | `$(…)` meaning | At file level or among quoted items: `DeclSplice`. In a type position: a type splice (legal anywhere, for type functions). In name or expression position: legal only inside `quote` (ZK0024) | 08 §8.5 |
+| A22 | `$(…)` meaning | At file level or among quoted items: `DeclSplice`. After `struct N =` or `enum N =`: a constructed declaration (D-171, legal outside `quote`). In a type position: a type splice (legal anywhere, for type functions). Inside a member quote (`quote struct {…}`, `quote enum {…}`), a `$(…)` in member position splices a member list. In a pattern inside `quote match`, `.$(c)` is a case hole and `$(n)` a binder hole. `$(e)(args)` parses as a splice then a call; the materializer reads it as an applied hole (an expression, or in statement position one statement per element). In a composite literal's element list, `$(xs)` splices elements. A `test` name may be a constant hole. Every form except the type splice and the constructed declaration is legal only inside `quote` (ZK0024) | 08 §8.5, D-171, D-172 |
 | A23 | Lambda body that assigns, `() => x = 1` | ZK0018; fix `() => { x = 1 }` | 03 §3.14 |
+| A24 | Dimensions after a type: `List[T][4]` vs `List[T[4]]` vs `Foo[4]` | One node per name (`Name[g1][g2]…`); resolution splits it by §4.4.1 C3: a generic name's first group is its argument list, every later group a dimension; a non-generic name's groups are all dimensions. `(G)[…]` after parentheses is always a dimension. Precedence against prefix operators is C1 (`?T[N]` is an optional array, `(?T)[N]` an array of optionals; `*T[N]` vs `(*T)[N]`; `change T[]` vs `(change T)[K]`). | One parse; resolution supplies the one fact the parser lacks (D-103) |
+| A25 | `{` inside a composite literal's element list: a nested literal or a block | A `{` at the start of an element opens an elided-type `CompositeBody` whose type is the element type (`u8[2][3]{{1, 2, 3}, {4, 5, 6}}`, `Point[2]{{x: 1, y: 2}, …}`). A block element is written `({ … })`. Fields and elements are not mixed in one body (ZK0033). | Nested literals never repeat the element type, and a block as an array element is rare |
+| A26 | A composite literal of a parenthesized type (`(?int)[2]{…}`) | Not an expression: in operand position `(` starts a parenthesized expression, and `?` is not an expression operator. Name the type with an alias (`type Slots = (?int)[2]`, then `Slots{none, 3}`) or let the expected type supply it to a `ListLit` (`let s: (?int)[2] = [none, 3]`, 03 §3.14). | Keeps A3 unchanged |
+| A27 | `local` in a type: contextual word or a path named `local` | `local` directly followed by `take`, `change` or a function-type `(` (A3) in type position is the `local` function-type prefix (D-253); elsewhere it is an identifier. `local` cannot name a type (types are PascalCase, 03 §3.2). | Contextual, no keyword |
+| A28 | `extern` in type position vs an item | `extern` followed by a `StringLit` and `(` in a type position is a C function-pointer type; at item start it begins `ExternFunc` (`func`) or `ExternVar` (`var`) | Position decides |
+| A29 | `?` before a function type, `?(T) => R` vs `?(T)` | A3 after `?`: `=>` after the matching `)` makes the whole function type optional; otherwise `(T)` is a parenthesized type. In `Type<nofails>`, the optional function type takes no `fails` (A12). | One rule, reused |
 
 ### 4.6 The syntax tree
 
@@ -586,27 +814,27 @@ therefore inside the item node they document.
 **Node kinds** (`SyntaxKind`, generated; the complete list):
 - *Items:* `SourceFile`, `Attribute`, `ImportDecl`, `ImportPath`, `ConstDecl`,
   `ConstEval`, `FuncDecl`, `ParamList`, `SelfParam`, `AllocParam`,
-  `ValueParam`, `ResultType`, `FailsClause`, `ErrorSet`, `FromClause`,
+  `ValueParam`, `ResultType`, `FailsClause`, `ErrorSet`, `FromClause`, `ExternVar`, `ConstructedDecl`,
   `LikeClause`, `RequiresClause`, `Requirement`, `ExternFunc`,
   `CapturesClause`, `StructDecl`, `FieldDecl`, `EnumDecl`, `CaseDecl`,
   `PayloadField`, `InterfaceDecl`, `AssocType`, `AssocConst`, `ExtendDecl`,
   `TypeAlias`, `TestDecl`, `DeclSplice`, `GenericParamList`, `TypeParam`,
   `ConstParam`, `BoundList`, `Bound`, `Name`, `SpliceName`, `Path`.
 - *Types:* `PathType`, `GenericArgList`, `OptionalType`, `PointerType`,
-  `SliceType`, `ArrayType`, `ViewType`, `ChangeType`, `StaticType`,
+  `DimType` (with `DimKind` `Fixed`, `Slice`, `Many`, `Sentinel`, `Infer`), `BracketGroup`, `ViewType`, `ChangeType`, `StaticType`, `ExternFuncType`, `LocalMarker`,
   `AnyType`, `FuncType`, `FuncTypeParam`, `TupleType`, `ParenType`,
   `SpliceType`.
 - *Statements:* `Block`, `LetStmt`, `VarStmt`, `DeferStmt`, `AssignStmt`,
   `ExprStmt`.
 - *Expressions:* `LiteralExpr`, `InterpString`, `Hole`, `NameRef`,
   `EnumShorthand`, `ParenExpr`, `TupleExpr`, `LambdaExpr`, `LambdaParam`,
-  `ListLit`, `ArrayLit`, `IfExpr`, `MatchExpr`, `ArmList`, `Arm`, `Guard`,
+  `ListLit`, `CompositeLit`, `CompositeBody`, `ElidedLit`, `IfExpr`, `MatchExpr`, `ArmList`, `Arm`, `Guard`,
   `ForExpr`, `ForBinding`, `ScopeExpr`, `UnsafeExpr`, `ConstIfExpr`,
   `ConstMatchExpr`, `QuoteExpr`, `SpliceExpr`, `ReturnExpr`, `FailExpr`,
   `BreakExpr`, `ContinueExpr`, `PrefixExpr`, `UpdateExpr`, `BinaryExpr`,
   `RangeExpr`, `IsExpr`, `CatchExpr`, `CatchArmOne`, `FieldExpr`,
   `OptFieldExpr`, `CallExpr`, `ArgList`, `Arg`, `IndexExpr`, `IndexArg`,
-  `UnwrapExpr`, `StructLit`, `StructBody`, `FieldInit`.
+  `UnwrapExpr`, `StructBody`, `FieldInit`, `MemberQuote`, `ArmQuote`.
 - *Patterns:* `WildcardPat`, `BindingPat`, `TypedBindingPat`, `LiteralPat`,
   `RangePat`, `ShorthandPat`, `PathPat`, `SubPat`, `TuplePat`, `FieldsPat`,
   `FieldPat`, `AltPat`.
@@ -647,16 +875,16 @@ names the exact form.
 | ZK0040 | Allman brace | A `{` with `TERMINATED` whose previous line ends a header (`if`, `for`, `match`, `else`, `func` signature, type declaration head, `catch`, `scope`, `unsafe "…"`, `quote`) | Join the `{` onto the header line | Parse as if joined |
 | ZK0041 | `;` at end of statement | N5 | Delete | Treat as terminator |
 | ZK0042 | `&&`, `\|\|`, prefix `!x` | Foreign tokens; `!` at operand position | `and`, `or`, `not x` | Parse as the Zaken operator |
-| ZK0043 | `<T>` generics: `List<int>`, `func F<T>(`, `F<T>(x)` | `<` after a type path in type position; `<` … `>` with type-start contents followed by `(` or `{` in expression position, checked with bounded lookahead (≤ 16 tokens) | `[T]` | Parse the bracketed list as `GenericArgs` |
+| ZK0043 | `<T>` generics: `List<int>`, `func F<T>(`, `F<T>(x)` | `<` after a type path in type position; `<` … `>` with type-start contents followed by `(` or `{` in expression position, checked with bounded lookahead (≤ 16 tokens) | `[T]` | Parse the bracketed list as a `BracketGroup` |
 | ZK0044 | `\|x\| e`, `\|\| e`, `move \|x\| e` | `\|` or `\|\|` at operand position | `(x) => e`; `take (x) => e` | Parse as a lambda |
 | ZK0045 | `fn`, `fun`, `function`, `def`, `pub`, `let mut`, `mut`, `impl`, `trait`, `class` | `Ident` with that text at item or statement start followed by the idiom's shape | `func`, `export`, `var`, `extend`, `interface`, `struct` | Parse as the Zaken item |
 | ZK0046 | `->` | Foreign token: in a signature before the result type; in a lambda or arm | `:`; `=>` | As the Zaken token |
 | ZK0047 | Postfix `?` on an expression | `?` at operator position | Remove `?`, insert `try` before the postfix chain | Parse as `try` |
 | ZK0048 | `await e`, `e.await` | `Ident` `await` at operand position followed by an operand; `.await` member | Delete | Parse the operand |
 | ZK0049 | `while c {`, `loop {`, `switch e {`, `throw e`, `raise e` | Identifier at statement start with that shape | `for c {`, `for {`, `match e {`, `fail e` | As the Zaken form |
-| ZK0050 | `::` paths, `&x`, `&mut x`, `&T`, `&str`, `'a` lifetimes | Foreign tokens; prefix `&` at operand or type position | `.`; `x`; `change x`; `view T` / `[]T` / `str`; delete lifetime | As the Zaken form |
+| ZK0050 | `::` paths, `&x`, `&mut x`, `&T`, `&str`, `'a` lifetimes; Go/Zig prefix arrays `[]T`, `[N]T`, `[*]T`, `[*:0]T`, `[]change T`, and the literal `[4]u8{…}` (D-92, D-103) | Foreign tokens; prefix `&` at operand or type position; a `[` at type position (or at operand position followed, after its matching `]`, by a type-start token on the same line) through `bracket_match` | `.`; `x`; `change x`; `view T` / `T[]` / `str`; delete lifetime; move the group after the element type: `T[]`, `T[N]`, `T[*]`, `T[*:0]`, `change T[]`, `u8[4]{…}` (nested groups keep their order: `[4][16]u8` → `u8[4][16]`) | As the Zaken form |
 | ZK0051 | `#[attr]`, `/* … */` | `Hash` then `[`; `ForeignBlockComment` | `@attr`; one `//` line per comment line | As the Zaken form |
-| ZK0052 | Buk forms: `in storage: Allocator` parameter, comma-separated match and catch arms, `use x = …` | Parameter `in Ident : Type`; `,` after an arm body in an arm list; `Ident` `use` at statement start followed by `Ident =` | `in alloc`; delete the comma; `let x = …` | As the Zaken form |
+| ZK0052 | Buk forms: an `in` parameter typed by an interface (`in storage: Allocator`), comma-separated match and catch arms, `use x = …` | `,` after an arm body in an arm list; `Ident` `use` at statement start followed by `Ident =`. `in x: T` is legal (D-210): a type parameter or a concrete allocator type is fine, so the interface case is reported after resolution, under this code, as ZK0240 is | `in alloc` (or `in alloc: A` with `[A: mem.Allocator]`); delete the comma; `let x = …` | As the Zaken form |
 | ZK0053 | `x := e`, `x++`, `x--` | `ColonEq`; `PlusPlus` or two `-` before a terminator | `var x = e` (the parser cannot tell whether `x` is reassigned, so it always offers `var`); `x += 1`, `x -= 1` | As the Zaken form |
 | ZK0054 | `import "fmt"`, `use a::b`, `#include <x>` | String after `import`; `use` path with `::` at file level; `Hash` `include` | `import std/fmt`, `import a/b`; no fix for `#include` (alternatives: `build.CImport`) | Skip the line |
 
@@ -668,7 +896,7 @@ knows whether the name exists. They use the same `facts.idiom` field.
 
 **Contract (AF-T3):** no options; idempotent; total on every file that
 *parses*, meaning its tree contains no `Error` or `Missing` node. Syntax
-validation diagnostics (ZK0016–ZK0031) do not stop formatting. A file that
+validation diagnostics (ZK0016–ZK0033) do not stop formatting. A file that
 does not parse is left unchanged; `zaken fmt` reports its diagnostics and
 exits with the user-error code, and LSP formatting returns no edits.
 
@@ -682,7 +910,7 @@ blank line; no trailing whitespace.
 | # | Rule |
 | --- | --- |
 | F1 | `;` between statements, fields or cases becomes a newline |
-| F2 | `buf: change []T` in a parameter becomes `change buf: []T` (03 §3.4) |
+| F2 | A parameter whose type's outermost operator is `change` takes the mode form: `buf: change T[]` becomes `change buf: T[]` (03 §3.4). It does not apply when `change` is inside a dimension (`views: (change T)[K]`) |
 | F3 | Redundant parentheses around a whole header are removed (`if (x) {` → `if x {`) |
 | F4 | Lists inside `()` and `[]` that fit stay on one line with `, `; otherwise one element per line, no trailing comma |
 | F5 | Struct bodies and array literals that fit stay on one line with `, `; otherwise one field per line, no commas |
@@ -695,6 +923,7 @@ blank line; no trailing whitespace.
 | F12 | Binary expressions that do not fit break after the operator (N4) |
 | F13 | Hex digits uppercase, `0x`/`0o`/`0b` lowercase, exponent `e` lowercase; underscores kept as written |
 | F14 | Signature clauses in canonical order (A13); trailing commas dropped everywhere |
+| F15 | Types and dimensions print without inner spaces: `u8[4][16]`, `T[*:0]`, `T[]`; a composite literal prints its head and body without a space (`u8[4]{1, 2}`, `Grid{}`). Type parentheses are kept as written (removing one may change the split of C3, which needs resolution); `zaken lint` suggests the canonical spelling where it is redundant |
 
 Comments are never moved across tokens. A trailing `//` comment forces a line
 break after its token. Doc comments stay attached to their items. Error-set
@@ -704,14 +933,14 @@ churn).
 ### 4.9 Syntax diagnostic codes
 
 The block ZK0001–ZK0099 belongs to this subsystem
-([11](11-diagnostics-tooling.md) §4.4); 46 codes are allocated, within the
+([11](11-diagnostics-tooling.md) §4.4); 47 codes are active (48 allocated, ZK0029 retired), within the
 block budget of 50.
 
 | Codes | Group | Codes and meaning |
 | --- | --- | --- |
 | ZK0001–ZK0009 | Lexical | 0001 invalid character; 0002 invalid UTF-8; 0003 unterminated string or rune, or a line break inside one; 0004 unterminated raw string; 0005 invalid escape; 0006 malformed number (bad digit, misplaced `_`, leading zero); 0007 malformed rune (empty, several scalars); 0008 non-ASCII identifier; 0009 malformed interpolation (empty or unterminated hole, bad alignment, `$"""`) |
 | ZK0010–ZK0015 | Structure | 0010 unexpected token (`facts.expected` lists the expected set); 0011 unclosed delimiter; 0012 unmatched closing delimiter; 0013 two statements on one line without `;` (fix: newline); 0014 `else` or `catch` starting a new line (fix: join); 0015 leading binary operator (fix: move to the previous line) |
-| ZK0016–ZK0031 | Validation | 0016 struct literal in a control header (fix: parenthesize); 0017 chained comparison; 0018 assignment in expression position (fix: braces); 0019 unparenthesized fallible function type in result or field position (fix); 0020 signature clause order (fix); 0021 open range outside an index; 0022 named argument before a positional one; 0023 misplaced or duplicate `in` parameter (fix: move last); 0024 splice outside `quote`; 0025 misplaced modifier (`export`, `view`, `static`, attribute) (fix: remove); 0026 statement at file level; 0027 a line in an arm list that continues the previous arm (fix: parenthesize); 0028 `;` inside parentheses or brackets (fix: `,` or delete); 0029 `extend` target starting with `[` (fix: parenthesize); 0030 empty or filler `unsafe` reason (no fix); 0031 nesting deeper than 256 levels |
+| ZK0016–ZK0033 | Validation | 0016 struct literal in a control header (fix: parenthesize); 0017 chained comparison; 0018 assignment in expression position (fix: braces); 0019 unparenthesized fallible function type in result or field position (fix); 0020 signature clause order (fix); 0021 open range outside an index; 0022 named argument before a positional one; 0023 misplaced or duplicate `in` parameter (fix: move last); 0024 splice outside `quote`; 0025 misplaced modifier (`export`, `view`, `static`, attribute) (fix: remove); 0026 statement at file level; 0027 a line in an arm list that continues the previous arm (fix: parenthesize); 0028 `;` inside parentheses or brackets (fix: `,` or delete); 0029 **retired** (D-250: no type starts with `[`, so an `extend` target never needs parentheses); 0030 empty or filler `unsafe`, `@shareable` or `@trusted` reason (no fix); 0031 nesting deeper than 256 levels; 0032 misplaced dimension group: `[]`, `[*…]` or `[_]` inside `any`'s bound (fix: `(any I)[]`), or `[_]` outside a composite literal's head (no fix) (D-250, D-254); 0033 a composite body mixing `name: value` fields and bare elements (no fix) |
 | ZK0040–ZK0054 | Foreign idioms | §4.7 |
 
 ## 5. Invariants
@@ -786,7 +1015,7 @@ block budget of 50.
 | DEL-SYN-M0-1 | `TokenKind`, keyword table, `SyntaxKind` generator, `zaken.ungram` skeleton, budget checks for keywords and code block | Repository check reports 36 keywords and the ZK0001–ZK0099 block |
 | DEL-SYN-M1-1 | Lexer and parser for the whole grammar except `quote` and splices (16 allows the parser in Phase 1); fuzz harness | INV-SYN-1, -2, -3 green; every 03 example except §8 parses |
 | DEL-SYN-M1-2 | Formatter prototype | INV-SYN-6 on the corpus at hand |
-| DEL-SYN-M2-1 | Complete grammar including `quote`, `$(…)`, `$"…"` holes; validation codes ZK0016–ZK0031 | INV-SYN-8 green on ≥ 500 corpus files |
+| DEL-SYN-M2-1 | Complete grammar including `quote`, `$(…)`, `$"…"` holes; validation codes ZK0016–ZK0033 | INV-SYN-8 green on ≥ 500 corpus files |
 | DEL-SYN-M2-2 | Foreign-idiom detectors ZK0040–ZK0054 with fixes | `foreign/` corpus reaches green through `zaken fix` alone (AF-L7) |
 | DEL-SYN-M2-3 | `semantic_hash`, `header_hash`, `module_header_hash`, `item_anchors` | INV-SYN-4; E1 invariant gated (with DRV) |
 | DEL-SYN-M2-4 | Final formatter, F1–F14 | AF-L2: 100% corpus round trip; INV-SYN-6/7 |
@@ -802,10 +1031,15 @@ block budget of 50.
 
 - **Corpus families:** `syntax/` (valid programs per grammar area),
   `syntax/newline` (every row of §4.3 and N1–N6), `syntax-fail/` (one file
-  per code ZK0001–ZK0031 with `// expect: error ZK00nn @ line:col`),
+  per code ZK0001–ZK0033 with the corpus header of [13-testing](13-testing.md) §4.1: `// corpus: fail` then
+  `// expect-error: ZK00nn @ line:col`),
   `foreign/` (one program per AF-L7 idiom; expectation: green after `zaken
   fix`), `fmt/` (input and expected output pairs), `reference/` (every code
   block of 03 to 15 marked as Zaken).
+- **Arrays (D-250, D-251):** `syntax/arrays` has one accept case per row of
+  the §4.4.1 table and per literal form; `foreign/prefix-arrays` has one
+  reject-and-fix case per removed spelling, including nested groups, checked
+  by the `fix-golden/arrays/` goldens (design/11 §7.3a).
 - **Generated:** a grammar-based generator walks §4.4 with depth limits and
   emits random valid programs (parse, format, re-parse, hash compare); a
   mutation generator deletes, duplicates and swaps tokens (no panic, bounded
@@ -864,7 +1098,10 @@ Items 1–3 are closed by decisions in
    stored spans use `AnchoredRange` (token-relative), which stays correct
    across trivia edits. 03-resolve-interfaces §4.1 and 04-types-hir §3.1 now
    cite this.
-4. **Surface syntax for `local` function types** (review-notes N3) does not
-   exist in 03 or 04. `local` is a computed property of function types with
-   no spelling (D-Q18 defines `local` as a property), so no grammar change is
-   needed.
+4. **Closed (D-253, NEW-E15-1).** A `local` function type has a spelling:
+   the contextual prefix `local` (`local take (Event) => void`, A27). A
+   lambda's own type is still computed (D-Q18), but a field, a container
+   argument or an exported signature that must hold a `local` function value
+   now declares it at the boundary, as the central principle requires; a
+   non-`local` function value coerces to the `local` type, never the reverse
+   (ZK0132).

@@ -383,7 +383,8 @@ grammar change. Raw pointers are Copy and `local`.
 
 Conversions are safe because nothing is accessed (D-80's list is closed; amendment A6): `p.Many()`, `p.One()`,
 `p.Const()`, `p.Cast[U]()`, `p.Sentinel()` (asserts nothing; reading through it is U1), `p.Addr()`,
-`ptr.FromAddr[T](a)` and `ptr.Of(change x)`, `ptr.Of(x)` (a pointer to a place). Access is U1 (`p.Read()`,
+`ptr.FromAddr[T](a)`, which returns `?*T` because an integer may be zero (D-204), and `ptr.Of(change x)`, `ptr.Of(x)`
+(a pointer to a place). Access is U1 (`p.Read()`,
 `p.Write(v)`, field places `p.f`); arithmetic is U2 (`p.Offset(n)`, `p.At(i)`).
 
 #### 4.4.2 Unimportable types and their cascade (R12-5, D-235)
@@ -438,8 +439,7 @@ so a diagnostic points at both sites (08 §8.8).
 | `Ledger` | The debug handle ledger (§7.7.5) |
 | `Void`, `Volatile[T]`, `VaList`, `com` | As named in §4.4 and §7.9 |
 
-These are Std types; they add no lang item. The std writer mirrors this table in [12-std](12-std.md) §4.4 (request
-ffi-3).
+These are Std types; they add no lang item. [12-std](12-std.md) §4.4 mirrors this table.
 
 ## 5. Invariants
 
@@ -463,7 +463,7 @@ ffi-3).
 | INV-FFI-16 | **One LLVM release.** clang, the bridge, lld, `llvm-ml`, compiler-rt and the backend come from one release, whose identity is in every native action key. | Toolchain build check; `zaken version --native` |
 | INV-FFI-17 | **Debug and release FFI agree.** A debug check either passes or aborts and never changes a value. Every trap that answers a false fact (UTF-8 in `utf8 = true` text, a length that does not fit its C type) is in every build. Shims have one definition in every mode (INV-FFI-25). | Differential debug/release runs on `unsafe/` and `ffi/` with seeded invalid UTF-8 |
 | INV-FFI-18 | **The oracle never skips a foreign call.** Each `extern` call in oracle mode runs a built-in shim, a user `@oracle_shim`, or reports `Unsupported(symbol)`. | Oracle harness count |
-| INV-FFI-19 | **Audit is complete.** `zaken audit` lists every U1–U7 site with its reason, every `unsafe func` with its requirements, every `extern`, `@shareable`, `@may_dangle`, `bind.toml` fact and native input. | Count equality against compiler facts on the corpus |
+| INV-FFI-19 | **Audit is complete.** `zaken audit` lists every U1–U7 site with its reason, every `unsafe func` with its requirements, every `extern`, `@shareable`, `@may_dangle`, `@trusted` allocator conformance, `bind.toml` fact and native input. | Count equality against compiler facts on the corpus |
 | INV-FFI-20 | **Generated reasons are valid.** Every generated `unsafe` reason passes ZK0030 and names its fact. | ZK0030 over all generated modules |
 | INV-FFI-21 | **Budgets are untouched.** FFI adds 0 intrinsics, 0 lang items, 0 keywords and 0 view rules; diagnostics stay within ZK0700–ZK0707 and ZK0802. | Repository check (INV-X-9) |
 | INV-FFI-22 | **Receiver modes come from facts only.** Each generated method's receiver mode is the RM table's function of its facts (§7.7.3); no name and no body is read. | Golden signatures for every RM cell in TEST-LF; generator unit tests |
@@ -595,6 +595,12 @@ listing hash of each include root.
 SAL usually expands to nothing, so the bridge reads it from the preprocessing record: the expansions inside a
 parameter's declarator, with their argument tokens. Annotations never state ownership, threading, `preserves`,
 `parent` or callback facts; those come only from `bind.toml`.
+
+**The allocation fact for the zero-heap audit (D-216).** `cimport::raw` records `FnAttrs.malloc` on each imported
+function's generated `extern` declaration, so the raw module's `.zki` `api` entry carries it per function. `zaken audit
+memory` ([16-memory-control](16-memory-control.md) §7.7) reads that flag, plus a fixed name list for platform allocators
+whose headers do not carry the attribute (`malloc`, `calloc`, `realloc`, `HeapAlloc`, `operator new`). A `bind.toml`
+`free = "<fn>"` fact also marks its producing function as allocating. No new `bind.toml` key is needed.
 
 ### 7.7 Safe-layer generation rules
 
@@ -1049,8 +1055,8 @@ func Mw2Escape(in alloc) fails zkcb.Error {
 
 C10 is defined in 10-runtime; this is the FFI-side explanation. A call from C into a Zaken `extern "C"` function has
 two cases:
-1. **On a runtime worker, inside a foreign call** (a nested callback): the prologue increments the FFI counter (it
-   becomes even) and the task's callback depth; the epilogue decrements the depth and increments the counter again
+1. **On a runtime worker, inside a foreign call** (a nested callback): the prologue, which CG emits
+   ([09-codegen](09-codegen.md) §7.16), increments the FFI counter (it becomes even) and the task's `callbackDepth`; the epilogue decrements the depth and increments the counter again
    (INV-FFI-11). A park while the depth is above zero hands the slot to a spare and resumes the task on this OS thread
    (a pinned park), so C frames, locks and TLS stay on their thread (INV-FFI-12, INV-RT-1). If the monitor already
    took the slot, the worker is in exactly this state.
@@ -1132,7 +1138,7 @@ happens after the outer call returns, so they do not interfere.
   order (ties by package name), then libraries in the same order, then platform libraries. Two strong definitions are
   ZK0802.
 - **LTO between C and Zaken** is an opt-in in 1.0 (D-91, 09 §7.6): `--lto-native` compiles `[native]` C to ThinLTO
-  bitcode and adds it to the thin link (one release, INV-FFI-16). The release-fast profile's ThinLTO (D-94) covers
+  bitcode and adds it to the thin link (one release, INV-FFI-16). The `release` profile's ThinLTO (D-192) covers
   Zaken code; shims are inlined in every release build without it (§7.4).
 - **Reproducibility.** `zaken.lock` records INV-FFI-15's hashes; `zaken lock --update-native` accepts an SDK change.
 
@@ -1146,7 +1152,7 @@ happens after the outer call returns, so they do not interfere.
 | U4 | Read a `@repr(union)` field | The bytes are a valid value of the field's type | `bool`/`rune` validity |
 | U5 | Access an `extern "C" var` | No data race (Zaken cannot see C's synchronization) | **none**; TSan only |
 | U6 | `mem.Bits[T, U](x)` | Same size; the bits are a valid `U` | size; validity for `bool`, `rune`, enums |
-| U7 | Assert `@shareable("reason")`, or `@may_dangle` (Std only) | The type is safe to share across tasks; the `Drop` reads no views | **none**; the oracle's race detector and drop-order runs in tests |
+| U7 | Assert `@shareable("reason")`, `@may_dangle` (Std only), or a conformance to `mem.Allocator`, written `@trusted("reason") extend T: mem.Allocator` (D-212) | The type is safe to share across tasks; the `Drop` reads no views; the allocator keeps the contract of [16-memory-control](16-memory-control.md) §3.1 (blocks fresh, sized, aligned and non-overlapping) | **none**; the oracle's race detector and drop-order runs in tests; `Debug[A]` over the allocator in tests (16 §7.5) |
 
 **The checking model, stated honestly.** Zaken's unsafe code is checked by four things together, and none of them
 alone is "checkable unsafe":

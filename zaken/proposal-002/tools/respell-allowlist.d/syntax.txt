@@ -1,0 +1,12 @@
+# Writer syntax: removed prefix spellings quoted as ZK0050 inputs (D-92, D-251) and foreign quotes.
+02-syntax.md: func Old(buf: []u8, key: [16]u8): int { return 0 }
+02-syntax.md: | `[]T`, `[N]T`, `[*]T`, `[*:0]T` | — | ZK0050
+02-syntax.md: prefix array spellings `[N]T`/`[]T` (D-92;
+02-syntax.md: | ZK0050 | `::` paths
+02-syntax.md: The removed form `[4]u8{…}` is ZK0050
+02-syntax.md: (formerly `?[K]change T` inside an optional
+03-language.md: (`buf[4]: u8`); and the prefix array spellings
+11-diagnostics-tooling.md: `instances [Name] [--size]`
+11-diagnostics-tooling.md: Group order: `[4][16]u8` must become
+13-agent-tooling.md: Go/Zig prefix arrays `[]T` and `[N]T` (fix:
+13-agent-tooling.md: `instances [Name] [--size]`

@@ -1,138 +1,156 @@
 # 17. Decision record
 
-Every question this proposal once left open is now decided. Each decision
-states four things:
-- the **decision** itself;
-- the **reason** for it;
-- how it is **verified** during development;
-- the **fallback** agreed in advance, used if verification fails.
+This record holds every decision of the proposal. The decisions are in three
+groups, and the promise differs by group:
+- **§17.1, the decisions that carry the design**, state four things: the
+  **decision**, the **reason**, how it is **verified** during development, and
+  the **fallback** agreed in advance, written as a degraded contract.
+- **§17.2 and §17.3** are decided. Each row states the milestone whose gate
+  verifies it ("decided; verification at M<n>"). They have no fallback of
+  their own: a failed verification is handled by the failed-gate policy of
+  [design/14-process](design/14-process.md) §7.5.1.
+- **§17.5** holds the decisions of the review-and-fix cycle, with their own
+  status and verification columns. It is append-only (D-102).
 
 A fallback never reopens the language design. It changes an implementation, or
-replaces a rejected pattern with a checked library alternative. With this
-record, the owner's approval of the proposal is enough to start Milestone M0
-([16-roadmap](16-roadmap.md), [design/14-process](design/14-process.md)).
+replaces a rejected pattern with a checked library alternative.
 
-Status: decided by the coordinator on 26 October 2026, under the owner's
-instruction to finalize; ratified by the owner's approval. The former question
-numbers (Q1–Q27) are kept as decision IDs (D-Q1–D-Q27), so older references
-still resolve.
+**Starting M0.** Approval alone does not start M0. M0 starts when the X-6 entry
+criteria hold ([design/14-process](design/14-process.md) §4.2, D-270): the
+reconciliation pass is done and machine-checked; every Blocker is closed;
+design/03 and 15-edge-cases.md have been read in full; every subsystem has an
+owner; the R10-1 fresh-agent test has passed; and the owner has approved the
+proposal.
+
+Status: §17.1–§17.4 were decided by the coordinator on 26 October 2026, under
+the owner's instruction to finalize. On 27 October 2026 (R15-1) the four-field
+promise was scoped to §17.1, §17.1's verification and fallback columns were
+completed, and the rows of §17.2 and §17.3 were labelled with their
+verification milestones; no decision changed. The former question numbers
+(Q1–Q27) are kept as decision IDs (D-Q1–D-Q27), so older references still
+resolve.
 
 ## 17.1 Decisions that carry the design
 
-| ID | Decision | Reason | Verified by | Pre-agreed fallback |
+| ID | Decision | Reason | Verified by | Pre-agreed fallback (degraded contract) |
 | --- | --- | --- | --- | --- |
-| D-Q1 | **The view model is the ≤ 30-rule table in [design/06-borrowck](design/06-borrowck.md)** | Declared boundaries; two adversarial rounds closed 16 P1 findings with local rules | M1: the Zaken-0 table, the generated lattice and the dynamic oracle find zero unsound acceptances. M7: a mechanized proof. | A rule found unsound is replaced by rejecting the pattern and providing a runtime-checked Std alternative (handles, `RefCell`). It is **never** replaced by an inferred boundary fact. Needing more than 30 rules fails the gate and forces this fallback. |
-| D-Q2 | **Owned structs cannot hold borrowed views; they can hold static views (`static str`)** | The census in [19-borrowing-impact](19-borrowing-impact.md) measured how often real code needs more | ZAB family 1; flagship friction logs | Static views cover the commonest case. Beyond that: `Pool`/`Handle`, indices, owned copies. |
-| D-Q3 | **Directory modules** | Go's precedent; files split freely; interface units stay coarse | M2 benchmarks E2/E10 | — (final) |
-| D-Q4 | **Stackful tasks: colourless and structured** | Avoids boundary inference and immovable frames ([07](07-concurrency.md) §7.9) | M1 runtime prototype criteria: ≤ 16 KiB per idle task, ≤ 1 µs per switch, Windows guard pages reliable | **An OS-thread-per-task runtime with identical semantics.** Programs do not change. |
-| D-Q5 | **The compiler is written in Rust** | Owner decision. Sum types, no GC, Cranelift and LLVM, agent competence | Loop budgets in [design/00-architecture](design/00-architecture.md) | — (owner decision) |
-| D-Q6 | **Agent usability does not assume training data** | A compact reference, structured diagnostics and foreign-idiom fixes carry it | ZAB smoke runs per milestone; a full run at M6 | — (no design depends on it; the results steer documentation and diagnostics) |
+| D-Q1 | **The view model is the ≤ 30-rule table in [design/06-borrowck](design/06-borrowck.md)** | Declared boundaries; two adversarial rounds closed 16 P1 findings with local rules | M1: the Zaken-0 table, the generated lattice and the dynamic oracle find zero unsound acceptances. M3: the same on real MIR. M7: a mechanized proof. | A rule found unsound, or a 31st rule, is replaced by rejecting the pattern with an existing code and a runtime-checked Std alternative, in the pre-agreed order of [design/14](design/14-process.md) §7.5.2 (views in `Cell`/`RefCell`, then view-kind arena elements, then two-phase `change` arguments). It is **never** replaced by an inferred boundary fact. Worked instance: §7.5.2. |
+| D-Q2 | **Owned structs cannot hold borrowed views; they can hold static views (`static str`)** | The census in [19-borrowing-impact](19-borrowing-impact.md) measured how often real code needs more | M3: lattice L1, holder axis. M4: flagship friction logs. M6: ZAB family 1 | Static views cover the commonest case. Beyond that, the user pays an index or a copy: `Pool`/`Handle` (a generation check per access), indices, owned copies. No rule changes. |
+| D-Q3 | **Directory modules** | Go's precedent; files split freely; interface units stay coarse | M2: benchmarks E2 and E10; M3: the locality invariant | None for the language. A miss of E2 or E10 is a redesign of the `.zki` keying inside a module (per-file products); the module rules do not change. |
+| D-Q4 | **Stackful tasks: colourless and structured** | Avoids boundary inference and immovable frames ([07](07-concurrency.md) §7.9) | M1 runtime prototype criteria: ≤ 16 KiB per idle task, ≤ 1 µs per switch, Windows guard pages reliable, foreign stack depth measured | **F1, an OS thread per task, with identical semantics.** Programs do not change; an idle task costs ≈ 20–40 KiB, park-to-resume ≈ 1–5 µs, and the practical ceiling is ≈ 10,000 tasks (all **E**; [design/10-runtime](design/10-runtime.md) §7.15). Worked instance: [design/14](design/14-process.md) §7.5.2. |
+| D-Q5 | **The compiler is written in Rust** | Owner decision. Sum types, no GC, LLVM, agent competence | M0 gate G0-2: `cargo check -p` ≤ 1.5 s and workspace `cargo check` ≤ 3 s after a one-file edit (D-197) | The language is the owner's choice and is not reopened; research/08's time-boxed dual Rust/Go prototype is not run (NEW-RS08-3). A G0-2 miss pulls D-291's structural fallback: the slow crate is split until the gate passes. |
+| D-Q6 | **Agent usability does not assume training data** | A compact reference, structured diagnostics and foreign-idiom fixes carry it | ZAB smoke runs from M4; a full run at M6 | No design depends on it. A ZAB miss changes documentation, diagnostics and fix-its only ([design/14](design/14-process.md) §7.5.1). |
 
 ## 17.2 Decisions that refine the design
 
-| ID | Decision | Reason |
-| --- | --- | --- |
-| D-Q7 | No in-process panic recovery in 1.0. Isolation is by process: Std's `os.Supervisor` restarts child processes. | Unwinding costs every function; Midori's abandonment model |
-| D-Q8 | No catch-all error type in signatures; an application defines one enum | Hidden sets defeat exhaustive `catch` |
-| D-Q9 | Arithmetic overflow traps in every build. `+%` and `+\|` wrap and saturate explicitly. `std/core/unchecked` offers `unsafe` unchecked arithmetic for audited hot loops. | One semantics for debug and release |
-| D-Q10 | A per-package orphan rule; newtypes otherwise | Coherence stays a cacheable fact of each package |
-| D-Q11 | `const if` arms are checked against the interfaces of **every target the package declares support for**. Std ships platform interfaces for all supported targets. | Deterministic on any host |
-| D-Q12 | `$"…"` is compiler-checked syntax, lowered to one non-generic call. No variadic generics in 1.0. | Formatting was the only case that needed them |
-| D-Q13 | No staging (no reflection inside generic bodies) in 1.0 | Generics checked once; per-declaration caching |
-| D-Q14 | No `yield` generators in 1.0. Iterators are structs or `iter.FromFn`. | A coroutine transform or per-generator stacks cost more than they return in 1.0 |
-| D-Q15 | Full monomorphization with build-wide deduplication. Layout-shape sharing is a later optimization, not a language feature. | Simplicity; the build gates hold without it |
-| D-Q16 | `Map` iterates in **insertion order**, with a random per-process hash seed for DoS resistance | Deterministic programs and tests regardless of the seed |
-| D-Q17 | Two iteration protocols: `Iterator` and `Cursor` | Checked generics need items that outlive the next call |
-| D-Q18 | One `local` property plus the `Shareable` bound; `@shareable` (with a reason) for `unsafe` wrappers | Replaces Send, Sync and Buk's six crossing facts |
-| D-Q19 | An arena-backed container outliving a scratch scope or a `Reset` aborts | P2: a loud runtime check instead of `backed_by` facts |
-| D-Q20 | K&R braces, no semicolons. Allman braces get a diagnostic and an automatic fix. | Forced by the newline rule; one canonical layout |
-| D-Q21 | The `export` keyword; PascalCase types and functions; camelCase values | Greppable visibility; C# naming |
-| D-Q22 | No self-hosting before 1.0. Leaf tools are written in Zaken first. | No training data; Rust stays the reference |
-| D-Q23 | `$"…"` builds a lazy `fmt.Text` with no allocation; `String.From(…)` allocates | Formatting is free until a string is needed |
-| D-Q24 | `int` is a signed 64-bit integer for lengths and indices; `usize`/`isize` exist only for FFI | No unsigned-underflow bugs in ordinary code |
-| D-Q25 | Debug edits relink one object. In-place binary patching is a post-1.0 optimization. | No PE/COFF precedent; T7 ≤ 500 ms holds with relinking |
-| D-Q26 | Exported functions write `from(…)` only where E1–E3 do not decide the source. The census measured how often that is. | [19-borrowing-impact](19-borrowing-impact.md) |
-| D-Q27 | `take (x) => …` is the owned-lambda spelling, matching the owned function type `take (A) => R` | `take` means "owns" everywhere else |
+| ID | Decision | Reason | Status |
+| --- | --- | --- | --- |
+| D-Q7 | No in-process panic recovery in 1.0. Isolation is by process: Std's `os.Supervisor` restarts child processes. | Unwinding costs every function; Midori's abandonment model | decided; verification at M4 |
+| D-Q8 | No catch-all error type in signatures; an application defines one enum | Hidden sets defeat exhaustive `catch` | decided; verification at M2 |
+| D-Q9 | Arithmetic overflow traps in every build. `+%` and `+\|` wrap and saturate explicitly. `std/core/unchecked` offers `unsafe` unchecked arithmetic for audited hot loops. | One semantics for debug and release | decided; verification at M2 |
+| D-Q10 | A per-package orphan rule; newtypes otherwise | Coherence stays a cacheable fact of each package | decided; verification at M2 |
+| D-Q11 | `const if` arms are checked against the interfaces of **every target the package declares support for**. Std ships platform interfaces for all supported targets. | Deterministic on any host | decided; verification at M5 |
+| D-Q12 | `$"…"` is compiler-checked syntax, lowered to one non-generic call. No variadic generics in 1.0. | Formatting was the only case that needed them | decided; verification at M4 |
+| D-Q13 | No staging (no reflection inside generic bodies) in 1.0 | Generics checked once; per-declaration caching | decided; verification at M3 |
+| D-Q14 | No `yield` generators in 1.0. Iterators are structs or `iter.FromFn`. | A coroutine transform or per-generator stacks cost more than they return in 1.0 | decided; verification at M2 |
+| D-Q15 | Full monomorphization with build-wide deduplication. Layout-shape sharing is a later optimization, not a language feature. | Simplicity; the build gates hold without it | decided; verification at M4 |
+| D-Q16 | `Map` iterates in **insertion order**, with a random per-process hash seed for DoS resistance | Deterministic programs and tests regardless of the seed | decided; verification at M4 |
+| D-Q17 | Two iteration protocols: `Iterator` and `Cursor` | Checked generics need items that outlive the next call | decided; verification at M4 |
+| D-Q18 | One `local` property plus the `Shareable` bound; `@shareable` (with a reason) for `unsafe` wrappers | Replaces Send, Sync and Buk's six crossing facts | decided; verification at M3 |
+| D-Q19 | An arena-backed container outliving a scratch scope or a `Reset` aborts | P2: a loud runtime check instead of `backed_by` facts | decided; verification at M4 |
+| D-Q20 | K&R braces, no semicolons. Allman braces get a diagnostic and an automatic fix. | Forced by the newline rule; one canonical layout | decided; verification at M2 |
+| D-Q21 | The `export` keyword; PascalCase types and functions; camelCase values | Greppable visibility; C# naming | decided; verification at M2 |
+| D-Q22 | No self-hosting before 1.0. Leaf tools are written in Zaken first. | No training data; Rust stays the reference | decided; verification at M7 |
+| D-Q23 | `$"…"` builds a lazy `fmt.Text` with no allocation; `String.From(…)` allocates | Formatting is free until a string is needed | decided; verification at M4 |
+| D-Q24 | `int` is a signed 64-bit integer for lengths and indices; `usize`/`isize` exist only for FFI | No unsigned-underflow bugs in ordinary code | decided; verification at M2 |
+| D-Q25 | Debug edits relink one object. In-place binary patching is a post-1.0 optimization. | No PE/COFF precedent; T7 ≤ 500 ms holds with relinking | decided; verification at M4 |
+| D-Q26 | Exported functions write `from(…)` only where E1–E3 do not decide the source. The census measured how often that is. | [19-borrowing-impact](19-borrowing-impact.md) | decided; verification at M3 |
+| D-Q27 | `take (x) => …` is the owned-lambda spelling, matching the owned function type `take (A) => R` | `take` means "owns" everywhere else | decided; verification at M2 |
 
 ## 17.3 Additional decisions made while finalizing
 
-| ID | Decision |
-| --- | --- |
-| D-28 | `Cell` and `RefCell` may hold views (subset-checked); `Mutex`, `RwLock`, `Shared`, `AtomicShared` and `Channel` require `T: Owned` ([04](04-memory.md) §4.3 W3) |
-| D-29 | Static views: only literals, `const` items and `embed` results are static; a static view counts as owned for containment |
-| D-30 | Kept from Buk: the consuming update `take p with { field: value }`, and `p with { … }` for Copy structs |
-| D-31 | One `io.IoError`, owned by `std/io` |
-| D-32 | `io.Print` and `io.PrintErr` panic if a write fails (like Rust's `println!`); `io.Out.Write…` is the fallible form |
-| D-33 | A scope handle's `Spawn` accepts only `take` lambdas with `fails Never` |
-| D-34 | Kind and `local` are declared on exported types; needs-drop and must-finish are computed and hashed into `api` |
-| D-35 | A generator, deriver or type function used in a signature must live in an upstream module |
-| D-36 | A `view struct` may own non-view fields; views of them borrow the struct (census: removes most compiler-domain rewrites) |
-| D-37 | No static mutable views; embedded code uses Std `StaticCell[T]` (once-initialized, hands out one `change T`) |
-| D-38 | Std `text.StaticOrString` = owned enum of `static str` or `String` (renamed from `Text` by D-72) (replaces Rust's `Cow<'static, str>` idiom); a borrowed-or-owned view type is `Cow[str]`, a view enum |
-| D-39 | A string literal in a position that expects `fmt.Text` is typed as `fmt.Text` (literal typing, like integer literals), so `io.Print("hi\n")` and `io.Print($"…")` both work without overloading or conversions |
-| D-40 | No default parameter values in 1.0. Named arguments only reorder. Optional settings use an options struct with `with` updates. |
-| D-41 | An ambiguous method call (two interfaces provide the same name) is written `I.M(x, …)` |
-| D-42 | An interface with a `@deriver` may have associated types and constants only with defaults, so the signature phase never runs a deriver |
-| D-43 | A body sees conformances from its own module and its imports; overlap and the orphan rule are checked per package. Prelude names may be shadowed by a module's own declarations. |
-| D-44 | Type-function projections are opaque in body checking, even with concrete arguments. When a type is both `Iterator` and `Cursor`, `for` uses `Iterator`. |
-| D-45 | The temporaries of `$"…"` live until the end of the enclosing block, so `let line: fmt.Text = $"…"` is valid |
-| D-46 | A package may list `targets = [...]` in `[package]`; the default is the four 1.0 targets. `const if` arms and target files are checked against this list (D-Q11). A value derived from `build.Options` may not appear in any exported signature, constant or layout; one derived from `build.Target` may, only in platform-named modules. |
-| D-47 | In a `view struct` that owns non-Copy fields, `from(self)` defaults to **borrow**; a method returning only views of the struct's view fields may opt into inherit with `like(self)` ([design/06-borrowck](design/06-borrowck.md) R1–R2) |
-| D-48 | A generic instance is Copy only if the generic type is Copy and all its arguments are Copy (`List[str]` is move-only) |
-| D-49 | Rule F depends on every source-capable argument, each in its mode; only borrow-mode sources are passed by reference |
-| D-50 | W3's subset check reads "covered by a loan on the same or an enclosing place", so arena nodes (each its own loan on the arena) pass |
-| D-51 | A `(A) => R` parameter accepts only non-mutating lambdas; a mutating lambda needs a `change (A) => R` parameter. Owned `take` lambdas may not mutate their captures in 1.0 (counters use `Cell`). |
-| D-52 | Two-phase `change` arguments: `list.Push(list.Len())` is accepted; the exclusive loan activates when the call starts ([design/06-borrowck](design/06-borrowck.md)) |
-| D-53 | Bare `any I` means `view any I`, except as a `change` parameter; `Box[any I]` is the owned form |
-| D-54 | The bound "has no drop glue" (no user `Drop` anywhere in the type and no field that needs dropping; tightened by D-90) is spelled `T: NoDrop`; arena allocation requires it, and does not require `Owned` |
-| D-55 | A `const` of a type that needs drop is rejected; Std types offer `static view` forms for constant data |
-| D-56 | Layouts are produced in `zaken_sema::layout` (needed by the `.zki` layout section at S3, by compile-time evaluation and by codegen); scope regions are a borrow-checker rule; the operation catalog holds static columns only |
-| D-57 | Minimal reflection and `quote` arrive at M4 with basic derive, so `@derive(Eq, Hash, Copy, Debug)` is Std code from the start; M5 adds module splices, json derive and the build program |
-| D-58 | Compile-time evaluation runs without full borrow tracking (for speed); the oracle mode runs it in tests. The meta intrinsics `meta_query`, `meta_emit` and `build_declare` count toward the 25-intrinsic budget. |
-| D-59 | The cancellation case of an error enum is marked `@cancellation` (stored as `TypeProps.cancel_case`); the compiler never finds it by name |
-| D-60 | Interior mutability has one lang item, `mem.Interior[T]`; codegen never marks a pointer to it `noalias` or `readonly` |
-| D-61 | An owned `take (A) => R` value stores up to 4 words of captures inline; a larger environment is boxed in the forwarded allocator, so creating one needs `in alloc` in scope |
-| D-62 | The whitespace-edit invariant (E1) is per target: on ELF a line shift re-emits no code objects; on PE/COFF and Mach-O, where line tables live in code objects, it re-emits the touched file's partitions |
-| D-63 | `analysis::errors` is the only reporter of ZK0416–ZK0419 and ZK0421; body checking records how each call's failure is handled but reports nothing |
-| D-64 | A `take self` method may destructure `self` (`let {a, b} = take self`); this does not run `Drop` and is the one permitted way to move fields out of a `Drop` type |
-| D-65 | Language-reference amendments from the grammar ([design/02-syntax](design/02-syntax.md)): `with` and `result` are contextual words; `static` is also a type prefix (`static str`); the precedence table includes the prefix forms `try`, `attempt`, `take`, `change`, `spawn` and the `is`/`catch` forms; a line beginning with `?.` continues the previous line, like `.`; `.Case` parses at any operand position and the expected-type check is done by type checking; `let {a, b} = take x` destructuring is a pattern |
-| D-66 | Empty or filler `unsafe` reasons are a `zaken check` error (ZK0030), not a formatter rejection, so the formatter stays total |
-| D-67 | Semantic hashes are position-free; spans are token-relative, so a whitespace edit inside a body re-checks nothing |
-| D-68 | Lint findings use a separate `ZL` code namespace outside the diagnostic budget. JSON columns count UTF-8 bytes, 1-based, with exclusive ends. The optional `origin` field carries generated-code traces. |
-| D-69 | Diagnostic code ownership: the analyses own ZK0150–ZK0153 (moves and drops); the borrow checker's drop-check is ZK0129; ZK0141/ZK0142 (task borrow crossings) belong to the borrow checker |
-| D-70 | The toolchain command set adds `lint`, `doc`, `affected`, `watch`, `run --interp` and `build --runtime none` to the list in [09-modules-build](09-modules-build.md) §9.9 |
-| D-71 | Shared-ownership names: `Shared[T]` (non-atomic count, `local`), `AtomicShared[T]` (atomic count, `Shareable`), `Atomic[T]` (an atomic scalar value) |
-| D-72 | The owned static-or-heap string is `text.StaticOrString`; `fmt.Text` remains the lazy formatting value |
-| D-73 | Taking the first n items of a sequence is `First(n)`; `Take` always means moving a value out (`opt.Take()`) |
-| D-74 | The compiler budgets are full: 25 of 25 intrinsics, 20 of 20 lang items ([design/12-std](design/12-std.md)). Pre-approved fallback: if foldhash or Ryu miss their baseline by more than 10% at M6 without a wide-multiply intrinsic, `MulWide` is added and the intrinsic budget becomes 26 by amendment. |
-| D-75 | Two test runs: the full suite (≤ 10 min) for every change, and a milestone-exit deep run (≤ 3 h: full lattice, fuzzing, benchmarks, oracle over everything) |
-| D-76 | `task.Within` is a deadline cancel scope on the current task (no child task); `Range[T]` is a builtin type; `Display` lives in `std/core` |
-| D-77 | **FFI is a first-class subsystem** ([20-ffi-unsafe](20-ffi-unsafe.md), [design/15-ffi-unsafe](design/15-ffi-unsafe.md)). The toolchain ships clang from the same LLVM release: `zaken cc` compiles C (and `.s` assembly) for `[native]` sources without a system compiler, and the same frontend imports headers. |
-| D-78 | Header import produces two generated, readable modules. **Raw**: exact C types, layouts verified against clang's computed sizes and offsets at import time. **Safe**: wrappers generated from ownership facts, giving views from (pointer, length) pairs, owned handles whose `Drop` calls the C free function, `?T` for nullable returns, and error sets from return-code conventions. The facts come from a binding file (`bind.toml`) and from annotations already in headers (Clang nullability attributes, `malloc`/`returns_nonnull`, Windows SAL). |
-| D-79 | Raw pointer types: `*T` and `*change T` (single item); `[*]T` and `[*]change T` (many items; arithmetic only in `unsafe`); `[*:0]T` (sentinel-terminated, for C strings); `?*T` nullable with the null niche. C strings convert with `str.FromCStr` (UTF-8 checked) and `String.ToCString(in alloc)`. |
-| D-80 | The closed list of unsafe operations: dereferencing a raw pointer, pointer arithmetic, calling an `unsafe func` or `extern` function, reading a union field, accessing a `static var`, bit reinterpretation (`mem.Bits`), and asserting `@shareable` or Std's `may_dangle`. Each `unsafe` block names its reason; `unsafe func` declarations state their preconditions in a `requires` doc block. |
-| D-81 | Debug and test builds check unsafe preconditions where they can be checked (null, alignment, sentinel presence, slice-from-raw length within the allocation when known). `zaken test --oracle` runs tests in the interpreter with Tree-Borrows provenance, a built-in Miri that finds undefined behaviour in unsafe Zaken code; foreign calls in that mode go to a libc shim or are reported as unsupported. `zaken build --sanitize=address,thread,undefined` uses LLVM's sanitizers. `zaken audit` lists every unsafe block, extern and `@shareable`. |
-| D-82 | Exporting to C: `export extern "C" func` and `@repr(C)` types; `zaken c-header` emits a C header for the exported API; `[package] kind = "staticlib" | "dylib"` builds C-consumable libraries. Zaken panics never unwind into C. |
-| D-83 | Callbacks: C function pointers are `extern "C" (A) => R` types. A Zaken `take` lambda becomes a C callback through `ffi.Callback` (a trampoline plus a context pointer). Calls arriving on foreign threads enter the runtime with `task.Enter`. |
-| D-84 | Windows bindings in Std (`std/os/windows`) are generated from Microsoft's win32metadata, as windows-rs does, using its SAL annotations for the safe layer. Linux and macOS bindings come from header import of the system SDK. |
-| D-85 | Not in 1.0: inline assembly (use `.s`/`.asm` files in `[native]` with `extern` declarations, as Go does), direct C++ import (use C shims), and cross-compiling C dependencies (C uses the host target's SDK). |
-| D-86 | A move out of a place reached through a borrow is reported by the moves analysis (ZK0151); the borrow checker does not report it |
-| D-87 | A must-finish type used as a generic argument is reported by the type checker (ZK0422: S3 for declarations, S4 for bodies, one pure function); a must-finish value captured by a non-spawn lambda is reported by the analyses (ZK0423) |
-| D-88 | `zaken query effects Name` returns the three answers (allocates, blocks, reaches unsafe) together; `allocates`, `blocks` and `unsafe` remain as single queries |
-| D-89 | Every remaining "default" in a design document's Open items is adopted as written; the design documents carry no open items at approval |
-| D-90 | Round-3 semantics amendments ([review-notes](review-notes.md), Round 3; rule count unchanged at 27): a conformance member must match its interface member's modes, dependency and W1 flows (R6, ZK0116); a function value is Copy only if its captures are Copy and none is a `change` view (R2); only a spawn body may move a capture out (R24); a `Cell`/`RefCell` store adds its loans to the receiver's holders (R13); `@may_dangle` exempts only type arguments whose drop glue uses no loans (R23); arena elements are `NoDrop` (no drop glue) and may be view kinds (R26); the SIG mode producer states R9 exactly. [design/06-borrowck](design/06-borrowck.md) is normative where a chapter's prose lags. |
-| D-91 | FFI design choices ([design/15-ffi-unsafe](design/15-ffi-unsafe.md); amendments to other documents are listed in [reviews/ffi-amendments.md](reviews/ffi-amendments.md)). The C scalars (`c_int`, `c_long`, …) are distinct builtin types, not aliases, so `std/ffi` has one interface on every target. Header import is a sandboxed clang bridge that writes a declaration table, followed by a pure `zaken_sema::cimport` over it. Imported structs carry `@c_layout` values from clang, checked by the layout function on every build, and clang's ABI record for each used function is checked against `abi::c`. Creating and casting pointers is safe; only the seven operations U1–U7 are unsafe. An `unsafe func` documents its preconditions in a `/// Requires:` doc section (ZK0700), which replaces D-80's "`requires` doc block". Variadic C functions are called through fixed-arity C shims declared in `bind.toml`. Windows uses only the MSVC ABI, with import libraries generated from win32metadata, so pure Zaken programs link without the Windows SDK. ThinLTO across C and Zaken is an opt-in in 1.0. The FFI adds no keyword, intrinsic or lang item; its diagnostics are ZK0700–ZK0707. A C function that returns a view in a tuple is wrapped as a `view struct`: there is no per-element `from`. |
+| ID | Decision | Status |
+| --- | --- | --- |
+| D-28 | `Cell` and `RefCell` may hold views (subset-checked); `Mutex`, `RwLock`, `Shared`, `AtomicShared` and `Channel` require `T: Owned` ([04](04-memory.md) §4.3 W3) | decided; verification at M3 |
+| D-29 | Static views: only literals, `const` items and `embed` results are static; a static view counts as owned for containment | decided; verification at M3 |
+| D-30 | Kept from Buk: the consuming update `take p with { field: value }`, and `p with { … }` for Copy structs | decided; verification at M2 |
+| D-31 | One `io.IoError`, owned by `std/io` | decided; verification at M4 |
+| D-32 | `io.Print` and `io.PrintErr` panic if a write fails (like Rust's `println!`); `io.Out.Write…` is the fallible form | decided; verification at M4 |
+| D-33 | A scope handle's `Spawn` accepts only `take` lambdas with `fails Never` | decided; verification at M3 |
+| D-34 | Kind and `local` are declared on exported types; needs-drop and must-finish are computed and hashed into `api` | decided; verification at M3 |
+| D-35 | A generator, deriver or type function used in a signature must live in an upstream module | decided; verification at M5 |
+| D-36 | A `view struct` may own non-view fields; views of them borrow the struct (census: removes most compiler-domain rewrites) | decided; verification at M3 |
+| D-37 | No static mutable views; embedded code uses Std `StaticCell[T]` (once-initialized, hands out one `change T`) | decided; verification at M4 |
+| D-38 | Std `text.StaticOrString` = owned enum of `static str` or `String` (renamed from `Text` by D-72) (replaces Rust's `Cow<'static, str>` idiom); a borrowed-or-owned view type is `Cow[str]`, a view enum | decided; verification at M4 |
+| D-39 | A string literal in a position that expects `fmt.Text` is typed as `fmt.Text` (literal typing, like integer literals), so `io.Print("hi\n")` and `io.Print($"…")` both work without overloading or conversions | decided; verification at M4 |
+| D-40 | No default parameter values in 1.0. Named arguments only reorder. Optional settings use an options struct with `with` updates. | decided; verification at M2 |
+| D-41 | An ambiguous method call (two interfaces provide the same name) is written `I.M(x, …)` | decided; verification at M2 |
+| D-42 | An interface with a `@deriver` may have associated types and constants only with defaults, so the signature phase never runs a deriver | decided; verification at M5 |
+| D-43 | A body sees conformances from its own module and its imports; overlap and the orphan rule are checked per package. Prelude names may be shadowed by a module's own declarations. | decided; verification at M2 |
+| D-44 | Type-function projections are opaque in body checking, even with concrete arguments. When a type is both `Iterator` and `Cursor`, `for` uses `Iterator`. | decided; verification at M2 |
+| D-45 | The temporaries of `$"…"` live until the end of the enclosing block, so `let line: fmt.Text = $"…"` is valid | decided; verification at M4 |
+| D-46 | A package may list `targets = [...]` in `[package]`; the default is the four 1.0 targets. `const if` arms and target files are checked against this list (D-Q11). A value derived from `build.Options` may not appear in any exported signature, constant or layout; one derived from `build.Target` may, only in platform-named modules. | decided; verification at M5 |
+| D-47 | In a `view struct` that owns non-Copy fields, `from(self)` defaults to **borrow**; a method returning only views of the struct's view fields may opt into inherit with `like(self)` ([design/06-borrowck](design/06-borrowck.md) R1–R2) | decided; verification at M3 |
+| D-48 | A generic instance is Copy only if the generic type is Copy and all its arguments are Copy (`List[str]` is move-only) | decided; verification at M2 |
+| D-49 | Rule F depends on every source-capable argument, each in its mode; only borrow-mode sources are passed by reference | decided; verification at M3 |
+| D-50 | W3's subset check reads "covered by a loan on the same or an enclosing place", so arena nodes (each its own loan on the arena) pass | decided; verification at M3 |
+| D-51 | A `(A) => R` parameter accepts only non-mutating lambdas; a mutating lambda needs a `change (A) => R` parameter. Owned `take` lambdas may not mutate their captures in 1.0 (counters use `Cell`). | decided; verification at M3 |
+| D-52 | Two-phase `change` arguments: `list.Push(list.Len())` is accepted; the exclusive loan activates when the call starts ([design/06-borrowck](design/06-borrowck.md)) | decided; verification at M3 |
+| D-53 | Bare `any I` means `view any I`, except as a `change` parameter; `Box[any I]` is the owned form | decided; verification at M2 |
+| D-54 | The bound "has no drop glue" (no user `Drop` anywhere in the type and no field that needs dropping; tightened by D-90) is spelled `T: NoDrop`; arena allocation requires it, and does not require `Owned` | decided; verification at M4 |
+| D-55 | A `const` of a type that needs drop is rejected; Std types offer `static view` forms for constant data | decided; verification at M2 |
+| D-56 | Layouts are produced in `zaken_sema::layout` (needed by the `.zki` layout section at S3, by compile-time evaluation and by codegen); scope regions are a borrow-checker rule; the operation catalog holds static columns only | decided; verification at M2 |
+| D-57 | Minimal reflection and `quote` arrive at M4 with basic derive, so `@derive(Eq, Hash, Copy, Debug)` is Std code from the start; M5 adds module splices, json derive and the build program | decided; verification at M4 |
+| D-58 | Compile-time evaluation runs without full borrow tracking (for speed); the oracle mode runs it in tests. The meta intrinsics `meta_query`, `meta_emit` and `build_declare` count toward the 25-intrinsic budget. | decided; verification at M2 |
+| D-59 | The cancellation case of an error enum is marked `@cancellation` (stored as `TypeProps.cancel_case`); the compiler never finds it by name | decided; verification at M3 |
+| D-60 | Interior mutability has one lang item, `mem.Interior[T]`; codegen never marks a pointer to it `noalias` or `readonly` | decided; verification at M2 |
+| D-61 | An owned `take (A) => R` value stores up to 4 words of captures inline; a larger environment is boxed in the forwarded allocator, so creating one needs `in alloc` in scope | decided; verification at M2 |
+| D-62 | The whitespace-edit invariant (E1) is per target: on ELF a line shift re-emits no code objects; on PE/COFF and Mach-O, where line tables live in code objects, it re-emits the touched file's partitions | decided; verification at M2 |
+| D-63 | `analysis::errors` is the only reporter of ZK0416–ZK0419 and ZK0421; body checking records how each call's failure is handled but reports nothing | decided; verification at M3 |
+| D-64 | A `take self` method may destructure `self` (`let {a, b} = take self`); this does not run `Drop` and is the one permitted way to move fields out of a `Drop` type | decided; verification at M2 |
+| D-65 | Language-reference amendments from the grammar ([design/02-syntax](design/02-syntax.md)): `with` and `result` are contextual words; `static` is also a type prefix (`static str`); the precedence table includes the prefix forms `try`, `attempt`, `take`, `change`, `spawn` and the `is`/`catch` forms; a line beginning with `?.` continues the previous line, like `.`; `.Case` parses at any operand position and the expected-type check is done by type checking; `let {a, b} = take x` destructuring is a pattern | decided; verification at M2 |
+| D-66 | Empty or filler `unsafe` reasons are a `zaken check` error (ZK0030), not a formatter rejection, so the formatter stays total | decided; verification at M2 |
+| D-67 | Semantic hashes are position-free; spans are token-relative, so a whitespace edit inside a body re-checks nothing | decided; verification at M2 |
+| D-68 | Lint findings use a separate `ZL` code namespace outside the diagnostic budget. JSON columns count UTF-8 bytes, 1-based, with exclusive ends. The optional `origin` field carries generated-code traces. | decided; verification at M2 |
+| D-69 | Diagnostic code ownership: the analyses own ZK0150–ZK0153 (moves and drops); the borrow checker's drop-check is ZK0129; ZK0141/ZK0142 (task borrow crossings) belong to the borrow checker | decided; verification at M3 |
+| D-70 | The toolchain command set adds `lint`, `doc`, `affected`, `watch`, `run --interp` and `build --runtime none` to the list in [09-modules-build](09-modules-build.md) §9.9 | decided; verification at M6 |
+| D-71 | Shared-ownership names: `Shared[T]` (non-atomic count, `local`), `AtomicShared[T]` (atomic count, `Shareable`), `Atomic[T]` (an atomic scalar value) | decided; verification at M4 |
+| D-72 | The owned static-or-heap string is `text.StaticOrString`; `fmt.Text` remains the lazy formatting value | decided; verification at M4 |
+| D-73 | Taking the first n items of a sequence is `First(n)`; `Take` always means moving a value out (`opt.Take()`) | decided; verification at M4 |
+| D-74 | The compiler budgets are full: 25 of 25 intrinsics, 20 of 20 lang items ([design/12-std](design/12-std.md)). Pre-approved fallback: if foldhash or Ryu miss their baseline by more than 10% at M6 without a wide-multiply intrinsic, `MulWide` is added and the intrinsic budget becomes 26 by amendment. | decided; verification at M6 |
+| D-75 | Two test runs: the full suite (≤ 10 min) for every change, and a milestone-exit deep run (≤ 3 h: full lattice, fuzzing, benchmarks, oracle over everything) | decided; verification at M2 |
+| D-76 | `task.Within` is a deadline cancel scope on the current task (no child task); `Range[T]` is a builtin type; `Display` lives in `std/core` | decided; verification at M4 |
+| D-77 | **FFI is a first-class subsystem** ([20-ffi-unsafe](20-ffi-unsafe.md), [design/15-ffi-unsafe](design/15-ffi-unsafe.md)). The toolchain ships clang from the same LLVM release: `zaken cc` compiles C (and `.s` assembly) for `[native]` sources without a system compiler, and the same frontend imports headers. | decided; verification at M3 |
+| D-78 | Header import produces two generated, readable modules. **Raw**: exact C types, layouts verified against clang's computed sizes and offsets at import time. **Safe**: wrappers generated from ownership facts, giving views from (pointer, length) pairs, owned handles whose `Drop` calls the C free function, `?T` for nullable returns, and error sets from return-code conventions. The facts come from a binding file (`bind.toml`) and from annotations already in headers (Clang nullability attributes, `malloc`/`returns_nonnull`, Windows SAL). | decided; verification at M4 |
+| D-79 | Raw pointer types: `*T` and `*change T` (single item); `[*]T` and `[*]change T` (many items; arithmetic only in `unsafe`); `[*:0]T` (sentinel-terminated, for C strings); `?*T` nullable with the null niche. C strings convert with `str.FromCStr` (UTF-8 checked) and `String.ToCString(in alloc)`. | decided; verification at M2 |
+| D-80 | The closed list of unsafe operations: dereferencing a raw pointer, pointer arithmetic, calling an `unsafe func` or `extern` function, reading a union field, accessing a `static var`, bit reinterpretation (`mem.Bits`), and asserting `@shareable` or Std's `may_dangle`. Each `unsafe` block names its reason; `unsafe func` declarations state their preconditions in a `requires` doc block. | decided; verification at M2 |
+| D-81 | Debug and test builds check unsafe preconditions where they can be checked (null, alignment, sentinel presence, slice-from-raw length within the allocation when known). `zaken test --oracle` runs tests in the interpreter with Tree-Borrows provenance, a built-in Miri that finds undefined behaviour in unsafe Zaken code; foreign calls in that mode go to a libc shim or are reported as unsupported. `zaken build --sanitize=address,thread,undefined` uses LLVM's sanitizers. `zaken audit` lists every unsafe block, extern and `@shareable`. | decided; verification at M6 |
+| D-82 | Exporting to C: `export extern "C" func` and `@repr(C)` types; `zaken c-header` emits a C header for the exported API; `[package] kind = "staticlib" | "dylib"` builds C-consumable libraries. Zaken panics never unwind into C. | decided; verification at M5 |
+| D-83 | Callbacks: C function pointers are `extern "C" (A) => R` types. A Zaken `take` lambda becomes a C callback through `ffi.Callback` (a trampoline plus a context pointer). Calls arriving on foreign threads enter the runtime with `task.Enter`. | decided; verification at M4 |
+| D-84 | Windows bindings in Std (`std/os/windows`) are generated from Microsoft's win32metadata, as windows-rs does, using its SAL annotations for the safe layer. Linux and macOS bindings come from header import of the system SDK. | decided; verification at M6 |
+| D-85 | Not in 1.0: inline assembly (use `.s`/`.asm` files in `[native]` with `extern` declarations, as Go does), direct C++ import (use C shims), and cross-compiling C dependencies (C uses the host target's SDK). | decided; verification at M7 |
+| D-86 | A move out of a place reached through a borrow is reported by the moves analysis (ZK0151); the borrow checker does not report it | decided; verification at M2 |
+| D-87 | A must-finish type used as a generic argument is reported by the type checker (ZK0422: S3 for declarations, S4 for bodies, one pure function); a must-finish value captured by a non-spawn lambda is reported by the analyses (ZK0423) | decided; verification at M3 |
+| D-88 | `zaken query effects Name` returns the three answers (allocates, blocks, reaches unsafe) together; `allocates`, `blocks` and `unsafe` remain as single queries | decided; verification at M6 |
+| D-89 | Every remaining "default" in a design document's Open items is adopted as written; the design documents carry no open items at approval | decided; verification at M0 |
+| D-90 | Round-3 semantics amendments ([review-notes](review-notes.md), Round 3; rule count unchanged at 27): a conformance member must match its interface member's modes, dependency and W1 flows (R6, ZK0116); a function value is Copy only if its captures are Copy and none is a `change` view (R2); only a spawn body may move a capture out (R24); a `Cell`/`RefCell` store adds its loans to the receiver's holders (R13); `@may_dangle` exempts only type arguments whose drop glue uses no loans (R23); arena elements are `NoDrop` (no drop glue) and may be view kinds (R26); the SIG mode producer states R9 exactly. [design/06-borrowck](design/06-borrowck.md) is normative where a chapter's prose lags. | decided; verification at M1 |
+| D-91 | FFI design choices ([design/15-ffi-unsafe](design/15-ffi-unsafe.md); amendments to other documents are listed in [reviews/ffi-amendments.md](reviews/ffi-amendments.md)). The C scalars (`c_int`, `c_long`, …) are distinct builtin types, not aliases, so `std/ffi` has one interface on every target. Header import is a sandboxed clang bridge that writes a declaration table, followed by a pure `zaken_sema::cimport` over it. Imported structs carry `@c_layout` values from clang, checked by the layout function on every build, and clang's ABI record for each used function is checked against `abi::c`. Creating and casting pointers is safe; only the seven operations U1–U7 are unsafe. An `unsafe func` documents its preconditions in a `/// Requires:` doc section (ZK0700), which replaces D-80's "`requires` doc block". Variadic C functions are called through fixed-arity C shims declared in `bind.toml`. Windows uses only the MSVC ABI, with import libraries generated from win32metadata, so pure Zaken programs link without the Windows SDK. ThinLTO across C and Zaken is an opt-in in 1.0. The FFI adds no keyword, intrinsic or lang item; its diagnostics are ZK0700–ZK0707. A C function that returns a view in a tuple is wrapped as a `view struct`: there is no per-element `from`. | decided; verification at M4 |
 
 ## 17.4 What remains uncertain, and why it does not block starting
 
 - **Soundness is not proven until M7.** The M1 gate and the oracle running on
   every accepted test program are the defence until then. D-Q1's fallback
   bounds the damage of a hole.
-- **Performance targets are targets.** Work-count invariants are gated from M2.
-  Wall-time targets are gated at named milestones; a miss requires a written
-  redesign, never a carry-over.
+- **Performance targets are targets.** Every number is labelled D, E or U.
+  Work-count invariants are gated from M0 on the synthetic workspace and from
+  M2 on the real pipeline. Wall-time targets are gated at named milestones; a
+  miss gets one iteration and then its pre-registered lever, never a
+  carry-over ([design/14-process](design/14-process.md) §7.5.1).
 - **External facts marked as recalled** in the research reports support none of
-  the decisions above.
+  the decisions above. The errata of 27 October 2026 at the top of research/03,
+  05 and 08 list the recalled or cited facts found outdated.
+- **Tracked debt** that does not block M0, each item with an owner and a gate,
+  is in [known-weaknesses.md](known-weaknesses.md).
 
 ## 17.5 Decisions of the review-and-fix cycle (from 2026-10-26; append-only)
 
@@ -265,23 +283,42 @@ The record is append-only from here on (D-102). A changed decision gets a new ro
 | D-241 | **The writable sentinel pointer.** `change T[*:0]` (and `?change T[*:0]`) is the writable NUL-terminated pointer. It composes under D-103's binding rule and needs no grammar change. The raw layer maps a non-`const` `char *` to `?change u8[*]`, because it may be a buffer. | decided | M2 grammar corpus (DEL-FFI-M2-1) |
 | D-242 | **FFI schedule (R12-9; refines D-98).** M2: raw pointer types, `unsafe`, U1–U7. M3: the raw layer (the bundled clang and bridge, moved from M0 by R14-1; the CDT; `cimport::raw`; layout and ABI-record checks), with no native call. M4: native calls, linking and the safe generator, gated on fixtures F1 (sqlite), F2 (`zkcb`, plus the Win32 thread-pool waits) and F3 (`zkodbc`, shaped like ODBC), natively, under ASan and with the ledger; if the gate fails, 1.0 ships the raw layer only. M5: the export side and `b.CImport`. The safe generator, the bridge, `cimport`, `unsafe_ops` and `std/ffi` are Tier 3. | decided | The M4 gate (DEL-FFI-M4-3) |
 | D-243 | **C strings at the boundary (D-93, D-96).** `ToCString(in alloc): ffi.CString fails ffi.CStrError` rejects an interior NUL, refining D-79's signature. `ToCStrIn(change buf: u8[]): ffi.CStr from(buf) fails ffi.CStrError` writes into a caller buffer such as a stack array, so the boundary needs no heap. C-allocated text and bytes are `ffi.CText` and `ffi.CBytes`, freed by their C deallocator and never by a Zaken allocator. | decided | M4 `ffi/` corpus |
+| D-250 | **Postfix type grammar (R13-8, inside D-92/D-103).** `PostfixType = PrimaryType { Dim }`; `Name[g1][g2]…` is one node split by resolution (design/03 §4.2 rule 7); a run of dimensions applies outermost first; dimensions bind tighter than every prefix operator; a dimension after a function type's result belongs to the result (`(T) => u8[]`), an array of functions is `((T) => u8)[4]`. Composite literals are one postfix node (`CompositeLit`) after a path with bracket groups; resolution picks struct fields or array elements; `{` at the start of an element opens a nested elided-type literal (A25); `[_]` only in a literal head. `[` at operand position is always a list literal (A7); A8's parentheses and ZK0029 are retired; new syntax codes ZK0032 (misplaced dimension group) and ZK0033 (fields mixed with elements). F2 and the hash rule are respelled (`buf: change T[]` → `change buf: T[]`, outermost `change` only); F15 prints types without inner spaces and keeps type parentheses (dropping one can change C3's split, which needs resolution; `zaken lint` suggests the canonical spelling). | decided | M0 grammar freeze; design/02 §4.4.1 corpus |
+| D-251 | **ZK0050 covers the removed prefix spellings.** `[]T`, `[N]T`, `[*]T`, `[*:0]T`, `[]change T` and `[4]u8{…}` are detected through `bracket_match` and fixed machine-applicably by moving the groups after the element type in their written order (`[4][16]u8` → `u8[4][16]`). The old-form corpus reaches green through `zaken fix` alone (AF-D2). | decided | M2 `foreign/` corpus |
+| D-252 | **FFI grammar merged (R13-5, amendment A2).** `extern StringLit (T, …) => R` is a function type (C function pointer, no `fails`); `?` may precede any function type (`?extern "C" (A) => R`, A29); `[ "unsafe" ] func`; `extern StringLit func` with an optional body; `ExternVar = ["export"] "extern" StringLit "var" Name ":" Type`; many-item and sentinel pointers are the D-103 dimensions `[*]`, `[*:s]` (with `change T[*:0]`, D-241). There is no variadic `extern`; calls go through fixed-arity shims (D-240). No keyword is added. | decided | M2 `unsafe/` corpus (DEL-FFI-M2-1) |
+| D-253 | **The `local` function-type spelling (NEW-E15-1).** The contextual word `local` before a function type (`local take (Event) => void`, `local (A) => R`) spells a function type that may hold `local` captures. Non-`local` function values coerce to it, never the reverse (ZK0132). A field, a container argument or an exported signature that stores such a value declares it, and the containing type is `@local` (ZK0230 otherwise). No keyword is added; the contextual-word count becomes 12. | decided | M2 types corpus (event-bus case of 15-edge-cases) |
+| D-254 | **`any` precedence.** `any` sits with the prefix operators and takes a bound, never a dimensioned type. Arrays and slices of trait objects are `(any I)[]` and `(view any I)[n]`; `any I[]` is ZK0032 with the parenthesizing fix. | decided | M2 grammar corpus |
+| D-255 | **Qualified case patterns (R-Y1).** A case pattern may be qualified by its enum type (`net.HttpError.Cancelled =>`, `Shape.Circle(r) =>`); it is a `PathPat`. An unqualified `.Case` that more than one member of an error set (or set-typed `match` scrutinee) has is the ambiguity error ZK0330, with a qualifying fix when one candidate remains and `alternatives` otherwise. | decided | M3 failure corpus (ZK0419 cases) |
+| D-256 | **Keyword accounting (R13-4, X-4).** 36 reserved keywords; 52 meaningful spellings = 36 reserved + 12 contextual words + 4 parser-special predeclared names (`true`, `false`, `none`, `self`). Attribute names and other predeclared names are identifiers and are not counted. The comparison with Buk is made in like units (reserved against reserved). | decided | Repository check (INV-SYN-10) |
+| D-257 | **Lint-class codes (AF-C7 against D-203).** "No warnings" holds. A checker finding that a query also reports keeps a ZK number with `severity = "lint"` in `codes.toml`, is emitted only under `zaken.lint.v1` by `zaken lint` and the queries, never by `check` or `build`, and counts against its block. ZK0803 (frame above 64 KiB) and ZK0804 (generic instance bloat) are the two; Std's repository check runs `zaken lint --deny ZK0804`. This replaces D-203's word "warning" (no budget change). | decided | M4 `query frame-size` (DEL-CG-M4-3) |
+| D-258 | **"Proven-green" fixes and semantic-preservation goldens (R13-3).** A fix status is `none`, `proven-green` (green on every corpus case of its code, not a proof) or `candidate`. Fix classes that can change meaning while staying green (`class` → `struct`, `:=` → `var`, `x++`, postfix `?` → `try`, prefix arrays → postfix, clause reordering and `from(…)` insertion, edition migrations) are proven-green only when their goldens run to the same observable result before and after, under `zaken test --oracle` (design/11 §7.3a). | decided | M2 fix harness (REQ-DIAG-13) |
+| D-259 | **Typed query schemas (R13-2).** Each `zaken query` operation has a result schema `zaken.query.<op>.v<n>` inside the `zaken.query.v1` envelope. Adding an optional field keeps the version; removing, retyping or redefining a field bumps it; the server serves the two newest versions (`accept`). `SymbolId` is `<package>@<version>/<module>:<item>#<kind>`, derived from `StableId`, never from a position. | decided | M3 query goldens exercised by testkit |
+| D-260 | **ZAB is a preregistered experiment (R13-1).** Protocol file committed before runs; 30% holdout per family; tool parity (same agent, model, seeds, 60 tool calls, 15 compile/test runs, 20 min per task, U); absolute floor (pass@1 ≥ 0.6, U) plus the relative gates; fix rounds counted and published; ≥ 5 repetitions with bootstrap intervals; every run published; a concurrency family (R-Y2). design/11 §4.15 is sufficient to replicate it. | decided | M3 pilot; M6 full protocol |
 | D-290 | **Evaluation order (M-5).** Evaluation is left to right everywhere: the receiver, then the arguments in written order, then the call. Operands of binary operators, elements of literals and fields of struct literals are also evaluated left to right. The loan of a `change` argument activates at the call (two-phase, D-52), after every argument is evaluated. Assignment evaluates the right-hand side before the place's final projection. A borrow example that depends on order must hold under this rule. | decided | M2 MIR lowering corpus |
 | D-291 | **The fallback for D-Q5 (NEW-RS08-3).** The compiler stays in Rust (owner decision). If M0 misses the ≤ 3 s `cargo check` gate, or the IR needs `Rc<RefCell>` or `unsafe`, the pre-agreed fallback is structural, never a language switch: split crates further (11 §11.1), move generated catalog tables into data files, and narrow dev-profile codegen. The gate is raised only by a new decision that names the measured cause. | decided | M0 build-time measurement |
 | D-292 | **A borrowed allocator is a dependency source (NEW-R03-6).** An `in` parameter whose allocator type has the **borrowed** handle class (D-104) is a dependency source in **borrow** mode. A result that holds a borrowed handle (such as `List[T, view Scratch]`) depends on it by the ordinary rules (E3, or `from(alloc)`), so a function can build a container in a caller's buffer and return it. `in` parameters of the static and counted classes are never sources, as R5 already says. The `in` parameter carries its type, so `in alloc: A` monomorphizes. The allocator class of every exported signature is recorded in `api`. This amends R5 by row amendment; the view-rule count is unchanged. | decided | M2 borrow corpus |
 | D-293 | **Contract C10 lands at M4 (request ffi-2).** C10, `task.Enter` and the pinned park with foreign frames are delivered at M4 (DEL-RT-M4-6), not M5. That lets the FFI safe-generator gate at M4 (D-242, fixture F2) include its foreign-thread cells. `PinToThread`, `Unpin` and task-local storage stay at M5. This supersedes D-145's verification milestone. | decided | M4 `ffi/callback/` cases |
+| D-300 | **The `@noalloc`/`@no_panic` check's codes and its two open cells (design/04 §7.10; executes D-164 and D-215).** Body violations are ZK0171 (`@noalloc`) and ZK0172 (`@no_panic`) in the 0170 sub-block, emitted by TYP, as design/16 §3.7 already marks its corpus; the ZK0350–ZK0352 reservation is withdrawn. A type parameter is `drop_noalloc` (`drop_no_panic`) in a generic body only when bounded `Copy` or `NoDrop`, so a generic `@noalloc` body that drops a `T` needs the bound (NA-5, NP-3). An `AllocArg::Adapted` argument is a panic source for `@no_panic`, because `mem.Aborting` aborts on exhaustion (NP-2). ZK0300 is allocated as "bound not satisfied at an application" (the code design/12's corpus uses, D-220's `Map[f64, V]`). | decided | M2 TYP corpus `noalloc/`, `nopanic/` |
+| D-301 | **Error-tag collisions have their own code.** S3's distinctness check of D-207 reports ZK0264 (RES), naming both members and the tag; instantiated sets are re-checked by `mono`. | decided | M2 S3 corpus |
+| D-302 | **One name per S3 product (D-200, D-178).** The S3 product holding `api`, `layout`, `collect` and `tooling` is `ModuleInterface` (design/01's former `ModuleApi`); the assembled file is `ZkiFile`; `ModuleBodies` (`inline`, `comptime`) is produced at S6b. `ModuleDecls` is a view (`DeclTable` ∪ `GenDecls`), not a stored product. design/01's `RootOptions` input is `PackageOptions`, per package (D-152). | decided | M2 key-completeness harness |
+| D-303 | **Instance partitions per file on PE/COFF and Mach-O (completes D-165 over D-202).** On those formats an instance partition is (the generic's defining file, bucket), because the instance's line rows point into that file; ELF keeps (instances, bucket). `Space::InstancesFile` is added to design/09 §4. | decided | M4 E1 emit half on all four targets |
+| D-304 | **Per-platform build targets (R8-4).** T4: Linux and macOS ≤ 2 s, Windows ≤ 2.5 s (**U**). T6: ≤ 50 ms, Windows ≤ 70 ms (**D** from the §7.5 rows). T7: ELF ≤ 500 ms (**E**), Mach-O ≤ 600 ms (**E**), PE/COFF ≤ 800 ms (**U**). T8: ≤ 1 s, Windows ≤ 1.3 s (**D**). T10: ELF ≤ 300 ms, Mach-O ≤ 400 ms, PE/COFF ≤ 600 ms (**U**). Targets, not measurements. | decided | M4 (T4, T7, T8), M5 (T6), M6 (T10) |
+| D-305 | **`Squares` uses the typed slot (answers RQ-std-43).** design/09 §7.9's example is `Squares[A: mem.Allocator](n, in alloc: A): List[int] fails A.Failure` with `try out.Push(…)`, instantiated at `A = mem.Borrowed[mem.Bump]`, so the golden shows no adaptation branch; the untyped form's instance `mem.Aborting[mem.Borrowed[mem.Bump]]` is stated beside it. | decided | M4 codegen golden (09 §7.11, 16 §7.1) |
+| D-320 | **The `MetaQuery` op table is published: 48 selectors (answers RQ-std-36, RQ-std-44; refines D-221's figures).** One `MetaOp` selector per distinct query name, dispatching on the handle's kind, in ten groups (design/08 §7.9 table): shape 4, names 7, types 7, properties 6, layout 3, attributes 4, conformance 3, module and collectors 4, build inputs 5, evaluation-local 5. `meta.Error`, `meta.AllOf` and `meta.AnyOf` are Std code over these selectors. 12-std I23 is therefore 48, exact (was 51, **E**), and the intrinsic selector total is 139 over 25 identities (was 142). D-221's counting unit is unchanged. A new query adds a row to design/08 §7.9 and to I23's count in the same change. RQ-std-39's proposed 02-philosophy text should read 139. The selector *names* are this design's spellings; the *count* is exact by construction of the table. The earlier estimate's six build-input queries are five here because `CpuHas` is answered as `TargetHas` from the target's baseline features (§7.8), not a separate selector. | decided | X-4 recount (`tools/zaken_check.py`, RQ-std-38); M3 INT op-table generation |
+| D-321 | **Non-blocking channel operations are `Offer` and `Poll`, and channels name their allocator (RQ-std-28; D-211's naming law).** `TrySend`/`TryRecv` had untried twins, which 12-std §4.2's "no `Try` twins" rule (D-211, Buk `std/charter.md:75`) forbids. `Sender.Offer(self, take v: T) fails OfferError[T]` and `Receiver.Poll(self): ?T` never park. `Channel[T: Owned + Shareable, A: mem.Allocator + Shareable = mem.Heap]`; `Bounded(capacity, in alloc: A) … fails A.Failure`. `Unbounded` segment exhaustion follows `A.Failure`: an abort-class allocator aborts; a reporting one makes `Send` and `Offer` fail with `OutOfMemory(v)`, returning the value (the channel's value-return rule, D-134). Cost, accepted: `SendError[T]` gains a case that is unreachable over an abort-class `A` such as `mem.Heap`; the alternative `fails SendError[T] \| A.Failure` would lose `v`, because `mem.OutOfMemory` cannot carry it. `Rendezvous()` never allocates; its `A` is written or the in-scope slot's type (D-210), and `mem.Never` serves when that slot is `local`. | decided | M5 `runtime/channel` corpus; `zaken lint --naming std` (INV-STD-8) |
 
 **D-ID ranges for this cycle's writers** (unused numbers stay unused):
 
 | Range | Writer |
 | --- | --- |
-| D-110–D-129 | memory |
-| D-130–D-149 | concurrency, errors and runtime |
-| D-150–D-169 | types, interfaces and build |
-| D-170–D-189 | metaprogramming |
-| D-190–D-209 | compiler, MIR, codegen and performance |
-| D-210–D-229 | Std, allocation and stack |
-| D-230–D-249 | FFI |
-| D-250–D-269 | syntax and tooling |
-| D-270–D-289 | process and plan |
-| D-290 and later | coordinator |
+| D-110 … 129 | memory |
+| D-130 … 149 | concurrency, errors and runtime |
+| D-150 … 169 | types, interfaces and build |
+| D-170 … 189 | metaprogramming |
+| D-190 … 209 | compiler, MIR, codegen and performance |
+| D-210 … 229 | Std, allocation and stack |
+| D-230 … 249 | FFI |
+| D-250 … 269 | syntax and tooling |
+| D-270 … 289 | process and plan |
+| D-290 … 299 | coordinator |
 

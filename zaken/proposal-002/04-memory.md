@@ -239,6 +239,7 @@ func Demo(change lx: Lexer) {
     lx.Advance()                                   // ZK0120: `tied` still borrows `lx`
     Use(kept, tied)
 }
+func Use(a: str, b: str) {}                        // a sink: each argument is a use
 ```
 
 **Passing follows the signature.** A look parameter that is a borrow-mode
@@ -475,7 +476,7 @@ error[ZK0110]: `Compiler` is an owned struct but field `parser` has view type `P
   `change` access to call (Rust's `FnMut`). A lambda that captures a `local`
   value has a `local` function type, and the compiler rejects coercing it to a
   non-`local` one (ZK0132). The spelling of such a type is `local (A) => R`, as
-  in `List[local take (Event) => void]` (request to the syntax writer).
+  in `List[local take (Event) => void]` ([design/02](design/02-syntax.md) §4.4 `FuncType`).
 - `take (A) => R` is the owned function type. Only lambdas whose captures are
   all owned fit it. In 1.0 an owned lambda may not mutate its captures;
   mutable owned state goes through `Cell` (D-51).
@@ -490,7 +491,9 @@ error[ZK0110]: `Compiler` is an owned struct but field `parser` has view type `P
   `take (A) => R`.
 - A parameter of type `(A) => R` accepts every non-mutating lambda. A
   mutating lambda needs a `change (A) => R` parameter, so a Copy function value
-  can never duplicate mutable captures (D-51).
+  can never duplicate mutable captures (D-51). A `change (A) => R` parameter
+  also accepts a non-mutating lambda (D-168), which is why `task.Within` takes
+  `f: change () => T fails E`.
 - **Lazy adapters over borrowing lambdas are view kinds.**
   `iter.Map((x) => dict.Get(x))` is allowed as a local view. It cannot be
   stored in an owned struct.
@@ -609,7 +612,7 @@ func Words(text: str, in alloc): List[str] {          // with a borrowed `in`, t
 func Count(text: str): int {                          // no `in` slot: this function reaches no heap
     var storage = u8[4096]{}                          // zeroed, in this frame
     var fixed = mem.FixedBuffer.Over(change storage[..])
-    let words = Words(text, in: fixed)                // List[str, mem.Borrowed[…]]: depends on `text`, borrows `fixed`
+    let words = Words(text, in: fixed)                // S = mem.Aborting[mem.Borrowed[mem.FixedBuffer]] (16 IN-3): depends on `text`, borrows `fixed`
     let n = words.Len()                               // accepted so far (A1)
     fixed.Reset()                                     // ZK0180: `words` still borrows `fixed` (A4)
     return n + words.Len()
@@ -667,8 +670,8 @@ fully functional and fast:
   own result when the call is the operand of `return`. No intermediate copy is
   made, in every build profile, so returning a `u8[65536]` copies nothing. The
   codegen rule behind this guarantee is the result-destination (`SRet`) rule of
-  [design/09-codegen](design/09-codegen.md) §7.3, which the compiler writer
-  states normatively (request filed). A view result is two words and needs no
+  [design/09-codegen](design/09-codegen.md) §7.3, stated normatively as RP-1–RP-8
+  in [design/05-mir](design/05-mir.md) §7.13 (D-195). A view result is two words and needs no
   placement.
 - **Large frames are safe.** Frames get stack probes, and
   `zaken query frame-size` reports them. Task stacks are reserved virtual
@@ -867,6 +870,7 @@ func Accepted(change words: List[str]) {
     words.Clear()
     Use(first)
 }
+func Use(s: str) {}                                // a sink: the argument is a use
 ```
 
 ```zaken

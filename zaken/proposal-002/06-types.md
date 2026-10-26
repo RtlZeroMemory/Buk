@@ -287,6 +287,13 @@ export func Render(widgets: (any Widget)[], change out: any Writer) fails io.IoE
 | Recursive types | Must use indirection (`Box[T]`, `List[T]`, `Handle[T]`); direct recursion is an error with a fix |
 | Size of `?T` | Same as `T` for views, handles and non-zero integers (`?NonZero[u32]`); otherwise a tag is added |
 | Literal `300` assigned to `u8` | Compile-time error; `u8(300)` traps at run time; `300.Truncate[u8]()` gives 44 |
-| Comparing an `f64` with NaN | IEEE semantics; `f64` conforms to `PartialOrdered`, not `Ordered`, so `Sort` on floats needs `SortBy(TotalOrder)` |
+| Comparing an `f64` with NaN | IEEE semantics: `f64` conforms to `Eq` (`NaN != NaN`, `-0.0 == 0.0`) and `PartialOrdered`, not to `Hash`, `Ordered` or `HashKey` (D-220). `Map[f64, V]` and `Sort` of floats are rejected (ZK0300) with the fix-it `f64.Total()`, which wraps in `TotalF64` (IEEE totalOrder) |
+| An omitted allocator argument (D-105, D-210) | `List[int]` in a parameter or field type is `List[int, mem.Heap]`; in the result type of a signature with an `in` slot it is the slot's type; in expression position (`List[int].New(in: fixed)`) it is inferred from the `in` argument, never defaulted. Under `--runtime none` and in Std layers 0–1 there is no default (ZK0174) |
+| `T[N + M]`, or `Dot[N * 2]` | Rejected (ZK0341): a constant argument is a literal, a signature-grade constant or a forwarded constant parameter; constant parameters have integer, `bool` or `rune` type (D-155) |
+| A generic chain 8,000 functions deep | Accepted, in time linear in its length: termination is structural, not a depth limit. A generic that re-enters itself with strictly larger arguments is ZK0340 at its definition; a build past 2^20 instances is the budget error ZK0801 (D-156) |
+| An instantiation that would fail to type-check | Impossible by construction: generic bodies are checked once, and instantiation does only the work of [design/04](design/04-types-hir.md) §7.4.1 (D-157) |
+| A field whose type is an unbounded associated projection | ZK0110 in a non-`view` type: an unbounded projection may be a view. Declare `type Item: Owned` in the interface (D-158) |
+| `@shareable` on a generic container | Conditional: `List[mem.Cell[int]]` is `local` because its argument is; `List[int]` is not (D-159) |
+| A new interface in an import declares a member name a caller already uses | The call may become ambiguous (ZK0330; write `I.M(x, …)`); `zaken api diff` reports the added owner as potentially breaking, with a witness (D-160) |
 | An interface method that returns `Self` | Allowed; such an interface is not dyn-compatible |
 | A conformance in a third package | Rejected by the orphan rule; use a newtype (D-Q10 in [17-open-questions](17-open-questions.md)). |

@@ -84,7 +84,7 @@ neither ships nor prototypes it.
 | --- | --- |
 | Inferred public facts | Forbidden from bodies. Facts computed from type definitions (`local`, needs-drop, kind) are hashed into `api`, so a flip is a visible interface change ([09](09-modules-build.md) §9.4). |
 | Compile-time evaluation in signatures | Calls only functions of upstream modules (a generator lives in another module, as Rust proc macros live in another crate). Evaluated on demand and counted. |
-| Generics | Checked once; thin shells; global deduplication; capped instantiation depth; one instance per allocator type, reported by the size report (D-105) |
+| Generics | Checked once (D-157); thin shells; global deduplication; termination by structure plus instance budgets, not a depth cap (D-156); one instance per allocator type, reported by the size report (D-105) |
 | Per-call-site generic instances (format strings) | `$"…"` and `Print` are checked at the call site, then lowered to one non-generic call taking a static plan and a slice of `any Display` |
 | Generators and module splices | Per declaration. `meta.Module().Decls()` sees source-written and derived declarations, never splice outputs, so there is no fixpoint. A registry splice is keyed by declaration names and attributes only. Collectors are keyed by their `collect` sub-hashes (E13b). |
 | Compile-time evaluation at cache-miss scale | Budgets per evaluation (10⁷ steps) and per package on a clean build (2×10⁸ steps, `[comptime] steps`); interpretation is planned at ≤ 5% of T3's CPU on the R8-5 workspace (**E**, design/08 §7.14, D-179) |
@@ -99,28 +99,76 @@ neither ships nor prototypes it.
 The reference machine has 8 cores. This is the one table of build targets;
 design/09 §6 and design/01 §7.8 decompose them per stage. "Profile" names the
 profile that the target binds; "Gate" names the milestone whose exit requires
-it ([design/14-process](design/14-process.md)). Per-platform rows and the
-persistence budget behind T6 are being added by the build-speed pass (R8-3,
-R8-4).
+it ([design/14-process](design/14-process.md)). A target whose mechanism
+differs per platform is stated per platform: ELF relinks and re-emits by hash
+bucket, while PE/COFF and Mach-O keep line rows in code objects and therefore
+partition per file (D-62, D-165, D-202). The per-platform numbers are D-304.
 
 | # | Metric | Profile | Target | Label and basis | Gate |
 | --- | --- | --- | --- | --- | --- |
 | T1 | Front end (parse to checked MIR, borrow check included), one core | `check` | ≥ 50K lines/s | **E**, ambitious. Zig's error-only check runs at ≈36K lines/s *without* a borrow checker (cited). | M3 |
 | T2 | Front end, 8 cores | `check` | ≥ 300K lines/s | **E**. TypeScript in Go: ≈200K lines/s (cited). | M3 |
 | T3 | `zaken check`, 100K lines, cold | `check` | ≤ 0.5 s | **D** from T2 | M3 |
-| T4 | Cold debug build to a runnable binary, 100K lines | `debug` | ≤ 2 s | **U**. The debug backend's factor over LLVM `O0` is unknown until the M2 shoot-out; if it misses, the backend changes, not the target (design/09 §7.5). | M4 |
+| T4 | Cold debug build to a runnable binary, 100K lines | `debug` | Linux and macOS ≤ 2 s; Windows ≤ 2.5 s | **U**. The debug backend's factor over LLVM `O0` is unknown until the M2 shoot-out; if it misses, the backend changes, not the target (design/09 §7.5). Windows adds the PDB merge in the link (design/09 FAIL-CG-9). | M4 |
 | T5 | Cold release build, 100K lines | `release` | ≤ 45 s | **E**: LLVM `O3` ≈ 26 s and ThinLTO ≈ 15 s on 8 cores, decomposed in design/09 REQ-CG-4 | M6 (measured from M2) |
 | T5b | Release rebuild after a one-body edit | `release` | ≤ 10 s | **U**; ThinLTO's cache re-optimizes only invalidated modules | M6 |
-| T6 | No-op build | `debug` | ≤ 50 ms CLI | **E** from 01 REQ-DRV-P1 (stat and graph load). Buk's host: 177.7 ms against its own 30 ms target (cited). | M5 |
-| T7 | Private-function edit to a runnable binary | `debug` | ≤ 500 ms p50 by relinking | **E**, decomposed in design/01 §7.8. Zig's ELF patcher: 228–288 ms; Buk: 10.66 s (cited). | M4 |
-| T8 | Same edit, CLI, cold process | `debug` | ≤ 1 s | **D** from T7 plus process start and graph load (01 §7.8) | M4 |
+| T6 | No-op build | `debug` | Linux and macOS ≤ 50 ms CLI; Windows ≤ 70 ms | **D** from the **E** rows of the persistence budget below (sum 27 ms, Windows 42 ms; design/01 REQ-DRV-P1). Buk's host: 177.7 ms against its own 30 ms target (cited). | M5 |
+| T7 | Private-function edit to a runnable binary | `debug` | ELF ≤ 500 ms p50; Mach-O ≤ 600 ms; PE/COFF ≤ 800 ms | ELF **E**, decomposed in design/01 §7.8 (one partition re-emitted, relink ≤ 400 ms). Mach-O **E**: the touched file's partitions re-emitted (D-202). PE/COFF **U**: per-file partitions plus the PDB merge. Zig's ELF patcher: 228–288 ms; Buk: 10.66 s (cited). | M4 |
+| T8 | Same edit, CLI, cold process | `debug` | Linux and macOS ≤ 1 s; Windows ≤ 1.3 s | **D** from T7 plus process start and graph load (01 §7.8, REQ-DRV-P1) | M4 |
 | T9 | Exported signature edit used by *k* modules | `check` | ≤ 0.3 s + 20 ms·*k* | **U** | M5 |
-| T10 | One-function edit in a 1M-line program, daemon | `debug` | ≤ 300 ms (relink-bound) | **U** | M6 |
+| T10 | One-function edit in a 1M-line program, daemon | `debug` | ELF ≤ 300 ms; Mach-O ≤ 400 ms; PE/COFF ≤ 600 ms (relink-bound) | **U** | M6 |
 | T11 | Editor diagnostics after a keystroke | `check` | ≤ 100 ms p95 | **U** (common LSP practice) | M6 |
 | T12 | Completion, hover and go-to-definition | `check` | ≤ 50, 30 and 20 ms | **U** (recalled thresholds) | M6 |
 | T13 | Editor cold open, 100K lines | `check` | ≤ 1.5 s | **U** | M6 |
 | T14 | Std import overhead | `debug` | ≤ 20 ms | **U** | M4 |
 | T15 | Daemon memory | — | ≤ 1 GiB at 100K lines; growth ≤ 5% from cycle 10 to cycle 100 | **U**. Buk's host grew 27.1% (cited). | M6 |
+
+**Persistence budget per command class** (100K lines, ≈ 80K nodes and ≈ 3M
+edges; snapshot plus append-only journal, D-151; the table is design/01
+§7.5, all **E**):
+
+| Command class | Journal bytes written | Persist | Load of the next command |
+| --- | ---: | ---: | ---: |
+| No-op (E0) | 0 (no fsync) | 0 ms | ≤ 2 ms replay of ≤ 2 MiB |
+| Whitespace (E1) | ≈ 3 KiB | < 1 ms | + 0.003 ms |
+| Private body (E2) | ≈ 6 KiB; ≤ 64 KiB with 10 instances | < 1 ms | + 0.006 ms |
+| Exported signature, 200 bodies (E6) | ≈ 600 KiB | ≈ 4 ms | + 0.6 ms |
+| Cold build | the snapshot, ≈ 41 MB | ≈ 41 ms after output | ≤ 0.1 ms map |
+| Compaction (journal > 2 MiB or 25% of the snapshot) | rewrites ≈ 41 MB | background | — |
+
+Compaction amortizes to ≈ 0.12 ms per E2 edit (**E**). **T6 is derived from
+these rows** (design/01 REQ-DRV-P1): process start 5 ms (Windows 10); lock,
+map and replay 4 ms; parallel stat of ≈ 1,000 files 15 ms (Windows 25); root
+verification 2 ms; output check 1 ms; persistence 0 ms. The sum is 27 ms
+(Windows 42), inside T6 with 23 ms (28 ms) of margin.
+
+**The M0 synthetic-graph benchmark is the M0 exit gate** (D-166, design/01
+§7.13). The engine, the store and the counters run over a generated
+workspace with stub providers (five shapes, 100K and 1M lines, power-law
+fan-out). It passes when the executed and backdated queries equal the
+generator's predicted cone for every edit, E0 writes 0 bytes, E9's return
+executes no body stub, and the wall times at 100K lines hold on every 1.0
+target (**E**):
+
+| Edit (stubs, no codegen) | Linux | macOS | Windows |
+| --- | ---: | ---: | ---: |
+| E0 | ≤ 30 ms | ≤ 30 ms | ≤ 45 ms |
+| E2 | ≤ 40 ms | ≤ 40 ms | ≤ 55 ms |
+| E6, k = 10 | ≤ 60 ms | ≤ 60 ms | ≤ 80 ms |
+
+**Compile-time evaluation on a clean build** (D-179, design/08 §7.14; all
+**E**). T3 and T4 are measured on the R8-5 workspace with its comptime load
+and its generated lines:
+
+| Row | Target |
+| --- | --- |
+| Planning rate | 5×10⁷ steps/s per core; a step is one executed MIR statement or terminator |
+| Load per 100K lines (3,000 derives, 10 splices, 20 constructed types, 2 table builders) | ≈ 1.05×10⁷ steps ≈ 0.21 core-seconds |
+| Share of T3's CPU (≈ 4 core-seconds) | ≤ 5% |
+| Share of T4's CPU (≈ 16 core-seconds) | ≤ 1.3% |
+| One evaluation | default budget 10⁷ steps (≈ 0.1–0.2 s); no signature-demanded evaluation above 0.2 s |
+| One package, clean build | `[comptime] steps`, default 2×10⁸ (≈ 4 core-seconds); ZK0625 beyond |
+| Generated code | ≈ 30K lines for 3,000 conformances, counted as lines in T1 and T2 |
 
 **The primary gates are work-count invariants, not wall times or exact
 goldens.** Exact golden counts would bring back Buk's mirWork ceremony: every
@@ -160,7 +208,7 @@ forward.
 body; E3 and E3b exported bodies; E4 and E4b generics; E5a and E5b private
 fields; E6, E6b and E6c signatures, aliases and conformances; E7 an option;
 E8 a dependency bump; E9 a branch switch; E10 a file rename; E11 a generator
-body; E12 an embedded asset; E13 a declaration added under a registry splice).
+body; E12 an embedded asset; E13 a registration added for a collector, with E13b its scope rule, D-177).
 
 **Every run reports** wall time, CPU time, peak memory, bytes allocated and
 work counters, and checks that debug and release outputs agree. The runtime
@@ -190,8 +238,12 @@ an audited escape:
 | Bounds checks | A compare and a cold branch; removed by LLVM when the loop bound or the index range proves them (design/09 §7.11) | `std/core/unchecked` access in `unsafe` |
 | Overflow traps | A flag test and a cold branch per surviving operation; per-iteration traps prevent vectorizing integer reductions (D-194, if ratified, defers them inside pure loops). The joint price on one loop and REQ-CG-8's gate (≤ 1.05×, **U**) are in design/09 §7.11 and §6 | `+%`, `+\|` and wrapping `std/core/unchecked` arithmetic |
 | Stackful tasks | At least one committed page per task, ≤ 16 KiB idle (10-runtime REQ-RT-1, **E**) | Freestanding mode; fewer tasks |
-| Counted allocator handles (D-104) | One count update per container lifetime, atomic only for `Shareable` allocators; never per allocation | Static or borrowed allocators |
-| Erased allocators | A vtable call per allocation, only for `mem.AnyAlloc` | Any concrete allocator type |
+| Allocator handles (D-104, D-114, D-210; the price list of [design/16](design/16-memory-control.md) §6.2) | Static: 0 bytes, 0 instructions (**D**). Counted `local`: +8 bytes per container, one non-atomic increment and one decrement-and-branch per container lifetime, never per allocation (**D**). Counted `Shareable`: the same, atomic, ≈ 20 cycles uncontended per operation (**E**). Borrowed: +8 bytes, no instructions (**D**). The `in` argument: 0 words for a zero-size allocator, 1 word otherwise (**D**) | Static or borrowed allocators |
+| Erased allocators (`mem.AnyAlloc`) | +16 bytes; one indirect call per allocator operation, ≈ 1–3 ns (**E**, REQ-MEM-23) | Any concrete allocator type, or LLVM devirtualizes |
+| Untyped-slot adaptation (`mem.Aborting`, D-210) | 0 bytes; one branch on the inner failure, which was already there (**D**) | — |
+| `SharedArena` contention (R9-3, REQ-MEM-24) | ≈ 20 cycles per allocation uncontended (one `lock xadd`, **E**); ≈ 50–200 ns at 16 tasks (**U**) | `Arena.WithCapacity(n, in: shared)`: one CAS per chunk, then local bumps |
+| Task scratch instead of `alloca` (D-141) | A bump, a limit compare and a depth compare, ≤ 8 instructions (**D**) | — |
+| Runtime-checked alternatives (D-Q1 fallback) | `RefCell` flag, `Pool`/`Handle` generation check, `Mutex`, `AtomicShared` counts; task costs and these prices are [design/10-runtime](design/10-runtime.md) §7.15 | The static view rules where they fit |
 | Generational handle checks | ≈4–6 instructions (**E**) | Views where the static rules fit |
 | FFI bracket | Two release-store increments per `extern` call, ≤ 5 ns (10-runtime REQ-RT-5, **E**) | Batch work per call |
 | Frame pointers | One register on x86_64 Linux, low single-digit percent on register-bound kernels (**E**) | none in 1.0 |

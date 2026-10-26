@@ -23,14 +23,14 @@ for f in sorted(os.listdir(frag_dir)):
             m = ROW.match(l)
             if m:
                 frag[int(m.group(2))] = l.rstrip()
-# Until the design freeze, rows in the writers' ranges (D-110..D-289) are synced from the fragments:
+# Until the design freeze, rows in the writers' ranges (D-110..D-289, D-300..D-399) are synced from the fragments:
 # a changed fragment row replaces its record row; rows outside that range are never touched.
 start = s.index('## 17.5')
 lines = s[start:].split('\n')
 synced = 0
 for i, l in enumerate(lines):
     m = ROW.match(l)
-    if m and 110 <= int(m.group(2)) <= 289 and int(m.group(2)) in frag and frag[int(m.group(2))] != l.rstrip():
+    if m and (110 <= int(m.group(2)) <= 289 or 300 <= int(m.group(2)) <= 399) and int(m.group(2)) in frag and frag[int(m.group(2))] != l.rstrip():
         lines[i] = frag[int(m.group(2))]
         synced += 1
 new = {k: v for k, v in frag.items() if f'D-{k}' not in have}
