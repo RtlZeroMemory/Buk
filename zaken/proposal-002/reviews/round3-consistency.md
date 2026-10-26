@@ -96,9 +96,9 @@ Disposition: every finding is **open**, to be applied in the reconciliation pass
 
 **F10. 09 reopens D-Q15.**
 - Decision: D-Q15 and `00:173` make layout-shape sharing a post-1.0 optimization.
-- Other side: `09:514-521`, `09:190` (REQ-CG-12) and `09:554` ("D-Q15 decision" at M4) plan an M4 prototype, and
+- Other side: `09:514-521`, `09:190` (the then-REQ-CG-12, now deleted) and `09:554` ("D-Q15 decision" at M4) plan an M4 prototype, and
   `12-performance.md:63-68` says debug builds "may" share bodies.
-- Fix: remove the M4 prototype and REQ-CG-12 from 09. In 12-performance, make the sharing explicitly post-1.0.
+- Fix: remove the M4 prototype and the then-REQ-CG-12 from 09. In 12-performance, make the sharing explicitly post-1.0.
 
 **F11. The `MulWide` fallback contradicts D-74.**
 - Decision: D-74 adds `MulWide` and raises the intrinsic budget to 26 by amendment.

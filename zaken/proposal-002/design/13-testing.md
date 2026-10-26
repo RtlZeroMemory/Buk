@@ -655,7 +655,7 @@ name. It is X-6 entry item 5 for M0.
 
 | Date | Agent and effort | Inputs | Result | Names invented | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| — | — | design/00, design/05 | **not yet run** (the coordinator fills this row) | — | — |
+| 2026-10-27 | Opus 5.5, medium effort, fresh context, restricted to the three inputs | design/00, design/05, design/05a (the catalog moved to 05a) | **PASS**: the full MIR type set and reader traits declared in 872 lines of Rust; `cargo check` passed on the first run | **0** (25 opaque placeholders for types the documents define elsewhere, all cited from 05 §4.0) | [reviews/fix-cycle/r10-1/](../reviews/fix-cycle/r10-1/fresh_mir_lib.rs); nine spec gaps it reported are tracked in [reviews/fix-cycle/r10-1-findings.md](../reviews/fix-cycle/r10-1-findings.md) |
 
 ## 8. Failure modes
 
