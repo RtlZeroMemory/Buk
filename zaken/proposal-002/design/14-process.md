@@ -175,7 +175,7 @@ LSP and MCP servers at M6. A gate that fails gets one iteration of at most one c
 | --- | --- | --- |
 | **M0** | X-6, above | G0-1 to G0-4, above |
 | **M1** | M0 exit | The Zaken-0 rule table frozen at ≤ 30 rules (review-notes, "Rule budget"); zero unsound acceptances across the generated lattice under the toy oracle; H1–H23 meet their designed verdicts or the design is amended in writing; the comptime `unsafe` fixture on the toy-IR oracle (DEL-INT-M1-3); the runtime prototype meets the criteria of [10-runtime](10-runtime.md) §7.14, including foreign stack depth (DEL-RT-M1-6), or fallback F1 is chosen and recorded; the engine of DEL-DRV-M1-1 over the toy pipeline |
-| **M2** | M1 exit (parser and formatter may already be in progress) | Corpus ≥ 500; E0–E3 gated; AF-C1–AF-C3 harness green; the reference ≤ 35K tokens; `zaken run --interp` runs the corpus; native code for the M2 subset through LLVM `release` and both debug candidates, with the backend shoot-out decided (D-191, DEL-CG-M2-3..6); the release pipeline and its goldens; domains D1 and D8; pointer types, `unsafe` and U1–U7 (DEL-FFI-M2-1) |
+| **M2** | M1 exit (parser and formatter may already be in progress) | Corpus ≥ 500; E0–E3 gated; AF-C1–AF-C3 harness green; the reference ≤ 35K tokens; `zaken run --interp` runs the corpus; native code for the M2 subset through LLVM `release` and both debug candidates, with the backend shoot-out decided (D-191, DEL-CG-M2-3..6); the release pipeline and its goldens; domains D1 and D8 and the benchmark regression gate (D-198); pointer types, `unsafe` and U1–U7 (DEL-FFI-M2-1) |
 | **M3** | M2 exit | Zero unsound acceptances under the oracle on real MIR; corpus ≥ 1,000; **T1, T2, T3 met** on generated 100K-line programs; E0–E6 (and their b/c variants, E10, E14, locality) gated; zero unmodeled cells in lattices L1–L3; the C raw layer (bundled clang, bridge, CDT, `cimport::raw`, layout and ABI-record checks, no native call; DEL-FFI-M3-1); the 1.0 metaprogramming subset frozen by name (D-182) |
 | **M4** | M3 exit | Flagship 1 (bsum and wordfreq) output identical to Buk's bsum goldens; the graph, zero-heap and freestanding flagships run, each with a `FRICTION.md` (D-219, D-223, DEL-MEM-M4-3); **T4, T7 (relink), T8, T14 met**; interpreter and native outputs agree; runtime budgets met natively (DEL-RT-M4-4); contract C10 with `task.Enter` (DEL-RT-M4-6, D-293); the FFI fixture gate F1–F3 (DEL-FFI-M4-3, D-98, D-242) passes, or 1.0 ships the raw layer only; ZAB smoke run |
 | **M5** | M4 exit; Std layer 1 frozen (D-219) | Flagship 2 serves 10K concurrent connections; a JSON round trip through derive; type construction and collectors (D-95, D-106); **T6, T9 met**; E7, E8, E11–E13, E13b gated; the per-package compile-time budget measured on the R8-5 workspace; the export side and `b.CImport` (DEL-FFI-M5-1); ZAB smoke run |
@@ -220,6 +220,7 @@ subsystem delivers nothing at that milestone beyond maintenance.
 | `zaken_mir::{ir, read, lower, zki_body}` | [05-mir](05-mir.md) | 1 |
 | `zaken_mir::mono` | [09-codegen](09-codegen.md) | 1 |
 | `zaken_mir::catalog` (and `catalog.toml`), `gen_catalog` | [05-mir](05-mir.md) | **3** |
+| `design/05a-mir-catalog.md` (the catalog rows) | MIR, [05-mir](05-mir.md) | **3** |
 | `zaken_mir::analysis::borrow`, `rules.toml`, `lattice/expect.toml` | [06-borrowck](06-borrowck.md) | **3** |
 | `zaken_mir::analysis::{moves, drops}` (moves, drops and drop elaboration), `lattice/expect-moves.toml` | [07-analyses](07-analyses.md) | **3** |
 | `zaken_mir::analysis::{mustfinish, errors, tasks}`, `lattice/expect-errors.toml`, `lattice/expect-tasks.toml` (ANL with BCK) | [07-analyses](07-analyses.md) | 1 |
@@ -261,7 +262,8 @@ touches (`review_floor`, §3.2). A coordinator may raise it, never lower it.
 ```
 
 **Defect ledger** (`process/defects.tsv`): one line per defect found after a
-change was proposed for review.
+change was proposed for review. Defect IDs are `DEF-n`, never `D-n`, which
+is the decision namespace (D-277).
 
 ```text
 id  date  subsystem  class  mechanism  found_by  change  regression  seed
@@ -556,7 +558,7 @@ lines are binaries (`.dll`, `.exe`, `.obj`). Its text alone is ≈ 5.57M lines, 
 | Crates and direction | 13 library crates and 3 binaries (D-197); 00 §2 order | every change | rejected without an amendment |
 | IRs | 2 | every change | rejected without an amendment |
 | Intrinsics / lang items | ≤ 25 / ≤ 20 | every change | rejected without an amendment |
-| Keywords / reference tokens / diagnostic codes | 36 (owner budget; 40 counted like Buk's lexer) / ≤ 35K / ≤ 250 at 1.0 | every change | rejected |
+| Keywords / reference tokens / diagnostic codes | 36 reserved (owner budget; 41 counted like Buk's lexer, D-256) / ≤ 35K / ≤ 250 at 1.0 | every change | rejected |
 | Verification code | ≤ 10% of the compiler | every change | rejected |
 | Harness / test infrastructure | ≤ 5,000 / ≤ 15,000 lines | every change | rejected |
 | `cargo check -p <crate>` / workspace `cargo check` / one crate's tests / edit to focused test / full suite | 1.5 s / 3 s / 15 s / 10 s / 10 min | measured each milestone; suite every run | feature work stops until met |

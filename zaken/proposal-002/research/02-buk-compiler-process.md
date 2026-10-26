@@ -1,5 +1,12 @@
 # 02. Buk compiler architecture, performance and process audit
 
+> **Errata (2026-10-27).** This report is not rewritten; these corrections take precedence (D-101).
+> - §0: "≈36× the compiler" is literal but misleading. About 41% of the 9,439,276 "lines" are binaries (`.dll`,
+>   `.exe`, `.obj`); text alone is ≈ 5.57M lines, ≈ 21× the compiler (reader-b fact check 3).
+> - The host no-op anchor (177.7 ms) is `gate.md` lines 124, 189 and 313; the 22.5 GB figure is the CLI row (135);
+>   the host row is 25.488 GB (136) and unattributed (228); the +27% heap growth is attributed to Buk's
+>   LibraryCompilationMemo retention (217–218), not to the GC.
+
 Research input for the Zaken proposal. The repository is `F:\Buk` on `main` at `3cf422e1c`, read-only. The audit was written 2026-10-26.
 
 The question is why compiler development became tedious, and what Zaken's architecture and process must do differently.

@@ -1,5 +1,24 @@
 # Zaken decision report 05: error handling and async/concurrency
 
+> **Errata (2026-10-27).** From the fix-cycle full read ([reviews/fix-cycle/reader-b-research-and-buk-facts.md](../reviews/fix-cycle/reader-b-research-and-buk-facts.md)).
+> This report is not rewritten; these corrections take precedence (D-101).
+> - **NEW-RS05-1.** Zaken does **not** adopt §1.2's exit table: a panic runs no cleanup and aborts (D-136,
+>   05 §5.15), departing from this report's "infallible cleanup, then terminate"; `Scope.Isolate()` is not adopted
+>   (D-Q7). 18 §18.4 row G3 records the loss.
+> - **NEW-RS05-2.** D-Q4 (stackful tasks) contradicts §2.3. Its two open arguments are now answered in the design:
+>   the mandatory runtime's cost (lazy start, single-thread and freestanding modes, design/10) and foreign stack
+>   depth, which the M1 prototype measures for sqlite3, zlib and libcurl (DEL-RT-M1-6).
+> - **NEW-RS05-3.** The inferred private `fails`, one-step `From` and `wrap` recommended here are departures that
+>   chapter 05 rejects under P3.
+> - **NEW-RS05-4 (recalled facts).** Zig's error-return traces are on in Debug **and** ReleaseSafe; `errdefer |err|`
+>   exists; Java Loom's `synchronized` pinning was removed by JEP 491 (JDK 24); "cgo ≈ 160 ns" is from a 2018
+>   paper and modern cgo is several times cheaper; Go's `return err` is a propagation marker; the WebAssembly
+>   stack-switching status is probably outdated.
+> - **NEW-RS05-5.** Experiments 4.6 (`await` versus stackful usability) and 4.7 (deterministic scheduler
+>   reproducibility) are not in 07 §7.11; the seeded single-thread runtime (`sched-seed`, design/13) covers 4.7.
+> - The Zaken code blocks below are this report's candidate designs, not current Zaken: arrays use the old prefix
+>   spelling, and none is a corpus case.
+
 Date: 2026-10-26. Author: research agent (Opus 5.5) for the Zaken coordinator.
 Scope: (1) a first-class error model, (2) Go-easy concurrency that keeps systems control.
 

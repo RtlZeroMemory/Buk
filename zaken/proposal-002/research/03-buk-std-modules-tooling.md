@@ -1,5 +1,22 @@
 # 03 — Buk audit: Std, modules/packages, .bki, build pipeline, tooling
 
+> **Errata (2026-10-27).** From the fix-cycle full read ([reviews/fix-cycle/reader-b-research-and-buk-facts.md](../reviews/fix-cycle/reader-b-research-and-buk-facts.md)).
+> This report is not rewritten; these corrections take precedence (D-101).
+> - **NEW-RS03-1.** `find lib -name '*.buk'` returns 56 because 17 packages contain a `.buk` cache directory: Std is
+>   39 files plus 17 directories (`git ls-files lib | grep '\.buk$'`: 39 files, 9,167 lines).
+> - **NEW-RS03-2.** 259,473 compiler lines (`find src -name '*.fs'`) include untracked and generated files; the
+>   tracked figure is 259,305 in 248 files.
+> - **NEW-RS03-3.** Diagnostic codes: "about 850" omits ABI 22, SVC 16, LLVM 7 and CGN 5. The pattern
+>   `[A-Z]{2,4}[0-9]{3}` gives 906 tokens in 24 prefixes; the top 16 families sum to 897; SEM = 345 holds.
+> - **NEW-RS03-4.** Grants are not a Windows-only crypto dependency: other hosts use HMAC-SHA256
+>   (`FfiBindgen.fs:84-101`).
+> - **NEW-RS03-5 (recalled facts).** Cargo has no permission for a dependency's `unsafe` (`[lints] unsafe_code`
+>   covers one's own crate); Go enables cgo through `CGO_ENABLED` or build tags, not `go.mod`. "Most fast-building
+>   languages ship typed HIR/AST for generics" is doubtful: Rust ships MIR in rmeta and Go its unified IR; the
+>   difference from Buk is re-verification.
+> - **NEW-RS03-6.** Buk's "no Try twins" law (`F:\Buk\std\charter.md:75`) is kept by Zaken (D-211), which
+>   reverses D-96's first text; 18 §18.4 row G7 records it.
+
 Audit of `F:\Buk` at `main` 3cf422e1c (2026-10-26), read-only. Every fact cites
 `path:line` (paths relative to `F:\Buk`). Feature state uses five classes:
 

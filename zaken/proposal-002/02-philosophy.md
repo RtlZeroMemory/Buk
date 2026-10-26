@@ -4,10 +4,25 @@ Zaken is a native systems language for people and AI agents who want three
 things together:
 - memory safety without lifetime annotations;
 - Go-like simplicity;
-- build times measured in milliseconds per edit.
+- build times measured in milliseconds per edit (a target, **E**: [12-performance](12-performance.md) §12.5).
 
 It keeps Buk's ordinary language. It rejects the idea that made Buk heavy:
 proving every fact statically and inferring public facts from function bodies.
+
+**The goal (OD-7, D-94, owner-ratified).** Zig-class performance and memory
+control, Rust-class safety and Go-class concurrency, competitive in every
+domain. Build speed and runtime speed are equal top priorities: HIR, MIR and
+code generation are designed for the optimizer from the start, and debug and
+release profiles separate the two speed goals.
+
+**Stack first (D-96, owner-ratified).** Stack allocation is as first-class as
+heap allocation. A program with no heap allocation is fully functional and
+fast: no language feature allocates implicitly, fixed arrays `T[N]` are values,
+result placement is guaranteed, and task stacks never move.
+
+**Metaprogramming is a headline (D-95, owner-ratified).** One compile-time
+language, ordinary Zaken run by the MIR interpreter, with type construction and
+collectors, checked at the definition site.
 
 ## 2.1 Principles
 
@@ -86,9 +101,12 @@ the best design that remains.
    what code does.
 3. **Locality.** Local reasoning and build speed are one goal: both need facts
    to stay where they are declared.
-4. **Predictable runtime performance.** No hidden allocation, no hidden
-   dispatch, no GC. Cheap checks (a branch, a counter) are acceptable where
-   they remove a proof.
+4. **Runtime performance, co-equal with build speed (D-94).** No hidden
+   allocation, no hidden dispatch, no GC, and an uncompromised release
+   profile. Cheap checks (a branch, a counter) are acceptable where they remove
+   a proof, and each is priced (REQ-CG-8). Rank 3 and rank 4 do not trade
+   against each other by default: a design that loses either needs a decision
+   row.
 5. **Expressiveness.** What cannot be expressed simply goes to the standard
    library, to a runtime check or to `unsafe` with a reason.
 
@@ -99,7 +117,7 @@ How the ranking decides real conflicts:
 | Expressiveness vs simplicity | Simplicity. The lost case moves to Std or a runtime check. | Structs with two independent borrowed fields are not expressible; use indices or an owned copy ([04-memory](04-memory.md) §4.9) |
 | An elegant abstraction vs build speed | Build speed. | Staged generics (Buk Meta V2) are replaced by declared generators ([08-metaprogramming](08-metaprogramming.md)) |
 | Static precision vs a runtime check | A runtime check, if it is cheap, loud and rare. | Arena reset with live containers aborts instead of carrying `backed_by` facts ([04-memory](04-memory.md) §4.7) |
-| Zero-cost vs simplicity | Simplicity, unless the cost lands on a hot path the programmer cannot avoid. | Stackful tasks cost memory per task; the async state-machine transform is not built ([07-concurrency](07-concurrency.md)) |
+| Zero-cost vs simplicity | Simplicity in the model, never at the price of an unavoidable hot-path cost: the release code must match what a Zig or Rust programmer would write (D-94). | Stackful tasks cost memory per task, which a program avoids by using fewer tasks; the async state-machine transform is not built ([07-concurrency](07-concurrency.md)) |
 | Inference vs declaration at a boundary | Declaration, with a default rule so most signatures say nothing. | View results default to depending on `self` ([04-memory](04-memory.md) §4.3) |
 | Familiar syntax vs one consistent rule | One rule. Familiarity decides between equally consistent options. | `(x) => e` for every function value and function type ([03-language](03-language.md)) |
 
@@ -122,18 +140,21 @@ questions in its section. A feature that cannot answer them well is left out.
 ## 2.4 Complexity budgets
 
 Budgets turn "simple" into something measurable. Each one is enforced by a
-check in the Zaken repository from the first commit.
+check in the Zaken repository from the first commit (`tools/zaken_check.py`
+now, `zaken dev check` from M0). The Zaken counts are counts of the design
+(**D**, recounted by the checker); the Buk counts are measurements of Buk.
 
-| Budget | Limit | Buk today, for scale |
-| --- | --- | --- |
-| Reserved keywords | ≤ 40 (the proposal uses 36; 40 counted like Buk's lexer, which also reserves `true`, `false`, `as` and `view`) | 58 |
-| Language reference ([03-language](03-language.md)) | ≤ 35,000 tokens | ≈150,000 tokens (10,595 lines of `language/*.md`) |
-| User-facing diagnostic codes | ≤ 250 at 1.0 | 892 codes (≈524 user-facing) |
-| Compiler intrinsics | ≤ 25, each with an irreducible reason | 72 unary MIR operators plus spelling dispatch |
-| IRs between syntax and the backend | 2 (typed tree, MIR) | 4 (syntax, bound tree, HIR, MIR with 5 phases) |
-| Compiler source file | ≤ 1,500 lines, no allowlist | up to 13,340 lines |
-| Facts inferred across a module boundary | 0 | ≈10 dimensions |
-| View-semantics rules | ≤ 30 (27 used, [design/06](design/06-borrowck.md)) | no rule table; a 12-atom relation algebra (audit RC6) |
+| Budget | Limit (owner budget) | Zaken today (D) | Buk today, for scale |
+| --- | --- | --- | --- |
+| Reserved keywords | 36 | 36 reserved; 52 meaningful spellings with contextual words and operators' word forms; 41 counted like Buk's lexer, which also reserves `true`, `false`, `as`, `view` and `requires` (D-256) | 58 |
+| Language reference ([03-language](03-language.md)) | ≤ 35,000 tokens | measured at M0 | ≈150,000 tokens (10,595 lines of `language/*.md`, **E** at ≈ 14 tokens per line) |
+| User-facing diagnostic codes | ≤ 250 at 1.0 | registered in design/11 | ≈ 892 codes (≈ 524 user-facing; the count depends on the prefixes included) |
+| Compiler intrinsics | ≤ 25 identities | 25 identities with 139 operation selectors (D-221, D-320; [design/12](design/12-std.md) §3.5) | 72 unary MIR operators, plus methods dispatched by spelling. Buk had no SIMD, atomics or reflection intrinsics, which account for most of Zaken's selectors; there is no like-for-like count |
+| Lang items | ≤ 20 identities | 20 identities with 59 members (design/12 §3.5) | no lang-item table; containers live in the compiler |
+| IRs between syntax and the backend | 2 (typed tree, MIR) | 2 | 4 (syntax, bound tree, HIR, MIR with 5 phases) |
+| Compiler source file | ≤ 1,500 lines, no allowlist | — (nothing implemented) | up to 13,340 lines |
+| Facts inferred across a module boundary | 0 | 0 | ≈10 dimensions |
+| View-semantics rules | ≤ 30 | 27 ([design/06](design/06-borrowck.md)) | no rule table; a 12-atom relation algebra (audit RC6) |
 
 The token count of the reference is measured with the tokenizer of the agents
 the project uses, and reported by the repository's check command.
@@ -151,5 +172,5 @@ the project uses, and reported by the repository's check command.
   use-after-free statically. Runtime checks cover only cases where a static
   proof would need new language machinery, and each is listed.
 - **Not a research vehicle.** No feature enters because it is novel. Novelty is
-  spent in two places: lifetime-free views with declared dependencies, and
-  build speed.
+  spent in three places: lifetime-free views with declared dependencies, build
+  speed, and a compile-time language that constructs types (D-95).

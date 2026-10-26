@@ -26,18 +26,19 @@ Sources: three research reports written for this proposal (`research/01-buk-lang
 | Measure | Value | Source |
 | --- | --- | --- |
 | Compiler | 259,305 lines of F# (tracked). It was 97.7K on 1 September, 172.5K on 24 September and 222.4K on 9 October. `CONTEXT.md` still says "~168K". | research/02 §0 |
-| Largest projects | Buk.Semantics 122K lines in 118 files; Buk.Mir 76K lines in 55 files | `wc -l` by project |
+| Largest projects | Buk.Semantics 122,559 lines in 113 files; Buk.Mir 76,087 lines in 48 files | `git ls-files src/<project>`, `.fs`/`.fsi`, newline counts (reader-b fact check 4) |
 | Borrow-specific compiler code | ≈33.5K lines (10.1K on 24 September), plus 23K lines of F# borrow tests | research/02 §3.1 |
 | Checking code (verifiers, admission, re-derivation) | ≈43.6K lines, ≈17% of the compiler. HIR has ≈4.9 lines of checking per production line, for a 47-case IR that clones the 47-case bound tree. | research/02 §2 |
 | Standard library | 9,167 lines of Buk in 39 files. Flat since 9 October. | research/02 §0 |
 | Dogfood programs | 1,246 lines of Buk | research/02 §0 |
 | Language specification | 10,595 lines in 28 documents. The borrow specification alone, including the solver design, is ≈3,000 lines. | research/01 §0 |
 | Reserved keywords | 58 (Rust has about 38), plus about 18 contextual or designed words, 13 attributes in use and about 25 fact spellings | `src/Buk.SourceSyntax/Syntax.fs:807-864`; research/01 §1.1 |
-| Diagnostic codes | 892 distinct codes in 16 families. SEM alone has 345. | research/01 §13 |
+| Diagnostic codes | ≈ 892 distinct codes in 16 families (906 tokens in 24 prefixes; the count depends on the prefixes included). SEM alone has 345. | research/01 §13; reader-b |
 | Corpus | 5,944 test programs. 75.6% sit in borrow, memory-safety, relation or view directories; 30% under `*borrow*` paths alone. | research/01 §0; research/02 §0 |
 | Decisions and slices | 562 decision-log rows in one 562 KB file; 373 slice specifications | research/01 §0; research/02 §6.1 |
-| Tracked evidence | `roadmap/assessments` holds 6,029 files and 9.44 million lines, about 36 times the compiler | research/02 §0 |
-| Commits | 2,770 from 25 August to 23 October. Since 25 September, 602 are BORROW-prefixed, 515 PERF-prefixed and 14 STD-prefixed. | research/02 §6.4 |
+| Tracked evidence | `roadmap/assessments` holds 6,029 files and 9.44 million newline-separated "lines", but about 41% of those are binaries (`.dll`, `.exe`, `.obj`). Text alone is ≈ 5.57M lines, about 21 times the compiler: 1.30M lines of `.fs` copies, 2.19M of JSON, 55K of Markdown | research/02 §0; reader-b fact check 3 |
+| Commits | 2,770 from 25 August to 23 October. Since 25 September, 602 non-merge commits are BORROW-prefixed, 515 PERF-prefixed and 14 STD-prefixed (721 and 564 with merges). | research/02 §6.4 |
+| Build performance at the last gate (Sprint 5) | 50K-line cold build 23.55 s; one-body host edit 10.657 s; host no-op bsum build 177.7 ms against ≤ 30 ms. Allocation per 50K-line edit is two rows: CLI 22.546 GB and host 25.488 GB, the host figure "unattributed". Host heap growth +27.1% over cycles 11–50, attributed by the gate to Buk's LibraryCompilationMemo retention, not to the GC | `roadmap/assessments/perf-parallel-001/gate.md`: 133, 312; 177.7 ms at 124, 189, 313; 135, 136, 228; 139, 217-218 |
 | Known wrong-code defects | 22 accepted-wrong-code borrow defects on `main` | audit `10-diagnosis.md:11` |
 
 The proportions matter more than the totals:
@@ -269,7 +270,7 @@ It inherited Rust's *ambitions*, and with them Rust's hardest problems:
 | `impl Trait for`, coherence, `where` clauses | `conform … to`, `requires`, HKT, specialization | Validated features with almost no users | Interfaces with explicit conformance, no HKT, no specialization ([06-types](06-types.md)) |
 | `Drop` plus linear types (Austral, Vale) | MustDrop, `@cleanup`, Finish, five dispositions, Discharge | Rows 3, 4, 6 and 9 of the interaction table | Destructors on every exit plus `@must_finish` types, with no per-edge proof vocabulary ([04-memory](04-memory.md) §4.2) |
 | `async fn` with zero-cost futures | Inferred execution classes, explicit `await`, Operation, DrainSet, Select, Supervisor | Eight-sprint runtime plan; cancellation rules inside ownership | Stackful tasks, structured scopes, no `await` ([07-concurrency](07-concurrency.md)) |
-| `\|x\|` closures, `[T; N]` arrays | Same | Syntax that reads like Rust | Zaken syntax drawn from Go, Zig and C#, with `(x) => …` lambdas and `[N]T` arrays. Zaken keeps `match … { .X => … }`, which C# switch expressions share ([03-language](03-language.md) §3.12) |
+| `\|x\|` closures, `[T; N]` arrays | Same | Syntax that reads like Rust | Zaken syntax drawn from Go, Zig and C#, with `(x) => …` lambdas and C-family postfix arrays `T[N]` (D-92). Zaken keeps `match … { .X => … }`, which C# switch expressions share ([03-language](03-language.md) §3.12) |
 | Procedural macros and token streams (rejected) replaced by semantic Meta | A typed meta system with four authority profiles and Eras 2–4 | Designed for months, mostly unbuilt | One compile-time language with typed reflection, delivered early ([08-metaprogramming](08-metaprogramming.md)) |
 
 Some Rust influence was good and stays: exhaustive sum types, `Option`-style

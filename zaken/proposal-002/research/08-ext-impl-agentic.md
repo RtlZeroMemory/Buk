@@ -1,5 +1,21 @@
 # 08 — Zaken: implementation language and agentic-first requirements
 
+> **Errata (2026-10-27).** From the fix-cycle full read ([reviews/fix-cycle/reader-b-research-and-buk-facts.md](../reviews/fix-cycle/reader-b-research-and-buk-facts.md)).
+> This report is not rewritten; these corrections take precedence (D-101).
+> - **NEW-RS08-1.** The "GC heap that grew 27%" is attributed by Buk's own gate to its LibraryCompilationMemo
+>   retention (`gate.md:217-218`), and the host's 25.49 GB per edit is "unattributed" (`gate.md:228`). Neither is
+>   evidence against F#.
+> - **NEW-RS08-2.** F# on NativeAOT is not "[unverified]": `F:\Buk\src\Buk.Client\*.fsproj:7` sets
+>   `<PublishAot>true</PublishAot>`. That proves it for a 995-line client, not for the compiler.
+> - **NEW-RS08-3.** §A.6's time-boxed dual Rust/Go prototype is not run: Rust is the owner's decision (D-Q5). Its
+>   switch condition on `cargo check` survives as M0 gate G0-2, with D-291's crate split as the fallback.
+> - **NEW-RS08-4.** TypeScript 7's speed-up in this report runs from 9.3× to 13.5×, not the "8–12×" of chapter 11.
+> - **NEW-RS08-5.** AF-L1's budget is 35K + 15K tokens in chapter 13, not the 25K + 15K here.
+> - **NEW-RS08-6 (recalled facts).** OCaml 5.3 restored the MSVC port, so the C5 = 2 score is outdated; the Zig
+>   Windows self-hosted backend status dates from June 2025; the Odin and Jai rows stay recalled.
+> - **NEW-RS08-7.** `gate.md:134` shows a 50K-line cold build through the host at 1.63 s against a 10.66 s one-body
+>   edit: Buk's edit cost is invalidation and replay, not raw compile cost.
+
 Research report for the Zaken proposal (a simpler derivative of Buk). Two questions:
 (A) the language the Zaken compiler should be written in; (B) what "agentic-first" concretely
 requires from the language, compiler and tooling.

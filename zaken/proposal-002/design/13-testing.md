@@ -47,11 +47,12 @@ change (§7.12). Reviews stay, but a review is not the first line of defence.
 
 | Path | Content |
 | --- | --- |
-| `zaken_driver/src/testkit/corpus/` | Header parser, corpus runner, JSON-lines events |
-| `zaken_driver/src/testkit/lattice/` | Generator, the independent reference model, the `wrong-contract` judge, shrinking |
-| `zaken_driver/src/testkit/oracle.rs`, `diff.rs`, `fixit.rs` | Oracle, differential and fix-it drivers |
-| `zaken_driver/src/testkit/bench/` | Program generator (5 shapes), edit scenarios, counters, invariant checks |
-| `zaken_driver/src/dev/check/` | Architecture tests and budgets (`zaken dev check`) |
+| `zaken_testkit/src/corpus/` | Header parser, corpus runner, JSON-lines events |
+| `zaken_lattice/` (crate) | Generator, the independent reference model, the `wrong-contract` judge, shrinking (00 §2: the model's independence is a crate boundary) |
+| `zaken_testkit/src/{oracle, diff, fixit, trace}.rs` | Oracle, differential and fix-it drivers; the trace comparator (§7.5.1) |
+| `zaken_testkit/src/bench/` | Program generator (5 shapes), edit scenarios, counters, invariant checks, `zaken dev bench --gate` |
+| `zaken_testkit/src/dev/check/` | Architecture tests and budgets (`zaken dev check`) |
+| `tools/extract_corpus.py`, `tools/zaken_check.py` | The design-set corpus extractor (X-3) and the budget and ID checker (X-1, X-4, X-7), until `zaken dev check` absorbs them |
 | `fuzz/` | `cargo fuzz` targets (one file each) |
 | `tests/corpus/` | Corpus cases |
 | `tests/seeds/` | Seeded-defect patches (§7.11) |
@@ -63,9 +64,10 @@ errors, task crossing) and [10-runtime](10-runtime.md) (cancellation). TEST
 owns the generator, the reference model that evaluates the expectation
 tables, and the judge (§3.3).
 
-**Writers.** One writer per `testkit` subdirectory per wave. Tier 1 review,
-except the lattice reference model and the oracle driver, which are Tier 3
-because a bug there hides soundness bugs.
+**Writers.** One writer per `zaken_testkit` subdirectory, and one for
+`zaken_lattice`, per wave. Tier 1 review, except `zaken_lattice` and the oracle
+driver, which are Tier 3 because a bug there hides soundness bugs
+([14-process](14-process.md) §4.4).
 
 ## 3. Interfaces
 
@@ -188,14 +190,14 @@ The header is the comment block before the first code line. The format keeps
 Buk's rules, which were its best test asset (research/02 §9), and renames them
 for Zaken:
 
-```zaken
+```text
 // corpus: fail
 // expect-error: ZK0120 @ 14:13
 // expect-error: ZK0416
-// backends: interp cranelift
+// backends: interp llvm
 
 // Zaken proposal — a list mutated while its iterator is live (H3)
-export func Main(args: []str, in alloc): int {
+export func Main(args: str[], in alloc): int {
     var list = List[int].New()
     …
 }
@@ -245,7 +247,7 @@ case its shrunk form is promoted to `tests/corpus/lattice/` with a
 
 ```rust
 pub struct BenchRecord {
-    pub scenario: ScenarioId,             // E0..E13, T1..T15, R1..R6, S-<REQ-STD-n>
+    pub scenario: ScenarioId,             // E0..E14, M0 synthetic, T1..T15, R1..R6, S-<std requirement>
     pub shape: Shape, pub size: Size,     // wide, chain, diamond, comptime, huge; 10k, 100k, 1m
     pub counters: Counters,               // exact work counts (INV-X-11)
     pub wall_ms: f64, pub cpu_ms: f64, pub peak_rss: u64, pub bytes_allocated: u64,
@@ -315,14 +317,26 @@ pub struct Counters { pub files_parsed: u32, pub modules_indexed: u32, pub signa
 | `mustfinish/` | ANL | `@must_finish` on every path |
 | `concurrency/` | ANL, RT | `scope`, `spawn`, crossing, cancellation, first failure |
 | `runtime/` | RT | Stacks, overflow, entry, pinning, task-local storage, monitor |
-| `ffi/` | CG, RT | `extern`, `captures errno`, callbacks |
+| `ffi/import` (including `ffi/import/roots/`), `ffi/bind`, `ffi/callback`, `ffi/export`, `ffi/link`, `ffi/ledger`, `ffi/examples` | FFI, CG, RT | Header import and its roots, binding facts, callbacks (C10 cases from M4, D-293), export to C, linking and the `.pc` reader, the ledger, every example of 20-ffi-unsafe (A10) |
+| `ffi/fixtures/{sqlite,zkcb,zkodbc}` | FFI | The R12-9 fixtures F1 (sqlite: borrowed text, parent and child handles), F2 (`zkcb`, callback-heavy, plus the Win32 thread-pool waits) and F3 (`zkodbc`, ODBC-shaped). Each runs natively, under ASan and with the ledger; the M4 gate DEL-FFI-M4-3 (D-98, D-242) |
+| `unsafe/`, `oracle/seeded/ffi-*` | FFI, INT | The unsafe operations U1–U7 and their debug checks; seeded FFI bugs that the oracle must find |
 | `meta/` | INT | `const`, budgets, reflection, derive, splices, `embed` |
+| `comptime/unsafe/`, `comptime/budget/package/`, `meta/construct/`, `meta/collect/` (with `trace/`), `meta/quote/typed/`, `meta/derive/bounds/`, `meta/derive/skip/`, `incr/e5a/` | INT | Compile-time `unsafe` (D-174), the per-package budget, type construction, collectors, typed quote, derive bounds and skips, and the enum-shape matrix for every Std deriver (RQ-meta-9) |
 | `codegen/` | CG | ABI, layout, `@repr(C)`, partitions, large literals |
 | `diag/` | DIAG | Root cause first, cascades suppressed, JSON schema (AF-C2, AF-C8) |
 | `std/<module>/` | STD | Behaviour beyond documentation examples |
 | `perf/` | DRV, CG | Pathology fixtures: a 10,000-statement function, deep generic chains, large constant tables, a 4,096-element array literal (12 §12.6) |
 | `lattice/` | BCK, ANL | Promoted shrunk lattice cells |
 | `reference/` | all | Every code block of 03-language and every Std documentation example (11 §11.7) |
+| `design/` | all | **Every Zaken block of the design set** (X-3): `tools/extract_corpus.py` extracts each block after its `// corpus: accept`, `// corpus: reject ZKnnnn` or `// corpus: parse` marker into one case, named by file and line. A block without a marker fails `zaken_check.py --strict`. On 2026-10-27 the extractor writes 186 cases, 3,298 lines (**D**) |
+
+**Corpus-size budget (R14-5).** The corpus is bounded by suite time, not by a
+line count: the full suite stays ≤ 10 min (REQ-TEST-1), and FAIL-TEST-4's
+response deletes redundant cases. Counts are floors: ≥ 500 cases at M2,
+≥ 1,000 at M3. The extracted design corpus (≈ 190 cases) is part of the M2
+floor. Generated lattice cells are not counted and are not tracked; only
+shrunk failures are promoted (§7.3.6). For scale, Buk's corpus is 5,944 cases,
+75.6% of them for one subsystem.
 
 ### 7.3 The lattice generator
 
@@ -330,16 +344,17 @@ pub struct Counters { pub files_parsed: u32, pub modules_indexed: u32, pub signa
 
 The axes are those fixed by the owning documents (§3.3). TEST adds the axes
 marked **(TEST)**, which come from the Buk audit's missing dimensions
-(research/02 §8, cause 8); they need the owner's expectation-table rows before
-they are generated (open item O-1).
+(research/02 §8, cause 8). The owning documents have accepted them and named
+their expectation tables (O-1, closed).
 
 | Family | Axes (values) |
 | --- | --- |
 | **TEST-L1 views** | From 06-borrowck §10.2: **backing** (local, parameter, arena, static); **producer** (slice, method, lambda, split, generic instance, view-struct method over a `change` field, call through a function value); **holder** (local, view struct, view struct with owned fields, list, lambda, task, `change` parameter written by the callee, interior cell); **route** (direct, helper, `any I`, generic); **conflict-op** (none, read, write, move, drop, reset or clear); **timing** (before or after the view's last use); **exit** (return, failure, cancellation, scope end); **passing**; **scope**; **drop**; **interior**; **dynamic**; **static**. Added: **multiplicity (TEST)** (one definition, two-path definition through `if`, `match`, reassignment or a loop) and **declared contract (TEST)** (default rule, explicit `from`, a `from` narrower than the body needs, `like`) |
 | **TEST-L2 errors** | From 07-analyses §10: **set** (one member, several, generic `E`, cancel-carrying); **handler** (`try`, full catch, partial catch, wildcard, member-type arm, `attempt`); **path** (success, failure, cancellation). Added: **route (TEST)** (direct, helper, lambda, generic instantiated with `Never`, `try for`, interface method) |
 | **TEST-L3 moves, drops, must-finish** | From 07-analyses §10: moves (value kind × move site × control shape × later use); drops (exit × holder × nesting 0–3); must-finish (holder × discharge × exit). The expected value includes the **drop trace** |
-| **TEST-L4 task crossing** | From 07-analyses §10: **crossing type** (owned, view, function value, `local`, generic with and without `Shareable`) × **capture mode** × **owner placement** (inside or outside the scope expression). Added: **exit (TEST)** (normal, child failure, parent cancellation, explicit `Cancel`) |
-| **TEST-L5 cancellation** | From 10-runtime §7.7: **operation** (`Recv`, `Lock`, `Read`, `Sleep`, `Wait`, `Blocking`); **catch shape** (propagate, explicit `.Cancelled`, wildcard, member-type arm); **mask context** (none, `Shield`, `Drop`, `defer`); **trigger** (cancelled before entry, during the park, sibling failure, `Within` deadline); **exit** |
+| **TEST-L4 task crossing** | From 07-analyses §10: **crossing type** (owned, view, function value, `local`, generic with and without `Shareable`) × **capture mode** × **owner placement** (inside or outside the scope expression) × **exit** (normal, child failure consumed, child failure unconsumed, early exit by `return` or `break`, parent cancellation, explicit `Cancel`), accepted in 07-analyses §10 |
+| **TEST-L5 cancellation** | From 10-runtime §7.7: **operation** (`Recv`, `Send`, `Select`, `Lock`, `Read`, `Sleep`, `Wait`, `WaitAll`, `Check`, `Blocking`); **catch shape** (propagate, explicit `.Cancelled`, wildcard, member-type arm, `attempt`); **mask context** (none, `Shield` guard, `Drop`, `defer`); **trigger** (cancelled before entry, during the park, scope failure exit, `Leave` by `return` or `break`, `Within` deadline including over a masked join, explicit `Cancel` of the waited task); **exit**. Under collect-all a sibling's failure is not a cancellation (D-130) |
+| **TEST-LF FFI** | From [15-ffi-unsafe](15-ffi-unsafe.md) §10: the binding-fact axes, including `preserves`, `parent`, `threads` and the callback keys (reentrancy, retention, quiescence, foreign thread), each over the fixtures F1–F3 |
 
 #### 7.3.2 Expected verdicts
 
@@ -421,13 +436,51 @@ verdict, so only crashes are found).
 ### 7.5 Differential testing (TEST-D1)
 
 - Every `run` case and accepted lattice cell runs on each available backend:
-  the interpreter (from M2), Cranelift debug (from M4), LLVM release (from M6).
+  from M2, the interpreter, LLVM `release` and both debug candidates for the
+  M2 language subset; after the M2 shoot-out, the one debug backend it keeps
+  (D-191); from M4, the whole language.
 - Compared: exit code, stdout, stderr after path and address normalization,
-  and the drop trace where the case records one.
+  and the **drop trace and side-effect trace** (§7.5.1) of every case, not
+  only its output (R10-6).
 - Floating point: no fast-math in any backend; formatting is Std code, so it is
   identical by construction.
 - A disagreement is wrong code in one backend. The interpreter is not presumed
   right: the case is triaged against the semantics tables.
+
+#### 7.5.1 Traces and the shared-lowering classes (R10-6, D-279)
+
+A shared lowering bug is one that every backend inherits from MIR, so outputs
+agree and are all wrong. Traces catch the classes whose effect is not in the
+output.
+
+**Trace format** (`zaken.trace.v1`, one JSON line per event, written by the
+interpreter and by native code built with `--trace`):
+
+```json
+{ "seq": 17, "ev": "drop", "ty": "File", "place": "main::f", "site": "a.zk:12:5" }
+{ "seq": 18, "ev": "effect", "op": "io.Write", "arg_hash": "9f2c…", "site": "a.zk:13:9" }
+{ "seq": 19, "ev": "finish", "ty": "BufWriter", "outcome": "ok", "site": "a.zk:14:1" }
+```
+
+- `ev` is `drop`, `finish`, `defer`, `effect` (every call of a Std function
+  that the catalog marks as observable: I/O, time, the allocator's `Allocate`
+  and `Release`), `spawn`, `join` or `cancel`.
+- `seq` is per task; a run with `sched-seed` also orders tasks. Comparison is
+  exact on (`ev`, `ty`, `op`, `arg_hash`) per task, and ignores `place` and
+  `site` text.
+- The M1 oracle is an **independent implementation** of the rule table, by a
+  different writer than the borrow checker's (INV-TEST-3); its expected trace
+  comes from the reference model's drop order (TEST-L3), not from any
+  backend.
+
+**Three seeded-bug classes** that TEST-S1 (§7.11) must catch through traces,
+each with a seed from M2:
+
+| Class | Seed | Caught by |
+| --- | --- | --- |
+| A drop elided or duplicated in drop elaboration (a partial-enum drop on one `Switch` arm) | `tests/seeds/elab-drop.patch` | The drop trace against the TEST-L3 model |
+| A side effect reordered by lowering (argument evaluation order of D-290 reversed for one call form) | `tests/seeds/eval-order.patch` | The side-effect trace |
+| A `defer` or `Finish` skipped on a failure edge (one `try` exit misses the cleanup block) | `tests/seeds/fail-edge-cleanup.patch` | The drop and finish trace on the failure path of TEST-L2 |
 
 ### 7.6 The fix-it harness (TEST-F1, AF-C3)
 
@@ -483,7 +536,7 @@ S9 partitions emitted.
 | E3b | Exported body that importers evaluate at compile time | Evaluations = callers of the item's `comptime` entry; if their results are unchanged, 0 further bodies (early cutoff) | M3 |
 | E4 | Exported generic body | 1 body; instances re-made = instances of that generic; objects ≤ partitions holding them; 0 importer bodies | M3 |
 | E4b | Private generic helper or type function reached from an exported generic | As E4, over the generics whose `inline` section includes the helper | M3 |
-| E5a | Private field added, layout only | 0 importer bodies; objects ≤ partitions that read the type's `layout` hash | M3 |
+| E5a | Private field added, layout only | 0 importer bodies except readers of evaluations whose read-set contains the type's shape or layout hash; objects ≤ partitions that read the type's `layout` hash. Two required fixtures (design/08 §7.9): a stale `Eq` (a private field added to a `@derive(Eq)` type: evaluations 1, bodies 1, importer bodies 0) and a stale `meta.SizeOf` (importer bodies ≤ readers of the constant) | M3 |
 | E5b | Private field that flips `local` or needs-drop | Importer bodies ≤ bodies that read the type's properties | M3 |
 | E6 | Exported signature | Bodies ≤ bodies that read the item | M3 |
 | E6b | Target of an exported alias | Bodies ≤ bodies that read the alias | M3 |
@@ -492,10 +545,29 @@ S9 partitions emitted.
 | E8 | Dependency bumped | Work ≤ items whose read-sets contain changed `api` hashes of the dependency; unchanged packages' objects reused | M5 |
 | E9 | Branch switch, then switch back | Forward: as applying the diff; back: 0 bodies, 0 objects (cache hits) | M4 |
 | E10 | File renamed within its module | 0 bodies; objects as E1 for the renamed file (D-62) | M3 |
-| E11 | Generator body | The generator runs once per annotated declaration; identical outputs stop invalidation; otherwise only the emitted conformances and their readers | M5 |
+| E11 | Generator or constructor body | The generator runs once per annotated or constructed declaration; identical outputs stop invalidation; otherwise only the emitted conformances and their readers | M5 |
 | E12 | Embedded asset | The `const` that embedded it, then its readers | M5 |
 | E13 | Declaration added to a module with a registry splice | The splice runs once (keyed by declaration names and attributes); bodies ≤ the new declaration plus readers of the splice output | M5 |
+| E13b | Registration added for collector `R` in any package of the closure | Only collections of `R` whose scope contains it re-run; bodies ≤ the new declaration plus readers of the collector's output (design/08 §7.15: 1 evaluation, 2 bodies, ≤ 2 objects) | M5 |
+| E14 | Private body behind a body-graded constant (the R8-1 chain, 01 §7.12, REQ-DRV-E14) | 1 body re-checked; the constant's evaluation re-runs; 0 `api` hashes change; importer bodies ≤ readers of the constant | M3 |
 | all | — | **Locality:** for every local edit, each counter at 1M lines is ≤ 1.1 × its value at 100K lines + 10 | M3 |
+
+**When each E-gate binds.** The "Gated from" column is the milestone from which
+a scenario's invariant rejects a change (14 §7.7). Before that it is reported
+only. At M0 the same harness runs over the synthetic workspace with stub
+providers (01 §7.13, D-166, M0 gate G0-1). **Object and link counts** in every
+scenario are gated from M4, when partitions and linking exist; before M4 they
+are reported.
+
+**Compile-time load of the R8-5 workspace** (per 100K source lines; RQ-meta-9):
+1,000 types with `@derive(Eq, Hash, Debug)`, 10 schema-driven module splices,
+20 constructed declarations and two body-demanded 64K-entry table builders
+(design/08 §7.14). The per-package budget is measured on it at M5.
+
+**Commands.** `zaken dev bench --gate` compares a run against the last
+milestone record and fails on a regression beyond REQ-CG-14's threshold (from
+M2). `zaken dev bench --checks off` builds with overflow and bounds checks off
+for REQ-CG-8's ratio only; it is a measurement mode and never ships.
 
 **Timed targets** T1–T15 (12 §12.5) are measured on the generated 100K-line
 program (T10 at 1M) and gated at the milestones of
@@ -519,7 +591,7 @@ one summary line goes to the decision log.
 | TEST-A2 | **Catalog-only matching** (INV-X-4) and import rules | `clippy::wildcard_enum_match_arm` denied in all analysis modules; a `syn` visitor fails on any `match` over `MirOp` outside the catalog generator, `zaken_interp::execute` and `zaken_codegen`; import rules: the lattice model and `testkit` (INV-TEST-3, INV-TEST-7), and the compiler naming Std paths (INV-STD-3) |
 | TEST-A3 | **Crate direction** (00 §2) | `cargo metadata` edges compared with the allowed order |
 | TEST-A4 | **Size budgets** | Rust files ≤ 1,500 lines, functions ≤ 200 lines, no allowlist |
-| TEST-A5 | **Count budgets** (INV-X-9) | Intrinsics ≤ 25 and lang items ≤ 20 ([12-std](12-std.md) §3); keywords ≤ 40; reference ≤ 35K tokens; Std index ≤ 15K tokens; user-facing diagnostic codes ≤ 250; IR count = 2; harness ≤ 5,000 lines; test infrastructure ≤ 15,000 lines; verification code ≤ 10% of the compiler |
+| TEST-A5 | **Count budgets** (INV-X-9) | Intrinsics ≤ 25 and lang items ≤ 20 ([12-std](12-std.md) §3); 36 keywords; reference ≤ 35K tokens; Std index ≤ 15K tokens; user-facing diagnostic codes ≤ 250; IR count = 2; harness ≤ 5,000 lines; test infrastructure ≤ 15,000 lines; verification code ≤ 10% of the compiler |
 | TEST-A6 | **No global mutable state** (INV-X-8) | No `static mut`, `thread_local!`, or `static` of a type with interior mutability, except the one process-wide work-pool handle in `zaken_driver::main`, which is passed explicitly from there |
 | TEST-A7 | **No body reads another body** (INV-X-5) | Query-dependency instrumentation over the benchmark programs: a body query whose recorded reads include another body's product (other than an evaluation keyed by MIR hash) fails |
 | TEST-A8 | **Determinism** (INV-X-1) | Build twice, and once with a random thread count; diagnostics, `.zki` and objects byte-identical |
@@ -542,7 +614,10 @@ Each defect class fixed during development gets a seed: a small patch in
 `zaken dev seeds` applies each seed in a scratch worktree, builds, runs the
 gate named in the seed's header, and fails if the gate stays green. This proves
 that the gates still see the classes they claim to see (Buk audit, test
-strategy §2).
+strategy §2). Two seed families are fixed in advance: the three
+shared-lowering classes of §7.5.1 (from M2), and one seeded misattribution per
+row of the attribute table of [09-codegen](09-codegen.md) §7.8, each caught by
+that row's differential test (REQ-CG-18, from M2).
 
 ### 7.12 What catches each Buk defect class
 
@@ -571,6 +646,16 @@ flaky test is a defect of the test or the code, never a known failure.
 
 **Retiring a layer** needs three milestones with zero findings in the defect
 ledger, then a design amendment (11 §11.10 rule 4).
+
+### 7.14 The R10-1 fresh-agent test (record)
+
+The test (05 REQ-MIR-12, DEL-MIR-M1-3): a writer agent given only design/00
+and design/05 declares the MIR types and passes TEST-A2 without inventing a
+name. It is X-6 entry item 5 for M0.
+
+| Date | Agent and effort | Inputs | Result | Names invented | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| — | — | design/00, design/05 | **not yet run** (the coordinator fills this row) | — | — |
 
 ## 8. Failure modes
 
@@ -603,12 +688,12 @@ ledger, then a design amendment (11 §11.10 rule 4).
 | DEL-TEST-M3-3 | M3 | Invariants E0–E6, E3b, E4b, E5a, E5b, E6b, E6c, E10 and locality gated; T1–T3 measured and gated | 16 Phase 2b exit |
 | DEL-TEST-M3-4 | M3 | Fuzz targets `typeck`, `borrow_mutate`, `interp`, `incremental` | Campaigns clean |
 | DEL-TEST-M3-5 | M3 | Seeded-defect suite with seeds for the classes found so far | `zaken dev seeds` green |
-| DEL-TEST-M4-1 | M4 | TEST-D1 across interpreter and Cranelift on the whole corpus and the lattice | No disagreements |
+| DEL-TEST-M4-1 | M4 | TEST-D1 across the interpreter, LLVM `release` and the kept debug backend on the whole language, the corpus and the lattice, with traces (§7.5.1); the FFI families and TEST-LF | No disagreements |
 | DEL-TEST-M4-2 | M4 | Timed targets T4, T7 (relink), T8, T14; E9; runtime microbenchmarks R1–R6; Std baseline harness for [12-std](12-std.md) §6.2 | Targets met or written redesign |
 | DEL-TEST-M4-3 | M4 | ZAB smoke runner | One smoke run recorded |
 | DEL-TEST-M5-1 | M5 | Invariants E7, E8, E11, E12, E13; T6, T9 | 16 Phase 4 exit |
 | DEL-TEST-M5-2 | M5 | Meta fuzzing: generators and evaluator budgets; `meta/` lattice cells for reflection read-sets | Campaign clean |
-| DEL-TEST-M6-1 | M6 | TEST-D1 with LLVM release | No disagreements |
+| DEL-TEST-M6-1 | M6 | TEST-D1 with LLVM PGO builds and full debug information | No disagreements |
 | DEL-TEST-M6-2 | M6 | T5, T10–T15; full ZAB with controls | 16 Phase 5 exit |
 | DEL-TEST-M6-3 | M6 | Layer review: the defect ledger's finder counts per layer reported; retirement candidates named (none retired before three milestones) | Report in the evidence store, one line in the decision log |
 | DEL-TEST-M7-1 | M7 | The 1.0 suite: every budget of §7.13 met; the exit run on the release candidate | REQ-TEST-1, REQ-TEST-4 |
@@ -646,5 +731,5 @@ The test system tests itself:
 
 | ID | Item | Decision needed |
 | --- | --- | --- |
-| O-1 | **Axes added by TEST** (multiplicity and declared contract in L1, route in L2, exit in L4) are not in 06-borrowck §10.2 or 07-analyses §10, and the expectation tables for L2–L5 (`lattice/expect-errors.toml`, `expect-moves.toml`, `expect-tasks.toml`, `expect-cancel.toml`) are not yet named there | BCK, ANL and RT add the axes and name their expectation tables, or reject the axes with a reason recorded in the decision log |
+| O-1 | **Closed.** 07-analyses §10 names `lattice/expect-errors.toml`, `expect-moves.toml` and `expect-tasks.toml` and accepts the route (L2) and exit (L4) axes; 10-runtime §10 names `lattice/expect-cancel.toml` and accepts the L5 axes except the sibling-failure trigger, which collect-all replaces | — |
 | O-2 | **Milestone-exit run budget.** REQ-TEST-4 sets 3 h, which no proposal chapter fixes | Owner accepts or sets another bound |

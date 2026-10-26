@@ -87,7 +87,7 @@ less writer time, at a writer count that is an assumption (**E**, **U**;
 | Metaprogramming | Scalar `const` and 4 derives run; Eras 2–4 designed | One compile-time language with six entry points: typed `quote` and basic derive as Std code in Phase 3; module splices, type construction, collectors and the build program in Phase 4 |
 | Modules | File modules, three visibility levels, cycles within packages | Directory modules, two levels, no cycles between modules |
 | Compiler | F# on .NET, 4 IRs, verifiers re-derive facts, library in the compiler | Rust, 2 IRs, one producer per fact, library in Std |
-| Size | 58 keywords, ≈ 892 diagnostic codes, 10.6K-line specification | Budgets: 36 keywords (40 counted like Buk's lexer, which also reserves `true`, `false`, `as` and `view`), ≤ 250 codes at 1.0, ≤ 35K-token reference |
+| Size | 58 keywords, ≈ 892 diagnostic codes, 10.6K-line specification | Budgets: 36 reserved keywords and 52 meaningful spellings (41 counted like Buk's lexer, which also reserves `true`, `false`, `as`, `view` and `requires`; D-256), ≤ 250 codes at 1.0, ≤ 35K-token reference |
 
 **What makes it simpler.**
 - One rule removes most of Buk's machinery: declared boundaries, inferred
