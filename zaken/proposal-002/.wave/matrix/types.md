@@ -57,3 +57,7 @@ Files owned: `06-types.md`, `design/03-resolve-interfaces.md`, `design/04-types-
 | REQ-concurrency-R-T2 | Accepted-fixed | design/04 §7.6 item 16, §7.7, C6 (D-168 answers R-T2.3: yes) | — | — |
 | REQ-meta-1..5, 8 | Deferred-with-gate | not applied (budget) | — | successor |
 | REQ-ffi-5 | Deferred-with-gate | not applied (budget) | — | successor |
+| REQ-compiler-C-5 | Deferred-with-gate | not applied (types writer past the 300K budget); design/01 `ModuleBodies` row exists (after S5) and needs D-200's post-S6 placement and keys | — | successor |
+| REQ-compiler-C-6 | Deferred-with-gate | not applied; design/03 §4.4 `TypeProps` and the D-205 tag-distinctness check | — | successor |
+| REQ-compiler-C-7 | Deferred-with-gate | not applied; design/04 `HirLambda` boxing allocator (D-201) | — | successor |
+| 12-performance rows (R8-3/R8-4/R8-5) | Deferred-with-gate | not applied; exact row text is in `.wave/requests/types.md` (first bullet) | — | successor |
