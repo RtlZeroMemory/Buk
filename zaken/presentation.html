@@ -120,10 +120,10 @@ a{color:var(--accent)}
   <figure>
 <pre><code><span class="k">pub fn</span> <span class="f">load_config</span>(path: text.View, <span class="k">change</span> cache: Cache, <span class="k">take</span> fallback: Config)
     -&gt; Config <span class="k">fails</span> LoadError {
-    <span class="k">let</span> raw = <span class="k">try</span> fs.<span class="f">read_text</span>(path) <span class="k">catch</span> |_| <span class="k">return</span> fallback
+    <span class="k">let</span> raw = <span class="k">try</span> fs.<span class="f">read_text</span>(path) <span class="k">catch</span> _ =&gt; <span class="k">return</span> fallback
     <span class="k">defer</span> raw.<span class="f">free</span>()
     <span class="k">let</span> cfg = <span class="k">try</span> Config.<span class="f">parse</span>(raw.view)
-    cache.<span class="f">put</span>(path, cfg)
+    cache.<span class="f">put_copy</span>(path, cfg)  <span class="c">// copies key+value; cfg stays ours</span>
     <span class="k">return</span> cfg
 }
 <span class="c">// caller: try load_config("app.toml", change cache, take Config.defaults())</span></code></pre>
@@ -148,7 +148,7 @@ a{color:var(--accent)}
   <h2>Buk today: a mature core inside an unfinished language</h2>
   <p class="lede">&ldquo;The semantic core is mature. The ordinary-program surface is not.&rdquo; — Buk&rsquo;s own <code>CONTEXT.md</code>. The numbers behind that sentence:</p>
   <div class="grid3">
-    <div class="stat"><b>~231k lines</b><span>of F# compiler (<code>src/</code>, 316 files). Largest file: <code>BodyBinding.fs</code>, 12,071 lines.</span></div>
+    <div class="stat"><b>259k lines</b><span>of F# compiler (<code>src/</code>, 248 .fs/.fsi files at base). Largest file: <code>BodyBinding.fs</code>, 13,340 lines.</span></div>
     <div class="stat"><b>HIR + 5 MIR phases</b><span>each fact produced, translated, re-verified. Verify-once was unsound until facts were moved to phase 1.</span></div>
     <div class="stat"><b>~0%</b><span>— share of MIR work spent in the borrow solver. The top charges: contract inference 24.7%, double interface resolution 18.9%.</span></div>
     <div class="stat"><b>10.66 s</b><span>for a 50k-line private edit (gate: &le;1 s, carried). S3 full suite 23.98 min (gate &le;16 min, carried).</span></div>
@@ -196,7 +196,7 @@ a{color:var(--accent)}
     </figure>
     <figure>
 <pre><code><span class="k">pub fn</span> <span class="f">sort</span>[T](<span class="k">change</span> xs: List[T], less: <span class="k">fn</span>(T, T) -&gt; bool) {
-    <span class="k">comptime</span> <span class="f">require</span>(T <span class="k">is</span> Movable,
+    <span class="k">comptime</span> <span class="f">require</span>(T <span class="k">is</span> Copy <span class="k">or</span> T <span class="k">is</span> Movable,
         <span class="s">"sort needs movable elements"</span>)
     <span class="c">// a constraint is readable code, not a solver language</span>
 }
@@ -233,7 +233,7 @@ a{color:var(--accent)}
       <p>The entire cross-function story is one clause — <code>-&gt; view[Item] of xs</code> — plus seven facts in <code>.zki</code>. No outlives syntax, no proof language. Ambiguous exclusive source = rejected, with the fixing annotation as a machine-applicable hint.</p>
     </div>
   </div>
-  <p><b>Loans are second-class</b> (locals, params, results — never heap fields, never across tasks). That single restriction deletes most of what lifetimes exist to express. When code outgrows it, the diagnostic offers three ranked escapes: <code>take</code>/clone, restructure behind an accessor, or a generational <code>Handle[T]</code> whose stale access is a typed failure (check elided when the solver proves the owner live). Buk&rsquo;s audit found zero accepted-unsound cases for the two-layer design — Zaken inherits it instead of reinventing it. (<a href="03-language.md">03-language &sect;5</a>)</p>
+  <p><b>Loans are second-class</b> (locals, params, results — never heap fields, never across tasks; sync-owner handles excepted). That single restriction deletes most of what lifetimes exist to express. When code outgrows it, the diagnostic offers three ranked escapes: <code>take</code>/clone, restructure behind an accessor, or a generational <code>Handle[T]</code> whose stale access is a typed failure (check elided when the solver proves the owner live). Buk&rsquo;s audit found zero accepted-unsound cases for the two-layer design — Zaken inherits it instead of reinventing it. (<a href="03-language.md">03-language &sect;5</a>)</p>
 </section>
 
 <section id="errors">
@@ -378,10 +378,10 @@ tx.<span class="f">commit</span>()             <span class="c">// discharges the
   <div class="tabpanel on" id="panel-zaken" role="tabpanel" aria-labelledby="tab-zaken">
 <pre><code><span class="k">pub fn</span> <span class="f">load</span>(path: text.View, <span class="k">change</span> cache: Cache, <span class="k">take</span> fallback: Config)
     -&gt; Config <span class="k">fails</span> LoadError {
-    <span class="k">let</span> raw = <span class="k">try</span> fs.<span class="f">read_text</span>(path) <span class="k">catch</span> |_| <span class="k">return</span> fallback
+    <span class="k">let</span> raw = <span class="k">try</span> fs.<span class="f">read_text</span>(path) <span class="k">catch</span> _ =&gt; <span class="k">return</span> fallback
     <span class="k">defer</span> raw.<span class="f">free</span>()
     <span class="k">let</span> cfg = <span class="k">try</span> Config.<span class="f">parse</span>(raw.view)
-    cache.<span class="f">put</span>(path, cfg)
+    cache.<span class="f">put_copy</span>(path, cfg)  <span class="c">// copies key+value; cfg stays ours</span>
     <span class="k">return</span> cfg
 }</code></pre>
     <p class="small">Authority (<code>change</code>/<code>take</code>), failure (<code>fails</code>/<code>try</code>) and cleanup (<code>defer</code>) are all at the site. Borrow-checked; no lifetimes.</p>

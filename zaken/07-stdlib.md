@@ -27,7 +27,7 @@ source (never compiler-known spellings beyond a tiny kernel treaty).
 | `std.io` | `Reader`/`Writer`, buffering, `stdin/stdout/stderr` as values |
 | `std.fs` | files, directories, `Path` (display + lossless + components), portable `FsErrorKind` + native payload |
 | `std.process` | spawn/pipes/exit codes, env, args as an iterator |
-| `std.json` | streaming reader/writer + meta-derived (de)serialization |
+| `std.json` | streaming reader/writer; meta-derived (de)serialization `[E2]` |
 | `std.time` | monotonic + wall clocks, `Duration`, civil calendar, ISO-8601 |
 | `std.random` | seeded PRNGs, `std.crypto`-grade randomness source `[E2]` |
 | `std.sync` | `Mutex`, `RwLock`, `Once`, atomics with spelled orderings |

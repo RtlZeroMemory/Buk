@@ -47,10 +47,10 @@ diagnosis in miniature.
 
 | Fact | Value | Source |
 | --- | --- | --- |
-| Compiler F# | 316 files, ~231k lines (9 projects) | measured under `src/` |
-| Largest project | `Buk.Semantics`: 121 files, ~110k lines | measured under `src/` |
-| Largest file | `BodyBinding.fs`, 12,071 lines | `src/Buk.Semantics/Binding/BodyBinding.fs` |
-| Architecture owners | 107 (104 actual) | [status/compiler-architecture.json](../status/compiler-architecture.json) |
+| Compiler F# | 248 `.fs`/`.fsi` files, 259,305 lines (9 projects) | measured at candidate base `e6e83b743` under `src/`, excluding `obj/`/`bin/` |
+| Largest project | `Buk.Semantics`: 113 files, 122,559 lines | same measurement |
+| Largest file | `BodyBinding.fs`, 13,340 lines | `src/Buk.Semantics/Binding/BodyBinding.fs` |
+| Architecture owners | 107 (104 `actual`, 3 `planned` by ledger status) | [status/compiler-architecture.json](../status/compiler-architecture.json) |
 | MIR phases | 5 phantom-typed phases | `src/Buk.Mir/MirModel.fs` |
 | Primitives | 112 identities, 11 families, each needing 5–8 hostile-evidence dimensions | [status/compiler-primitives.json](../status/compiler-primitives.json) |
 | Harness | `tools/buk.ps1` ~4,300 lines + state/train ~4,000; 28 commands | `tools/buk.ps1` |
@@ -77,10 +77,12 @@ The research converged on structural multipliers, not on F# or effort:
    borrow solver itself was ~0%. The expensive part of Buk is not
    borrowing — it is re-deriving what was never written down.
 3. **Identity and replay economy.** Stable identities, per-phase
-   fingerprints, body replay (a 50k-line private edit binds 1 body,
-   replays 4,215, verifies 389) and query families keyed on executors
-   (10,446 queries, zero hits, before a fix) — a whole second compiler
-   whose subject is the first compiler's caching.
+   fingerprints, body replay (a 50k-line private edit "binds 1/replays
+   4,215, lowers 1 and verifies 389") and query families keyed on
+   executors that retain nothing ("10,446 family queries in one 50k
+   edit", zero hits before a fix) — a whole second compiler whose
+   subject is the first compiler's caching
+   (`roadmap/assessments/perf-identity-001/README.md` lines 85 and 129).
 4. **Carried performance gates.** GT1–GT5 repeatedly missed and carried:
    S3 ≤ 16 min missed at 23.98 min; 50k edit ≤ 1 s missed at 10.66 s;
    heap ≤ +5% missed at +32%

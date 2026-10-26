@@ -44,10 +44,10 @@ failure. Cleanup included. (Condensed; runnable-shaped, std-ish APIs.)
 ```zaken
 pub fn load(path: text.View, change cache: Cache, take fallback: Config)
     -> Config fails LoadError {
-    let raw = try fs.read_text(path) catch |_| return fallback
+    let raw = try fs.read_text(path) catch _ => return fallback
     defer raw.free()
     let cfg = try Config.parse(raw.view)
-    cache.put(path, cfg)   // put copies the key into the cache's own storage
+    cache.put_copy(path, cfg)   // copies key+value into cache storage; cfg stays ours to return
     return cfg
 }
 // caller:  let c = try load("app.toml", change cache, take Config.defaults())

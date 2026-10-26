@@ -55,6 +55,9 @@ let cfg  = try Config.parse(text) map_fail |e| LoadError.from_parse(e)
 - `try` prefixes every propagating call (Buk SEM416 rule). An
   unmarked falling-through failure does not exist; a reviewer — human
   or agent — lists a function's failure sites by grepping one word.
+- Inline handling has exactly one form: `catch Pattern => body`,
+  where the body is an expression or a `{ }` block. There is no
+  closure spelling of `catch` (P1 applies to Zaken itself).
 - Propagation never allocates. The edge is a tagged return path, not
   a heap object; context is added only by an explicit, bounded
   `map_fail`/wrap at the site that knows the context.
@@ -85,9 +88,11 @@ Every library error variant receives, automatically and stably:
 - a **stable numeric code** (`load.not_found = 1201`) recorded in the
   package's `.zki`; renumbering is a breaking change `api-diff`
   catches;
-- `Display`, `Debug`, JSON serialization and a code table, **derived
-  by std meta code** ([05-metaprogramming.md](05-metaprogramming.md)) —
-  not compiler magic, readable and overridable;
+- `Display`, `Debug`, JSON serialization and a code table. Codes are
+  E1 (recorded in `.zki` from the declaration); the derivations are
+  `[E2]`, written as std meta code once `std.meta` lands
+  ([05-metaprogramming.md](05-metaprogramming.md)) — E1 std error types
+  hand-write theirs. Never compiler magic, readable and overridable;
 - `zaken explain load.not_found`: cause, usual fix, and the payload
   schema. Explanations live with the error type; agents call the same
   text humans read.

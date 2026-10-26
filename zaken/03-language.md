@@ -159,6 +159,9 @@ machine-applicable hint (Buk's EL1 rule, kept verbatim).
 
 **Loans are second-class.** A view cannot be stored in a heap struct
 or cross a task boundary; it lives in locals, parameters and results.
+(Sharing a *synchronization owner's handle* — `Mutex`, `Channel` — by
+Look across a `spawn` is the one exception: what crosses is the
+handle, never a loan of plain data; [06-concurrency.md](06-concurrency.md) §3.)
 This one restriction removes most of what lifetimes exist to express,
 which is why Zaken needs none. The diagnostic for violating it offers
 the three escapes above.

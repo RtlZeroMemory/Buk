@@ -61,13 +61,13 @@ import std.text
 
 pub fn load_config(path: text.View, change cache: Cache, take fallback: Config)
     -> Config fails LoadError {
-    let raw = try fs.read_text(path) catch |e| {
+    let raw = try fs.read_text(path) catch e => {
         cache.note_missing(path)
         return fallback                      // fallback was taken: ours to return
     }
     defer raw.free()
     let parsed = try Config.parse(raw.view)  // parse returns an owned Config
-    cache.put(path, parsed)                  // cache is `change`: exclusive loan
+    cache.put_copy(path, parsed)             // put_copy copies key+value into cache storage (cost spelled)
     return parsed
 }
 

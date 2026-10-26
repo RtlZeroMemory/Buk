@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Lane | Cross-lane (documents only; no Buk source, compiler or Std change) |
-| Minimum review tier | A expected (the harness computes the floor from paths) |
+| Minimum review tier | B (harness computed from paths) |
 | Depends on | Nothing landed; reads `language/`, `compiler/`, `std/`, `status/`, `roadmap/` as evidence |
 | Unblocks | An owner decision: adopt, amend or reject the Zaken direction |
-| Decisions | New `proposed` entry ZAKEN-001 in [decision log](../../zaken/README.md) reading order; ratification is owner-only (irreversible public semantics) |
+| Decisions | Proposed decision ZAKEN-001, stated in [10-migration-roadmap.md section 6](../../zaken/10-migration-roadmap.md); to be filed in [decision log](../../development/decision-log.md) on owner instruction; ratification is owner-only (irreversible public semantics) |
 | Profile | foundation (`zaken/` Markdown and `zaken/presentation.html` are not docs-eligible paths) |
 | Status | proposed (draft PR; do not land without owner ratification) |
 
