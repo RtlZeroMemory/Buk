@@ -1,0 +1,5183 @@
+{
+ "summary": {
+  "label": "typst",
+  "loc": 151815,
+  "structs": 824,
+  "enums": 267,
+  "unions": 0,
+  "with_lt": 154,
+  "lt1": 134,
+  "lt2p": 20,
+  "struct_with_lt": 113,
+  "enum_with_lt": 41,
+  "lt_phantom": 0,
+  "lt_struct_mixed": 45,
+  "lt_struct_generic_only": 3,
+  "lt_struct_pure": 65,
+  "mixed_by_role": {
+   "builder/formatter/adapter": 6,
+   "context/state": 18,
+   "ecs-accessor": 1,
+   "parser/lexer/view-over-input": 6,
+   "ir-node/record-over-input": 9,
+   "other": 2,
+   "event/result-record": 2,
+   "iterator/cursor": 1
+  },
+  "struct_by_role": {
+   "ir-node/record-over-input": 33,
+   "context/state": 34,
+   "builder/formatter/adapter": 12,
+   "guard": 7,
+   "parser/lexer/view-over-input": 12,
+   "ecs-accessor": 1,
+   "entry/handle-into-container": 1,
+   "iterator/cursor": 5,
+   "other": 4,
+   "event/result-record": 4
+  },
+  "lt2p_bounded": 0,
+  "lt2p_mixed": 11,
+  "lt_with_mut_ref": 24,
+  "roles": {
+   "ir-node/record-over-input": 56,
+   "parser/lexer/view-over-input": 21,
+   "context/state": 37,
+   "other": 7,
+   "builder/formatter/adapter": 12,
+   "guard": 7,
+   "ecs-accessor": 1,
+   "entry/handle-into-container": 2,
+   "iterator/cursor": 5,
+   "event/result-record": 5,
+   "error-with-borrow": 1
+  },
+  "roles_2p": {
+   "context/state": 10,
+   "guard": 5,
+   "ir-node/record-over-input": 5
+  },
+  "static_str_fields": 49,
+  "static_slice_fields": 2,
+  "static_other_fields": 12,
+  "static_typearg_fields": 2,
+  "tuple_multi_lt": 2,
+  "structs_with_static_ref": 37,
+  "rc_shared": 2,
+  "weak": 0,
+  "rawptr_owned": 2,
+  "nonnull_owned": 1,
+  "dynfn_owned": 1,
+  "dynfn_borrowing": 1,
+  "rawptr_in_lt": 0,
+  "selfref": {},
+  "fns": 5713,
+  "fns_ret_borrow": 726,
+  "methods_ret_borrow": 493,
+  "methods_ret_from_other": 6,
+  "free_ret_borrow": 233,
+  "free_ret_noref_input": 133,
+  "free_ret_one_ref": 37,
+  "elide_fail_union": 41,
+  "elide_fail_single": 19,
+  "elide_fail_other": 3
+ },
+ "examples": {
+  "lt2p": [
+   [
+    "src/typst\\crates\\typst-html\\src\\mathml.rs",
+    337,
+    "MathContext",
+    "<'v, 'e>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\css\\encode.rs",
+    179,
+    "CallWriter",
+    "<'a, 'b>",
+    "guard"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\css\\encode.rs",
+    224,
+    "CalcWriter",
+    "<'a, 'b>",
+    "guard"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    54,
+    "Collector",
+    "<'a, 'x, 'y>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    552,
+    "MultiSpill",
+    "<'a, 'b>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\compose.rs",
+    180,
+    "Composer",
+    "<'a, 'b, 'x, 'y>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\compose.rs",
+    854,
+    "Insertions",
+    "<'a, 'b>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\distribute.rs",
+    83,
+    "Distributor",
+    "<'a, 'b, 'x, 'y, 'z>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\distribute.rs",
+    120,
+    "DistributionSnapshot",
+    "<'a, 'b>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\distribute.rs",
+    127,
+    "Item",
+    "<'a, 'b>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\mod.rs",
+    309,
+    "Work",
+    "<'a, 'b>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\math\\mod.rs",
+    364,
+    "MathContext",
+    "<'v, 'e>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\math\\shaping.rs",
+    125,
+    "ShapingContext",
+    "<'a, 'b>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\scope.rs",
+    293,
+    "NormalBindingGuard",
+    "<'x, 'y>",
+    "guard"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\layout\\grid\\resolve.rs",
+    941,
+    "CellGridResolver",
+    "<'a, 'b>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\resolve.rs",
+    39,
+    "MathResolver",
+    "<'a, 'v, 'e>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\mod.rs",
+    176,
+    "TagHandle",
+    "<'a, 'b>",
+    "guard"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    86,
+    "State",
+    "<'a, 'x, 'y, 'z>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    164,
+    "Grouped",
+    "<'a, 'x, 'y, 'z, 's>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-svg\\src\\write.rs",
+    57,
+    "LazySvgElem",
+    "<'a, 'b>",
+    "guard"
+   ]
+  ],
+  "lt1_sample": [
+   [
+    "src/typst\\crates\\typst-bundle\\src\\lib.rs",
+    232,
+    "Child",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-cli\\src\\info.rs",
+    450,
+    "KeyValDesc",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-cli\\src\\info.rs",
+    476,
+    "Value",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-eval\\src\\vm.rs",
+    18,
+    "Vm",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\convert.rs",
+    23,
+    "ConversionLevel",
+    "<'a>",
+    "other"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\encode.rs",
+    63,
+    "Writer",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\css\\encode.rs",
+    134,
+    "CssWriter",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/typst\\crates\\typst-ide\\src\\complete.rs",
+    1059,
+    "CompletionContext",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-ide\\src\\matchers.rs",
+    189,
+    "NamedItem",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-ide\\src\\matchers.rs",
+    273,
+    "DerefTarget",
+    "<'a>",
+    "other"
+   ],
+   [
+    "src/typst\\crates\\typst-ide\\src\\utils.rs",
+    200,
+    "Searcher",
+    "<'a, F>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-kit\\src\\diagnostics.rs",
+    149,
+    "WorldFiles",
+    "<'a>",
+    "ecs-accessor"
+   ],
+   [
+    "src/typst\\crates\\typst-kit\\src\\downloader.rs",
+    400,
+    "ProgressReader",
+    "<'p>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\lists.rs",
+    411,
+    "ItemLayouter",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\shapes.rs",
+    144,
+    "CurveBuilder",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\stack.rs",
+    36,
+    "StackLayoutChild",
+    "<'a, F>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\stack.rs",
+    128,
+    "StackLayouter",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    354,
+    "Child",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    385,
+    "SingleChild",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    452,
+    "MultiChild",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    629,
+    "PlacedChild",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\mod.rs",
+    385,
+    "Config",
+    "<'x>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\grid\\layouter.rs",
+    27,
+    "GridLayouter",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\grid\\rowspans.rs",
+    61,
+    "CellMeasurementData",
+    "<'layouter>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\grid\\rowspans.rs",
+    1006,
+    "RowspanSimulator",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\collect.rs",
+    31,
+    "Item",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\collect.rs",
+    114,
+    "Segment",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\collect.rs",
+    266,
+    "Collector",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\line.rs",
+    32,
+    "Line",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\line.rs",
+    720,
+    "Items",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\line.rs",
+    876,
+    "ItemEntry",
+    "<'a>",
+    "entry/handle-into-container"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\linebreak.rs",
+    254,
+    "Entry",
+    "<'a>",
+    "entry/handle-into-container"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\prepare.rs",
+    14,
+    "Preparation",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\shaping.rs",
+    38,
+    "ShapedText",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\shaping.rs",
+    67,
+    "Glyphs",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\shaping.rs",
+    838,
+    "ShapingContext",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\pages\\collect.rs",
+    8,
+    "Item",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\engine.rs",
+    18,
+    "Engine",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\engine.rs",
+    263,
+    "Route",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\routines.rs",
+    124,
+    "SpanMode",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\routines.rs",
+    152,
+    "RealizationKind",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\context.rs",
+    15,
+    "Context",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\scope.rs",
+    20,
+    "Scopes",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\styles.rs",
+    578,
+    "StyleChain",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\styles.rs",
+    840,
+    "Entries",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\styles.rs",
+    860,
+    "Links",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\introspection\\convergence.rs",
+    213,
+    "History",
+    "<'a, T>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\introspection\\locator.rs",
+    153,
+    "Locator",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\introspection\\locator.rs",
+    242,
+    "SplitLocator",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\introspection\\locator.rs",
+    341,
+    "LocatorLink",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\introspection\\locator.rs",
+    349,
+    "LinkKind",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\layout\\regions.rs",
+    41,
+    "Regions",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    26,
+    "RawMathItem",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    64,
+    "MathItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    369,
+    "MathComponent",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    382,
+    "MathKind",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    497,
+    "GroupItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    516,
+    "MultilineItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    543,
+    "RadicalItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    571,
+    "FencedItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    607,
+    "FractionItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    637,
+    "SkewedFractionItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    666,
+    "TableItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    699,
+    "ScriptsItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    746,
+    "AccentItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    787,
+    "CancelItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    835,
+    "LineItem",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    882,
+    "TextItem",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    977,
+    "BoxItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    1001,
+    "MathmlItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    1025,
+    "ExternalItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    1052,
+    "SharedFenceSizing",
+    "<'a>",
+    "other"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    1085,
+    "FencedBody",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\multiline.rs",
+    10,
+    "AlignedRow",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    13,
+    "GroupResult",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    78,
+    "TableCellResult",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    115,
+    "Preprocessed",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    323,
+    "MathBuffer",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\resolve.rs",
+    436,
+    "AttachmentList",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    812,
+    "Preparation",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    823,
+    "PreparedBibliography",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    837,
+    "Subgroup",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    849,
+    "PreparedCiteGroup",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    852,
+    "GroupPart",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    1388,
+    "ShowCtx",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\link.rs",
+    534,
+    "AnchorGenerator",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\link.rs",
+    671,
+    "LateLinkResolver",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\item.rs",
+    120,
+    "TextItemView",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\raw.rs",
+    869,
+    "ThemedHighlighter",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\smartquote.rs",
+    190,
+    "SmartQuotes",
+    "<'s>",
+    "other"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\color.rs",
+    331,
+    "ColrBuilder",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\color.rs",
+    369,
+    "GlyphPainter",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\metrics.rs",
+    422,
+    "TextEdgeBounds",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\variations.rs",
+    85,
+    "StandardAxes",
+    "<'a>",
+    "other"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\visualize\\image\\svg.rs",
+    260,
+    "FontResolver",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\visualize\\image\\svg.rs",
+    414,
+    "ImageResolver",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\convert.rs",
+    281,
+    "GlobalContext",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\resolve\\mod.rs",
+    36,
+    "Resolver",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\resolve\\mod.rs",
+    208,
+    "Prev",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\tree\\build.rs",
+    57,
+    "TreeBuilder",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    150,
+    "Grouping",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    172,
+    "Verdict",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    183,
+    "ShowStep",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    191,
+    "RegexMatch",
+    "<'a>",
+    "other"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\spaces.rs",
+    12,
+    "SpaceState",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-render\\src\\lib.rs",
+    117,
+    "State",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-render\\src\\paint.rs",
+    28,
+    "GradientSampler",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/typst\\crates\\typst-render\\src\\paint.rs",
+    85,
+    "TilingSampler",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/typst\\crates\\typst-svg\\src\\lib.rs",
+    202,
+    "SVGRenderer",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/typst\\crates\\typst-svg\\src\\write.rs",
+    8,
+    "SvgElem",
+    "<'a>",
+    "guard"
+   ],
+   [
+    "src/typst\\crates\\typst-svg\\src\\write.rs",
+    144,
+    "SvgFormatter",
+    "<'a, T = Vec<u8>>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    252,
+    "Expr",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    619,
+    "Space",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1040,
+    "MathAccess",
+    "<'a>",
+    "other"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1152,
+    "MathArg",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1167,
+    "MathArgItem",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1483,
+    "IntLiteralError",
+    "<'a>",
+    "error-with-borrow"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1718,
+    "ArrayItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1759,
+    "DictItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2175,
+    "Arg",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2244,
+    "Param",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2277,
+    "Pattern",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2356,
+    "DestructuringItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2394,
+    "LetBindingKind",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2657,
+    "Imports",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2699,
+    "ImportItem",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\lexer.rs",
+    15,
+    "Lexer",
+    "<'s>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\node.rs",
+    61,
+    "NodeRef",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\node.rs",
+    1067,
+    "LinkedNode",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\node.rs",
+    1420,
+    "LinkedChildren",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\path.rs",
+    414,
+    "Component",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\path.rs",
+    453,
+    "Segment",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\collection.rs",
+    118,
+    "GroupByKey",
+    "<'a, T, F>",
+    "iterator/cursor"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\defer.rs",
+    8,
+    "DeferHandle",
+    "<'a, T, F: FnOnce(&mut T)>",
+    "guard"
+   ]
+  ],
+  "mixed": [
+   [
+    "src/typst\\crates\\typst-html\\src\\encode.rs",
+    63,
+    "Writer",
+    1,
+    "builder/formatter/adapter",
+    [
+     "String"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\mathml.rs",
+    337,
+    "MathContext",
+    2,
+    "context/state",
+    [
+     "Vec<Content>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\css\\encode.rs",
+    134,
+    "CssWriter",
+    1,
+    "builder/formatter/adapter",
+    [
+     "EcoString"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-ide\\src\\complete.rs",
+    1059,
+    "CompletionContext",
+    1,
+    "context/state",
+    [
+     "Vec<Completion>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-kit\\src\\diagnostics.rs",
+    149,
+    "WorldFiles",
+    1,
+    "ecs-accessor",
+    [
+     "HashMap<FileId, Source>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-kit\\src\\downloader.rs",
+    400,
+    "ProgressReader",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Box<dyn Read>",
+     "Option<Instant>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\stack.rs",
+    128,
+    "StackLayouter",
+    1,
+    "context/state",
+    [
+     "Vec<StackItem>",
+     "Vec<Frame>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    54,
+    "Collector",
+    3,
+    "context/state",
+    [
+     "Vec<Child<'a>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    552,
+    "MultiSpill",
+    2,
+    "ir-node/record-over-input",
+    [
+     "Vec<Abs>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\compose.rs",
+    180,
+    "Composer",
+    4,
+    "context/state",
+    [
+     "Vec<Packed<FootnoteElem>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\compose.rs",
+    854,
+    "Insertions",
+    2,
+    "ir-node/record-over-input",
+    [
+     "Vec<(&'b PlacedChild<'a>, Frame)>",
+     "Vec<(&'b PlacedChild<'a>, Frame)>",
+     "Vec<Frame>",
+     "Vec<Location>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\distribute.rs",
+    83,
+    "Distributor",
+    5,
+    "context/state",
+    [
+     "Vec<Item<'a, 'b>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\mod.rs",
+    309,
+    "Work",
+    2,
+    "context/state",
+    [
+     "EcoVec<&'b PlacedChild<'a>>",
+     "EcoVec<Packed<FootnoteElem>>",
+     "EcoVec<&'a Tag>",
+     "Rc<FxHashSet<Location>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\grid\\layouter.rs",
+    27,
+    "GridLayouter",
+    1,
+    "context/state",
+    [
+     "Vec<Abs>",
+     "Vec<Vec<RowPiece>>",
+     "Vec<Rowspan>",
+     "Vec<Frame>",
+     "Vec<FinishedHeaderRowInfo>",
+     "Vec<&'a Header>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\grid\\rowspans.rs",
+    61,
+    "CellMeasurementData",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Vec<Abs>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\collect.rs",
+    266,
+    "Collector",
+    1,
+    "context/state",
+    [
+     "String",
+     "Vec<Segment<'a>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\line.rs",
+    720,
+    "Items",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Vec<(LogicalIndex, ItemEntry<'a>)>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\prepare.rs",
+    14,
+    "Preparation",
+    1,
+    "context/state",
+    [
+     "Vec<(Range, Item<'a>)>",
+     "Vec<usize>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\shaping.rs",
+    838,
+    "ShapingContext",
+    1,
+    "context/state",
+    [
+     "Vec<ShapedGlyph>",
+     "Vec<FontInstance>",
+     "Vec<rustybuzz::Feature>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\math\\mod.rs",
+    364,
+    "MathContext",
+    2,
+    "context/state",
+    [
+     "Vec<FontInstance>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\math\\shaping.rs",
+    125,
+    "ShapingContext",
+    2,
+    "context/state",
+    [
+     "Vec<FontInstance>",
+     "Vec<Glyph>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\scope.rs",
+    20,
+    "Scopes",
+    1,
+    "context/state",
+    [
+     "Vec<Scope>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    497,
+    "GroupItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Vec<MathItem<'a>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    516,
+    "MultilineItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Vec<AlignedRow<'a>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    666,
+    "TableItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Vec<Vec<AlignedRow<'a>>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    882,
+    "TextItem",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "EcoString"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    1052,
+    "SharedFenceSizing",
+    1,
+    "other",
+    [
+     "Vec<MathItem<'a>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\multiline.rs",
+    10,
+    "AlignedRow",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Vec<MathItem<'a>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    115,
+    "Preprocessed",
+    1,
+    "ir-node/record-over-input",
+    [
+     "SmallVec<[RawMathItem<'a>; 8]>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    323,
+    "MathBuffer",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "SmallVec<[RawMathItem<'a>; 8]>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\resolve.rs",
+    39,
+    "MathResolver",
+    3,
+    "context/state",
+    [
+     "Vec<RawMathItem<'a>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    812,
+    "Preparation",
+    1,
+    "context/state",
+    [
+     "Vec<PreparedBibliography<'a>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    823,
+    "PreparedBibliography",
+    1,
+    "event/result-record",
+    [
+     "Vec<Subgroup<'a>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    837,
+    "Subgroup",
+    1,
+    "ir-node/record-over-input",
+    [
+     "SmallVec<[&'a Packed<CiteElem>; 1]>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    849,
+    "PreparedCiteGroup",
+    1,
+    "event/result-record",
+    [
+     "SmallVec<[GroupPart<'a>; 1]>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\raw.rs",
+    869,
+    "ThemedHighlighter",
+    1,
+    "builder/formatter/adapter",
+    [
+     "Vec<syntect::parsing::Scope>",
+     "Vec<Content>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\color.rs",
+    369,
+    "GlyphPainter",
+    1,
+    "builder/formatter/adapter",
+    [
+     "Vec<ttf_parser::Transform>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\resolve\\mod.rs",
+    36,
+    "Resolver",
+    1,
+    "context/state",
+    [
+     "EcoVec<SourceDiagnostic>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\tree\\build.rs",
+    57,
+    "TreeBuilder",
+    1,
+    "builder/formatter/adapter",
+    [
+     "Vec<GroupId>",
+     "Vec<Break>",
+     "Vec<Unfinished>",
+     "FxHashMap<Location, SmallVec<[GroupId; 4]>>",
+     "EcoVec<SourceDiagnostic>",
+     "FxHashMap<Location, Vec<StackEntry>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    86,
+    "State",
+    4,
+    "context/state",
+    [
+     "Vec<Pair<'a>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    191,
+    "RegexMatch",
+    1,
+    "other",
+    [
+     "EcoString"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-svg\\src\\lib.rs",
+    202,
+    "SVGRenderer",
+    1,
+    "builder/formatter/adapter",
+    [
+     "Deduplicator<EcoString>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\lexer.rs",
+    15,
+    "Lexer",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Option<(EcoString, EcoVec<EcoString>)>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\node.rs",
+    1067,
+    "LinkedNode",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Option<Rc<Self>>"
+    ]
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\node.rs",
+    1420,
+    "LinkedChildren",
+    1,
+    "iterator/cursor",
+    [
+     "Rc<LinkedNode<'a>>"
+    ]
+   ]
+  ],
+  "allt": [
+   [
+    "src/typst\\crates\\typst-bundle\\src\\lib.rs",
+    232,
+    "Child",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Tag(&'a Tag), Asset(&'a Packed<AssetElem>), Document(&'a Packed<DocumentElem>, StyleChain<'a>, Locat"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-cli\\src\\info.rs",
+    450,
+    "KeyValDesc",
+    1,
+    "ir-node/record-over-input",
+    [
+     "&'static str",
+     "Value<'a>",
+     "&'static str"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-cli\\src\\info.rs",
+    476,
+    "Value",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Unset, Bool(bool), Path(&'a Path), String(&'a str),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-eval\\src\\vm.rs",
+    18,
+    "Vm",
+    1,
+    "context/state",
+    [
+     "Engine<'a>",
+     "Option<FlowEvent>",
+     "Scopes<'a>",
+     "Option<Span>",
+     "Tracked<'a, Context<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\convert.rs",
+    23,
+    "ConversionLevel",
+    1,
+    "other",
+    [
+     "Block, Inline(&'a mut SmartQuoter),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\encode.rs",
+    63,
+    "Writer",
+    1,
+    "builder/formatter/adapter",
+    [
+     "String",
+     "usize",
+     "Tracked<'a, LateLinkResolver<'a>>",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\mathml.rs",
+    337,
+    "MathContext",
+    2,
+    "context/state",
+    [
+     "&'v mut Engine<'e>",
+     "Vec<Content>",
+     "Option<EmbellishmentContext>",
+     "CssContext",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\css\\encode.rs",
+    134,
+    "CssWriter",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a mut dyn WarningSink",
+     "EcoString",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\css\\encode.rs",
+    179,
+    "CallWriter",
+    2,
+    "guard",
+    [
+     "&'b mut CssWriter<'a>",
+     "usize",
+     "Separator"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\css\\encode.rs",
+    224,
+    "CalcWriter",
+    2,
+    "guard",
+    [
+     "&'b mut CssWriter<'a>",
+     "usize",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-ide\\src\\complete.rs",
+    1059,
+    "CompletionContext",
+    1,
+    "context/state",
+    [
+     "&'a (dyn IdeWorld + 'a)",
+     "Option<&'a dyn Output>",
+     "&'a str",
+     "&'a str",
+     "&'a str",
+     "&'a LinkedNode<'a>",
+     "usize",
+     "bool",
+     "usize",
+     "Vec<Completion>",
+     "FxHashSet<u128>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-ide\\src\\matchers.rs",
+    189,
+    "NamedItem",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Var(ast::Ident<'a>), Fn(ast::Ident<'a>), Module(&'a EcoString, Span, Option<&'a Module>), Import(&'a"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-ide\\src\\matchers.rs",
+    273,
+    "DerefTarget",
+    1,
+    "other",
+    [
+     "VarAccess(LinkedNode<'a>), Callee(LinkedNode<'a>), ImportPath(LinkedNode<'a>), IncludePath(LinkedNod"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-ide\\src\\utils.rs",
+    200,
+    "Searcher",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "&'a SilentBindingGuard",
+     "usize",
+     "usize",
+     "F"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-kit\\src\\diagnostics.rs",
+    149,
+    "WorldFiles",
+    1,
+    "ecs-accessor",
+    [
+     "&'a dyn DiagnosticWorld",
+     "HashMap<FileId, Source>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-kit\\src\\downloader.rs",
+    400,
+    "ProgressReader",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Box<dyn Read>",
+     "Progress",
+     "Option<Instant>",
+     "&'p mut dyn ProgressReporter"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\lists.rs",
+    411,
+    "ItemLayouter",
+    1,
+    "context/state",
+    [
+     "&'a ItemContent",
+     "&'a ListLayouter",
+     "&'a Locator<'a>",
+     "&'a Locator<'a>",
+     "StyleChain<'a>",
+     "usize",
+     "Regions<'a>",
+     "Point",
+     "Point"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\shapes.rs",
+    144,
+    "CurveBuilder",
+    1,
+    "builder/formatter/adapter",
+    [
+     "Curve",
+     "Size",
+     "Region",
+     "StyleChain<'a>",
+     "Point",
+     "Point",
+     "Point",
+     "Point",
+     "bool",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\stack.rs",
+    36,
+    "StackLayoutChild",
+    1,
+    "context/state",
+    [
+     "&mut Engine, StyleChain, Regions"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\stack.rs",
+    128,
+    "StackLayouter",
+    1,
+    "context/state",
+    [
+     "Span",
+     "Dir",
+     "Axis",
+     "SplitLocator<'a>",
+     "StyleChain<'a>",
+     "Regions<'a>",
+     "Axes<bool>",
+     "Size",
+     "GenericSize<Abs>",
+     "Fr",
+     "Vec<StackItem>",
+     "Vec<Frame>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    54,
+    "Collector",
+    3,
+    "context/state",
+    [
+     "&'x mut Engine<'y>",
+     "&'a Bump",
+     "Size",
+     "bool",
+     "SplitLocator<'a>",
+     "Vec<Child<'a>>",
+     "ParSituation"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    354,
+    "Child",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Tag(&'a Tag), Rel(Rel<Abs>, u8), Fr(Fr, u8), Line(BumpBox<'a, LineChild>), Single(BumpBox<'a, Single"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    385,
+    "SingleChild",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Axes<FixedAlignment>",
+     "bool",
+     "bool",
+     "Option<Fr>",
+     "&'a Packed<BlockElem>",
+     "StyleChain<'a>",
+     "Locator<'a>",
+     "CachedCell<SourceResult<Frame>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    452,
+    "MultiChild",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Axes<FixedAlignment>",
+     "bool",
+     "bool",
+     "&'a Packed<BlockElem>",
+     "StyleChain<'a>",
+     "Locator<'a>",
+     "CachedCell<SourceResult<Fragment>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    552,
+    "MultiSpill",
+    2,
+    "ir-node/record-over-input",
+    [
+     "bool",
+     "&'b MultiChild<'a>",
+     "Abs",
+     "Abs",
+     "Vec<Abs>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    629,
+    "PlacedChild",
+    1,
+    "ir-node/record-over-input",
+    [
+     "FixedAlignment",
+     "Smart<Option<FixedAlignment>>",
+     "PlacementScope",
+     "bool",
+     "Abs",
+     "Axes<Rel<Abs>>",
+     "&'a Packed<PlaceElem>",
+     "StyleChain<'a>",
+     "Locator<'a>",
+     "Smart<Alignment>",
+     "CachedCell<SourceResult<Frame>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\compose.rs",
+    180,
+    "Composer",
+    4,
+    "context/state",
+    [
+     "&'x mut Engine<'y>",
+     "&'x mut Work<'a, 'b>",
+     "&'x Config<'x>",
+     "usize",
+     "Size",
+     "Insertions<'a, 'b>",
+     "Insertions<'a, 'b>",
+     "Option<Abs>",
+     "Option<std::vec::IntoIter<Frame>>",
+     "Vec<Packed<FootnoteElem>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\compose.rs",
+    854,
+    "Insertions",
+    2,
+    "ir-node/record-over-input",
+    [
+     "Vec<(&'b PlacedChild<'a>, Frame)>",
+     "Vec<(&'b PlacedChild<'a>, Frame)>",
+     "Vec<Frame>",
+     "Option<Frame>",
+     "Abs",
+     "Abs",
+     "Abs",
+     "Abs",
+     "Vec<Location>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\distribute.rs",
+    83,
+    "Distributor",
+    5,
+    "context/state",
+    [
+     "&'z mut Composer<'a, 'b, 'x, 'y>",
+     "Regions<'z>",
+     "Vec<Item<'a, 'b>>",
+     "Size",
+     "Option<Abs>",
+     "Option<DistributionSnapshot<'a, 'b>>",
+     "Option<bool>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\distribute.rs",
+    120,
+    "DistributionSnapshot",
+    2,
+    "ir-node/record-over-input",
+    [
+     "Work<'a, 'b>",
+     "usize",
+     "Size"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\distribute.rs",
+    127,
+    "Item",
+    2,
+    "ir-node/record-over-input",
+    [
+     "Tag(&'a Tag), Abs(Abs, u8), Fr(Fr, u8, Option<&'b SingleChild<'a>>), Frame(Frame, Axes<FixedAlignmen"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\mod.rs",
+    309,
+    "Work",
+    2,
+    "context/state",
+    [
+     "&'b [Child<'a>]",
+     "Option<MultiSpill<'a, 'b>>",
+     "EcoVec<&'b PlacedChild<'a>>",
+     "EcoVec<Packed<FootnoteElem>>",
+     "Option<std::vec::IntoIter<Frame>>",
+     "EcoVec<&'a Tag>",
+     "Rc<FxHashSet<Location>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\mod.rs",
+    385,
+    "Config",
+    1,
+    "context/state",
+    [
+     "FlowMode",
+     "StyleChain<'x>",
+     "ColumnConfig",
+     "FootnoteConfig",
+     "Option<LineNumberConfig>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\grid\\layouter.rs",
+    27,
+    "GridLayouter",
+    1,
+    "context/state",
+    [
+     "&'a CellGrid",
+     "Regions<'a>",
+     "FxHashMap<Axes<usize>, Locator<'a>>",
+     "StyleChain<'a>",
+     "Vec<Abs>",
+     "Abs",
+     "Vec<Vec<RowPiece>>",
+     "usize",
+     "Vec<Rowspan>",
+     "Current",
+     "Vec<Frame>",
+     "Vec<FinishedHeaderRowInfo>",
+     "bool",
+     "Vec<&'a Header>",
+     "&'a [Repeatable<Header>]",
+     "&'a [Repeatable<Header>]",
+     "RowState",
+     "Span"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\grid\\rowspans.rs",
+    61,
+    "CellMeasurementData",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Abs",
+     "Abs",
+     "Option<&'layouter [Abs]>",
+     "Vec<Abs>",
+     "Abs",
+     "Option<Abs>",
+     "Abs",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\grid\\rowspans.rs",
+    1006,
+    "RowspanSimulator",
+    1,
+    "context/state",
+    [
+     "usize",
+     "Regions<'a>",
+     "Abs",
+     "Abs",
+     "bool",
+     "Abs",
+     "Abs",
+     "Abs"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\collect.rs",
+    31,
+    "Item",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Text(ShapedText<'a>), Absolute(Abs, bool), Indent(Abs), Fractional(Fr, Option<(&'a Packed<BoxElem>, "
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\collect.rs",
+    114,
+    "Segment",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Text(usize, StyleChain<'a>), Item(Item<'a>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\collect.rs",
+    266,
+    "Collector",
+    1,
+    "context/state",
+    [
+     "String",
+     "Vec<Segment<'a>>",
+     "SpanMapper"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\line.rs",
+    32,
+    "Line",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Items<'a>",
+     "Abs",
+     "bool",
+     "Option<Dash>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\line.rs",
+    720,
+    "Items",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Vec<(LogicalIndex, ItemEntry<'a>)>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\line.rs",
+    876,
+    "ItemEntry",
+    1,
+    "entry/handle-into-container",
+    [
+     "Ref(&'a Item<'a>), Box(Box<Item<'a>>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\linebreak.rs",
+    254,
+    "Entry",
+    1,
+    "entry/handle-into-container",
+    [
+     "usize",
+     "Cost",
+     "Line<'a>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\prepare.rs",
+    14,
+    "Preparation",
+    1,
+    "context/state",
+    [
+     "&'a str",
+     "&'a Config",
+     "Option<BidiInfo<'a>>",
+     "Vec<(Range, Item<'a>)>",
+     "Vec<usize>",
+     "SpanMapper"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\shaping.rs",
+    38,
+    "ShapedText",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "usize",
+     "&'a str",
+     "Dir",
+     "Lang",
+     "Option<Region>",
+     "StyleChain<'a>",
+     "FontVariant",
+     "Glyphs<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\shaping.rs",
+    67,
+    "Glyphs",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Cow<'a, [ShapedGlyph]>",
+     "Range"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\shaping.rs",
+    838,
+    "ShapingContext",
+    1,
+    "context/state",
+    [
+     "Tracked<'a, dyn World + 'a>",
+     "Vec<ShapedGlyph>",
+     "Vec<FontInstance>",
+     "StyleChain<'a>",
+     "Abs",
+     "FontVariant",
+     "Vec<rustybuzz::Feature>",
+     "FontVariations",
+     "bool",
+     "Dir",
+     "Option<ShiftSettings>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\math\\mod.rs",
+    364,
+    "MathContext",
+    2,
+    "context/state",
+    [
+     "&'v mut Engine<'e>",
+     "Region",
+     "Vec<FontInstance>",
+     "MathRun"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\math\\shaping.rs",
+    125,
+    "ShapingContext",
+    2,
+    "context/state",
+    [
+     "Tracked<'a, dyn World + 'a>",
+     "Vec<FontInstance>",
+     "FontVariant",
+     "&'b [Feature]",
+     "&'b FontVariations",
+     "Language",
+     "bool",
+     "Vec<Glyph>",
+     "Option<FontInstance>",
+     "Abs"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\pages\\collect.rs",
+    8,
+    "Item",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Run(&'a [Pair<'a>], StyleChain<'a>, Locator<'a>), Tags(&'a [Pair<'a>]), Parity(Parity, StyleChain<'a"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\engine.rs",
+    18,
+    "Engine",
+    1,
+    "context/state",
+    [
+     "Tracked<'a, dyn World + 'a>",
+     "&'a LazyHash<Library>",
+     "Protected<Tracked<'a, dyn Introspector + 'a>>",
+     "Tracked<'a, Traced>",
+     "TrackedMut<'a, Sink>",
+     "Route<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\engine.rs",
+    263,
+    "Route",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Option<Tracked<'a, Self, <Route<'static> as Track>::Call>>",
+     "Option<FileId>",
+     "usize",
+     "AtomicUsize"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\routines.rs",
+    124,
+    "SpanMode",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Uniform(Span), Mapped { id: FileId, mapper: &'a RangeMapper, mapper_error_span: Span, },"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\routines.rs",
+    152,
+    "RealizationKind",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Bundle, Document { info: &'a mut DocumentInfo, options: &'a mut DocumentFormatOptions }, Fragment { "
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\context.rs",
+    15,
+    "Context",
+    1,
+    "context/state",
+    [
+     "Option<Location>",
+     "Option<StyleChain<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\scope.rs",
+    20,
+    "Scopes",
+    1,
+    "context/state",
+    [
+     "Scope",
+     "Vec<Scope>",
+     "Option<&'a Library>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\scope.rs",
+    293,
+    "NormalBindingGuard",
+    2,
+    "guard",
+    [
+     "&'x mut Engine<'y>",
+     "Span"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\styles.rs",
+    578,
+    "StyleChain",
+    1,
+    "ir-node/record-over-input",
+    [
+     "&'a [LazyHash<Style>]",
+     "Option<&'a Self>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\styles.rs",
+    840,
+    "Entries",
+    1,
+    "iterator/cursor",
+    [
+     "std::slice::Iter<'a, LazyHash<Style>>",
+     "Links<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\styles.rs",
+    860,
+    "Links",
+    1,
+    "iterator/cursor",
+    [
+     "Option<StyleChain<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\introspection\\convergence.rs",
+    213,
+    "History",
+    1,
+    "ir-node/record-over-input",
+    [
+     "[(&'a dyn Introspector, T); INSTANCES]"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\introspection\\locator.rs",
+    153,
+    "Locator",
+    1,
+    "context/state",
+    [
+     "u128",
+     "Option<&'a LocatorLink<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\introspection\\locator.rs",
+    242,
+    "SplitLocator",
+    1,
+    "iterator/cursor",
+    [
+     "u128",
+     "Option<&'a LocatorLink<'a>>",
+     "FxHashMap<u128, usize>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\introspection\\locator.rs",
+    341,
+    "LocatorLink",
+    1,
+    "context/state",
+    [
+     "LinkKind<'a>",
+     "OnceLock<Resolved>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\introspection\\locator.rs",
+    349,
+    "LinkKind",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Outer(Tracked<'a, Locator<'a>, <Locator<'static> as Track>::Call>), Measure(Location, Span),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\layout\\regions.rs",
+    41,
+    "Regions",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Size",
+     "Axes<bool>",
+     "Abs",
+     "&'a [Abs]",
+     "Option<Abs>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\layout\\grid\\resolve.rs",
+    941,
+    "CellGridResolver",
+    2,
+    "context/state",
+    [
+     "Axes<&'a [Sizing]>",
+     "Axes<&'a [Sizing]>",
+     "&'a LooselySpanned<Celled<Option<Paint>>>",
+     "&'a LooselySpanned<Celled<Smart<Alignment>>>",
+     "&'a LooselySpanned<Celled<Sides<Option<Rel<Length>>>>>",
+     "&'a LooselySpanned<ResolvedCelled<Sides<GridStroke>>>",
+     "&'a mut Engine<'b>",
+     "StyleChain<'a>",
+     "Span"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    26,
+    "RawMathItem",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Item(MathItem<'a>), Linebreak, Align,"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    64,
+    "MathItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Component(MathComponent<'a>), Spacing(Length, Abs, bool), Space, Tag(Tag),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    369,
+    "MathComponent",
+    1,
+    "ir-node/record-over-input",
+    [
+     "MathKind<'a>",
+     "MathProperties",
+     "StyleChain<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    382,
+    "MathKind",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Group(GroupItem<'a>), Multiline(MultilineItem<'a>), Radical(Box<RadicalItem<'a>>), Fenced(Box<Fenced"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    497,
+    "GroupItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Vec<MathItem<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    516,
+    "MultilineItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Vec<AlignedRow<'a>>",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    543,
+    "RadicalItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "MathItem<'a>",
+     "Option<MathItem<'a>>",
+     "MathItem<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    571,
+    "FencedItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Option<MathItem<'a>>",
+     "Option<MathItem<'a>>",
+     "FencedBody<'a>",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    607,
+    "FractionItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "MathItem<'a>",
+     "MathItem<'a>",
+     "bool",
+     "Em"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    637,
+    "SkewedFractionItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "MathItem<'a>",
+     "MathItem<'a>",
+     "MathItem<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    666,
+    "TableItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Vec<Vec<AlignedRow<'a>>>",
+     "Axes<Rel<Abs>>",
+     "Option<Augment<Abs>>",
+     "FixedAlignment",
+     "LeftRightAlternator"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    699,
+    "ScriptsItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "MathItem<'a>",
+     "Option<MathItem<'a>>",
+     "Option<MathItem<'a>>",
+     "Option<MathItem<'a>>",
+     "Option<MathItem<'a>>",
+     "Option<MathItem<'a>>",
+     "Option<MathItem<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    746,
+    "AccentItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "MathItem<'a>",
+     "MathItem<'a>",
+     "Position",
+     "bool",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    787,
+    "CancelItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "MathItem<'a>",
+     "Rel<Abs>",
+     "FixedStroke",
+     "bool",
+     "bool",
+     "bool",
+     "LooselySpanned<Smart<CancelAngle>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    835,
+    "LineItem",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "MathItem<'a>",
+     "Position"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    882,
+    "TextItem",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "EcoString",
+     "Locator<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    977,
+    "BoxItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "&'a Packed<BoxElem>",
+     "Locator<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    1001,
+    "MathmlItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "&'a Content",
+     "Option<MathItem<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    1025,
+    "ExternalItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "&'a Content",
+     "Locator<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    1052,
+    "SharedFenceSizing",
+    1,
+    "other",
+    [
+     "Vec<MathItem<'a>>",
+     "Cell<Option<Abs>>",
+     "StyleChain<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    1085,
+    "FencedBody",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Owned(MathItem<'a>), Shared { index: usize, sizing: Rc<SharedFenceSizing<'a>> },"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\multiline.rs",
+    10,
+    "AlignedRow",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Vec<MathItem<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    13,
+    "GroupResult",
+    1,
+    "event/result-record",
+    [
+     "Flat(Vec<MathItem<'a>>), Multiline(Vec<AlignedRow<'a>>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    78,
+    "TableCellResult",
+    1,
+    "event/result-record",
+    [
+     "AlignedRow<'a>",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    115,
+    "Preprocessed",
+    1,
+    "ir-node/record-over-input",
+    [
+     "SmallVec<[RawMathItem<'a>; 8]>",
+     "bool",
+     "bool",
+     "u32"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    323,
+    "MathBuffer",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "SmallVec<[RawMathItem<'a>; 8]>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\resolve.rs",
+    39,
+    "MathResolver",
+    3,
+    "context/state",
+    [
+     "&'v mut Engine<'e>",
+     "SplitLocator<'a>",
+     "&'a Arenas",
+     "Vec<RawMathItem<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\resolve.rs",
+    436,
+    "AttachmentList",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Node { data: Cell<Option<Content>>, outer: &'a AttachmentList<'a>, }, End,"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    812,
+    "Preparation",
+    1,
+    "context/state",
+    [
+     "Vec<PreparedBibliography<'a>>",
+     "FxHashMap<Location, SourceResult<PreparedCiteGroup<'a>>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    823,
+    "PreparedBibliography",
+    1,
+    "event/result-record",
+    [
+     "&'a Packed<BibliographyElem>",
+     "Vec<Subgroup<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    837,
+    "Subgroup",
+    1,
+    "ir-node/record-over-input",
+    [
+     "&'a Packed<CiteGroup>",
+     "SmallVec<[&'a Packed<CiteElem>; 1]>",
+     "&'a CslStyle"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    849,
+    "PreparedCiteGroup",
+    1,
+    "event/result-record",
+    [
+     "SmallVec<[GroupPart<'a>; 1]>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    852,
+    "GroupPart",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Content(&'a Content), Subgroup(BibIndex, SubgroupIndex),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    1388,
+    "ShowCtx",
+    1,
+    "context/state",
+    [
+     "Tracked<'a, dyn World + 'a>",
+     "Span",
+     "&'a dyn Fn(usize) -> Option<Content>, link: &'a dyn Fn(usize) -> Option<Location>,"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\link.rs",
+    534,
+    "AnchorGenerator",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a dyn Introspector",
+     "usize",
+     "FxHashMap<Label, usize>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\link.rs",
+    671,
+    "LateLinkResolver",
+    1,
+    "context/state",
+    [
+     "Option<&'a VirtualPath>",
+     "&'a dyn Introspector"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\item.rs",
+    120,
+    "TextItemView",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "&'a TextItem",
+     "Range<usize>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\raw.rs",
+    869,
+    "ThemedHighlighter",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a str",
+     "LinkedNode<'a>",
+     "synt::Highlighter<'a>",
+     "Vec<syntect::parsing::Scope>",
+     "Vec<Content>",
+     "Range<usize>",
+     "usize",
+     "StyleFn<'a>",
+     "LineFn<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\smartquote.rs",
+    190,
+    "SmartQuotes",
+    1,
+    "other",
+    [
+     "&'s str",
+     "&'s str",
+     "&'s str",
+     "&'s str"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\color.rs",
+    331,
+    "ColrBuilder",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a mut String"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\color.rs",
+    369,
+    "GlyphPainter",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a ttf_parser::Face<'a>",
+     "&'a mut xmlwriter::XmlWriter",
+     "&'a mut String",
+     "usize",
+     "usize",
+     "u16",
+     "ttf_parser::Transform",
+     "ttf_parser::Transform",
+     "Vec<ttf_parser::Transform>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\metrics.rs",
+    422,
+    "TextEdgeBounds",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Zero, Glyph(u16), Frame(&'a Frame),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\variations.rs",
+    85,
+    "StandardAxes",
+    1,
+    "other",
+    [
+     "Option<&'a FontAxis>",
+     "Option<&'a FontAxis>",
+     "Option<&'a FontAxis>",
+     "Option<&'a FontAxis>",
+     "Option<&'a FontAxis>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\visualize\\image\\svg.rs",
+    260,
+    "FontResolver",
+    1,
+    "context/state",
+    [
+     "&'a FontBook",
+     "Tracked<'a, dyn World + 'a>",
+     "&'a [&'a str]",
+     "FxHashMap<usize, Option<fontdb::ID>>",
+     "FxHashMap<fontdb::ID, Font>",
+     "SipHasher13"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\visualize\\image\\svg.rs",
+    414,
+    "ImageResolver",
+    1,
+    "context/state",
+    [
+     "Tracked<'a, dyn World + 'a>",
+     "Option<FileId>",
+     "Option<LoadError>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\convert.rs",
+    281,
+    "GlobalContext",
+    1,
+    "context/state",
+    [
+     "FxHashMap<FontInstance, krilla::text::Font>",
+     "FxHashMap<krilla::text::Font, FontInstance>",
+     "FxHashMap<krilla::image::Image, Span>",
+     "FxHashSet<Span>",
+     "&'a PagedDocument",
+     "&'a PdfOptions<Complete>",
+     "Option<Tracked<'a, LateLinkResolver<'a>>>",
+     "FxHashMap<Location, NamedDestination>",
+     "PageIndexConverter",
+     "Tags"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\mod.rs",
+    176,
+    "TagHandle",
+    2,
+    "guard",
+    [
+     "&'b mut Surface<'a>",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\resolve\\mod.rs",
+    36,
+    "Resolver",
+    1,
+    "context/state",
+    [
+     "&'a PdfOptions<Complete>",
+     "&'a Ctx",
+     "&'a IdVec<Group>",
+     "&'a mut TagStorage",
+     "&'a mut Annotations",
+     "Option<NonZeroU16>",
+     "bool",
+     "EcoVec<SourceDiagnostic>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\resolve\\mod.rs",
+    208,
+    "Prev",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Children(&'a [kt::Identifier]), Group(kt::TagGroup),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\tree\\build.rs",
+    57,
+    "TreeBuilder",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a PdfOptions<Complete>",
+     "Vec<GroupId>",
+     "Vec<Break>",
+     "Vec<Unfinished>",
+     "Groups",
+     "Ctx",
+     "FxHashMap<Location, SmallVec<[GroupId; 4]>>",
+     "EcoVec<SourceDiagnostic>",
+     "TagStack",
+     "FxHashMap<Location, Vec<StackEntry>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    86,
+    "State",
+    4,
+    "context/state",
+    [
+     "RealizationKind<'x>",
+     "&'x mut Engine<'y>",
+     "&'x mut SplitLocator<'z>",
+     "&'a Arenas",
+     "Vec<Pair<'a>>",
+     "&'x [&'x GroupingRule]",
+     "ArrayVec<Grouping<'x>, MAX_GROUP_NESTING>",
+     "bool",
+     "bool",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    150,
+    "Grouping",
+    1,
+    "context/state",
+    [
+     "usize",
+     "bool",
+     "bool",
+     "&'a GroupingRule"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    164,
+    "Grouped",
+    5,
+    "ir-node/record-over-input",
+    [
+     "&'s mut State<'a, 'x, 'y, 'z>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    172,
+    "Verdict",
+    1,
+    "event/result-record",
+    [
+     "bool",
+     "Styles",
+     "Option<ShowStep<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    183,
+    "ShowStep",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Recipe(&'a Recipe, RecipeIndex), Builtin(NativeShowRule),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    191,
+    "RegexMatch",
+    1,
+    "other",
+    [
+     "usize",
+     "EcoString",
+     "StyleChain<'a>",
+     "RecipeIndex",
+     "&'a Recipe"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\spaces.rs",
+    12,
+    "SpaceState",
+    1,
+    "context/state",
+    [
+     "Destructive, Supportive { text: &'a str }, Space { prev_text: &'a str, had_newline: bool },"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-render\\src\\lib.rs",
+    117,
+    "State",
+    1,
+    "context/state",
+    [
+     "sk::Transform",
+     "sk::Transform",
+     "Option<&'a sk::Mask>",
+     "f32",
+     "Size"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-render\\src\\paint.rs",
+    28,
+    "GradientSampler",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a Gradient",
+     "Size",
+     "sk::Transform"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-render\\src\\paint.rs",
+    85,
+    "TilingSampler",
+    1,
+    "builder/formatter/adapter",
+    [
+     "Size",
+     "sk::Transform",
+     "&'a sk::Pixmap",
+     "f32"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-svg\\src\\lib.rs",
+    202,
+    "SVGRenderer",
+    1,
+    "builder/formatter/adapter",
+    [
+     "Option<Tracked<'a, LateLinkResolver<'a>>>",
+     "Deduplicator<Option<RenderedGlyph>>",
+     "Deduplicator<EcoString>",
+     "Deduplicator<(Gradient, Ratio)>",
+     "Deduplicator<GradientRef>",
+     "Deduplicator<SVGSubGradient>",
+     "Deduplicator<Tiling>",
+     "Deduplicator<TilingRef>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-svg\\src\\write.rs",
+    8,
+    "SvgElem",
+    1,
+    "guard",
+    [
+     "&'a mut XmlWriter"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-svg\\src\\write.rs",
+    57,
+    "LazySvgElem",
+    2,
+    "guard",
+    [
+     "&'b mut SvgElem<'a>",
+     "bool",
+     "&'static str"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-svg\\src\\write.rs",
+    144,
+    "SvgFormatter",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a mut T"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    252,
+    "Expr",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Text(Text<'a>), Space(Space<'a>), Linebreak(Linebreak<'a>), Parbreak(Parbreak<'a>), Escape(Escape<'a"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    619,
+    "Space",
+    1,
+    "ir-node/record-over-input",
+    [
+     "&'a SyntaxNode"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1040,
+    "MathAccess",
+    1,
+    "other",
+    [
+     "MathIdent(MathIdent<'a>), MathFieldAccess(MathFieldAccess<'a>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1152,
+    "MathArg",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Arg<'a>",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1167,
+    "MathArgItem",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Arg(Arg<'a>), Space(Space<'a>), Comma(char, &'a SyntaxNode), Semicolon(char, &'a SyntaxNode), LeftPa"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1483,
+    "IntLiteralError",
+    1,
+    "error-with-borrow",
+    [
+     "PosOverflow { base: Option<NonDecimalBase>, max_plus_one: bool }, InvalidDigit(NonDecimalBase, &'a s"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1718,
+    "ArrayItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Pos(Expr<'a>), Spread(Spread<'a>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1759,
+    "DictItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Named(Named<'a>), Keyed(Keyed<'a>), Spread(Spread<'a>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2175,
+    "Arg",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Pos(Expr<'a>), Named(Named<'a>), Spread(Spread<'a>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2244,
+    "Param",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Pos(Pattern<'a>), Named(Named<'a>), Spread(Spread<'a>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2277,
+    "Pattern",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Normal(Expr<'a>), Placeholder(Underscore<'a>), Parenthesized(Parenthesized<'a>), Destructuring(Destr"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2356,
+    "DestructuringItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Pattern(Pattern<'a>), Named(Named<'a>), Spread(Spread<'a>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2394,
+    "LetBindingKind",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Normal(Pattern<'a>), Closure(Ident<'a>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2657,
+    "Imports",
+    1,
+    "context/state",
+    [
+     "Wildcard, Items(ImportItems<'a>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    2699,
+    "ImportItem",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Simple(ImportItemPath<'a>), Renamed(RenamedImportItem<'a>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\lexer.rs",
+    15,
+    "Lexer",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Scanner<'s>",
+     "SyntaxMode",
+     "Option<(EcoString, EcoVec<EcoString>)>"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\node.rs",
+    61,
+    "NodeRef",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Leaf(&'a EcoString), Inner(&'a Arc<InnerNode>), Error(&'a Arc<ErrorNode>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\node.rs",
+    1067,
+    "LinkedNode",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "&'a SyntaxNode",
+     "Option<Rc<Self>>",
+     "usize",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\node.rs",
+    1420,
+    "LinkedChildren",
+    1,
+    "iterator/cursor",
+    [
+     "Rc<LinkedNode<'a>>",
+     "std::iter::Enumerate<std::slice::Iter<'a, SyntaxNode>>",
+     "usize",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\path.rs",
+    414,
+    "Component",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Root, Current, Parent, Normal(Segment<'a>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\path.rs",
+    453,
+    "Segment",
+    1,
+    "ir-node/record-over-input",
+    [
+     "&'a str"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\collection.rs",
+    118,
+    "GroupByKey",
+    1,
+    "iterator/cursor",
+    [
+     "&'a [T]",
+     "F"
+    ],
+    "struct"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\defer.rs",
+    8,
+    "DeferHandle",
+    1,
+    "guard",
+    [
+     "&'a mut T",
+     "Option<F>"
+    ],
+    "struct"
+   ]
+  ],
+  "copy_names": [
+   "Abs",
+   "AbsUnit",
+   "Accent",
+   "Action",
+   "Alignment",
+   "Angle",
+   "AngleUnit",
+   "Arg",
+   "ArrayItem",
+   "ArtifactKind",
+   "Assoc",
+   "AttachedFileRelationship",
+   "AutoValue",
+   "Axes",
+   "Axis",
+   "AxisValue",
+   "BareImportError",
+   "BaselinePos",
+   "BibIndex",
+   "BinOp",
+   "Binding",
+   "Break",
+   "BreakOpportunity",
+   "BreakPriority",
+   "Breakpoint",
+   "Case",
+   "Category",
+   "CitationForm",
+   "CloseMode",
+   "Cmyk",
+   "Complete",
+   "Component",
+   "Corner",
+   "Corners",
+   "CssContext",
+   "Dash",
+   "Datetime",
+   "Decimal",
+   "DedupId",
+   "DefSite",
+   "Delimiter",
+   "DelimiterPair",
+   "Depth",
+   "Derived",
+   "DestructuringItem",
+   "DiagSpan",
+   "Diagnosis",
+   "DiagnosticFormat",
+   "DictItem",
+   "Dir",
+   "Display",
+   "DocumentFormat",
+   "Duration",
+   "Element",
+   "Em",
+   "Email",
+   "Encoding",
+   "EncodingError",
+   "Endianness",
+   "EscapedChar",
+   "EventKind",
+   "Exception",
+   "ExchangeFormat",
+   "Expr",
+   "Feature",
+   "Field",
+   "FieldAccessError",
+   "FileId",
+   "FillRule",
+   "FirstLineIndent",
+   "FixedAlignment",
+   "FlowMode",
+   "FontFlags",
+   "FontStretch",
+   "FontStyle",
+   "FontVariant",
+   "FontWeight",
+   "Fr",
+   "FracStyle",
+   "FragmentKind",
+   "FrameKind",
+   "FrameParent",
+   "GenericSize",
+   "GradientKind",
+   "GradientSampler",
+   "GroupingEffect",
+   "HAlignment",
+   "HtmlAttr",
+   "HtmlTag",
+   "HueColorSpace",
+   "ImageScaling",
+   "ImportItem",
+   "Imports",
+   "Inherit",
+   "IntLiteralError",
+   "JustificationLimits",
+   "Kind",
+   "Label",
+   "Lang",
+   "Length",
+   "Limits",
+   "Line",
+   "LineCap",
+   "LineCol",
+   "LineJoin",
+   "LineMetrics",
+   "LineNumberingScope",
+   "LinePosition",
+   "Linebreaks",
+   "LoadSource",
+   "Locale",
+   "LocatedGroup",
+   "Location",
+   "LocationKey",
+   "LogicalIndex",
+   "ManualPageCounter",
+   "Mapping",
+   "Margin",
+   "MathAccess",
+   "MathArg",
+   "MathArgItem",
+   "MathConstants",
+   "MathProperties",
+   "MathShift",
+   "MathSize",
+   "MathStyle",
+   "Migration",
+   "ModeAfter",
+   "NativeShowRule",
+   "NodePosition",
+   "NonDecimalBase",
+   "NoneValue",
+   "OuterHAlignment",
+   "OuterVAlignment",
+   "PageRange",
+   "PagedFormat",
+   "PagedPosition",
+   "Paper",
+   "ParSituation",
+   "Param",
+   "Parity",
+   "Partial",
+   "PathError",
+   "Pattern",
+   "PicoStr",
+   "PixelEncoding",
+   "PixelFormat",
+   "PlacementScope",
+   "Point",
+   "Position",
+   "PositiveF64",
+   "ProcessColor",
+   "ProcessColorSpace",
+   "Protected",
+   "Quadrant",
+   "RasterFormat",
+   "Ratio",
+   "RatioOrAngle",
+   "RecipeIndex",
+   "Rect",
+   "RefForm",
+   "Region",
+   "Regions",
+   "Rel",
+   "RelativeTo",
+   "Resolved",
+   "ResolvedPicoStr",
+   "ResolvedPicoStrInner",
+   "ResolvedScript",
+   "ResolvedTextAttrs",
+   "ResolvedTextDeco",
+   "RowGroupKind",
+   "RowType",
+   "Scalar",
+   "ScaleAmount",
+   "ScriptKind",
+   "ScriptMetrics",
+   "Segment",
+   "Separator",
+   "Settable",
+   "Severity",
+   "ShapeKind",
+   "ShiftSettings",
+   "Side",
+   "Sides",
+   "Since",
+   "Sizing",
+   "Smallcaps",
+   "Smart",
+   "Space",
+   "SpaceAction",
+   "SpaceState",
+   "Spacing",
+   "Span",
+   "SpanNumber",
+   "Spanned",
+   "SpecificAlignment",
+   "StackEntry",
+   "StandardAxes",
+   "State",
+   "Stretch",
+   "StretchInfo",
+   "StrokePriority",
+   "StyleChain",
+   "SubRange",
+   "SubgroupIndex",
+   "SyntaxKind",
+   "SyntaxMode",
+   "SyntaxSet",
+   "TableCellKind",
+   "TableHeaderScope",
+   "Tag",
+   "TagFlags",
+   "Target",
+   "Telephone",
+   "TextDecoKind",
+   "TextEdgeBounds",
+   "TextParams",
+   "TilingRef",
+   "TilingSampler",
+   "Timestamp",
+   "Timezone",
+   "Transform",
+   "Type",
+   "TypstVersion",
+   "UnOp",
+   "Unfinished",
+   "Unit",
+   "Unnumberable",
+   "UrlContactScheme",
+   "VAlignment",
+   "VectorFormat",
+   "VerticalFontMetric",
+   "WebImageFormat",
+   "Whitespace",
+   "WritingScript"
+  ],
+  "one_ref": [
+   [
+    "src/typst\\crates\\typst-eval\\src\\access.rs",
+    11,
+    "access",
+    "self, vm: &'a mut Vm",
+    "SourceResult<&'a mut Value>"
+   ],
+   [
+    "src/typst\\crates\\typst-eval\\src\\access.rs",
+    15,
+    "access",
+    "self, vm: &'a mut Vm",
+    "SourceResult<&'a mut Value>"
+   ],
+   [
+    "src/typst\\crates\\typst-eval\\src\\access.rs",
+    30,
+    "access",
+    "self, vm: &'a mut Vm",
+    "SourceResult<&'a mut Value>"
+   ],
+   [
+    "src/typst\\crates\\typst-eval\\src\\access.rs",
+    45,
+    "access",
+    "self, vm: &'a mut Vm",
+    "SourceResult<&'a mut Value>"
+   ],
+   [
+    "src/typst\\crates\\typst-eval\\src\\access.rs",
+    51,
+    "access",
+    "self, vm: &'a mut Vm",
+    "SourceResult<&'a mut Value>"
+   ],
+   [
+    "src/typst\\crates\\typst-eval\\src\\access.rs",
+    57,
+    "access",
+    "self, vm: &'a mut Vm",
+    "SourceResult<&'a mut Value>"
+   ],
+   [
+    "src/typst\\crates\\typst-eval\\src\\access.rs",
+    76,
+    "access_dict",
+    "vm: &'a mut Vm, access: ast::FieldAccess,",
+    "SourceResult<&'a mut Dict>"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\encode.rs",
+    292,
+    "find_closing_tag",
+    "text: &str, tag: HtmlTag",
+    "Option<&str>"
+   ],
+   [
+    "src/typst\\crates\\typst-ide\\src\\matchers.rs",
+    229,
+    "deref_target",
+    "node: LinkedNode<'_>",
+    "Option<DerefTarget<'_>>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\block.rs",
+    374,
+    "distribute",
+    "height: Abs, mut regions: Regions, buf: &'a mut SmallVec<[Abs; 2]>,",
+    "(Abs, &'a mut [Abs])"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    66,
+    "run",
+    "mut self, children: &[Pair<'a>], mode: FlowMode,",
+    "SourceResult<Vec<Child<'a>>>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\mod.rs",
+    243,
+    "configuration",
+    "shared: StyleChain<'x>, regions: Regions, column: ColumnOptions, mode: FlowMode,",
+    "Config<'x>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\grid\\lines.rs",
+    81,
+    "generate_line_segments",
+    "grid: &'grid CellGrid, tracks: I, index: usize, lines: L, line_stroke_at_track: F,",
+    "impl Iterator<Item = LineSegment> + 'grid"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\math\\fragment\\glyph.rs",
+    553,
+    "glyph_construction",
+    "font: &FontInstance, id: GlyphId, axis: Axis,",
+    "Option<GlyphConstruction<'_>>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\math\\fragment\\glyph.rs",
+    713,
+    "parts",
+    "assembly: GlyphAssembly<'_>, repeat: usize,",
+    "impl Iterator<Item = GlyphPart> + '_"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\packed.rs",
+    28,
+    "from_ref",
+    "content: &Content",
+    "Option<&Self>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\packed.rs",
+    39,
+    "from_mut",
+    "content: &mut Content",
+    "Option<&mut Self>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    874,
+    "create",
+    "count: usize, styles: StyleChain<'_>",
+    "MathItem<'_>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    916,
+    "create",
+    "text: EcoString, styles: StyleChain<'_>, span: Span,",
+    "MathItem<'_>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    952,
+    "create",
+    "text: EcoString, styles: StyleChain<'_>, span: Span,",
+    "MathItem<'_>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\multiline.rs",
+    113,
+    "split_at_align",
+    "items: I, styles: StyleChain<'a>",
+    "AlignedRow<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    29,
+    "process_group",
+    "items: I, styles: StyleChain<'a>, closing: bool, pad: bool, split: bool,",
+    "GroupResult<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    86,
+    "process_table_cell",
+    "items: I, styles: StyleChain<'a>,",
+    "TableCellResult<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\shift.rs",
+    190,
+    "read_metrics",
+    "self, font_metrics: &FontMetrics",
+    "&ScriptMetrics"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\info.rs",
+    54,
+    "iter",
+    "data: &[u8]",
+    "impl Iterator<Item = FontInfo> + '_"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\info.rs",
+    209,
+    "typographic_family",
+    "mut family: &str",
+    "&str"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    1014,
+    "to_tag",
+    "(c, _): &Pair<'a>",
+    "Option<&'a Packed<TagElem>>"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    1523,
+    "repack",
+    "buf: &[Pair<'a>]",
+    "(Content, StyleChain<'a>)"
+   ],
+   [
+    "src/typst\\crates\\typst-render\\src\\lib.rs",
+    168,
+    "with_mask",
+    "self, mask: Option<&'a sk::Mask>",
+    "State<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-svg\\src\\lib.rs",
+    452,
+    "svg_header",
+    "xml: &mut XmlWriter, size: Size",
+    "SvgElem<'_>"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\ast.rs",
+    1516,
+    "strip_prefix",
+    "text: &str",
+    "(Option<Self>, &str)"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\lexer.rs",
+    244,
+    "raw_lang_tag",
+    "s: &mut Scanner<'a>",
+    "(Option<&'a str>, Option<usize>)"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\lexer.rs",
+    842,
+    "link_prefix",
+    "text: &str",
+    "(&str, bool)"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\lexer.rs",
+    878,
+    "split_newlines",
+    "text: &str",
+    "Vec<&str>"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\lines.rs",
+    252,
+    "lines_from",
+    "byte_offset: usize, utf16_offset: usize, text: &str,",
+    "impl Iterator<Item = Line> + '_"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\path.rs",
+    431,
+    "components",
+    "path: &str",
+    "impl Iterator<Item = Result<Component<'_>, PathError>>"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\path.rs",
+    457,
+    "new",
+    "segment: &'a str",
+    "Result<Self, &'a str>"
+   ]
+  ],
+  "static": [
+   [
+    "src/typst\\crates\\typst-cli\\src\\info.rs",
+    19,
+    "Info",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-cli\\src\\info.rs",
+    42,
+    "Build",
+    "Option<&'static str>"
+   ],
+   [
+    "src/typst\\crates\\typst-cli\\src\\info.rs",
+    56,
+    "Platform",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-cli\\src\\info.rs",
+    56,
+    "Platform",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\css\\encode.rs",
+    117,
+    "Property",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-ide\\src\\docs.rs",
+    52,
+    "Docs",
+    "Native(&'static str), Comment(EcoString),"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\diag.rs",
+    552,
+    "Tracepoint",
+    "Context, Process(&'static str), Call(Option<EcoString>), Show(EcoString), Import(EcoString), Include"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\cast.rs",
+    296,
+    "CastInfo",
+    "Any, Value(Value, &'static str), Type(Type), Union(Vec<Self>),"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\func.rs",
+    702,
+    "NativeFuncData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\func.rs",
+    702,
+    "NativeFuncData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\func.rs",
+    702,
+    "NativeFuncData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\func.rs",
+    702,
+    "NativeFuncData",
+    "&'static [&'static str]"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\func.rs",
+    756,
+    "NativeParamInfo",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\func.rs",
+    756,
+    "NativeParamInfo",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\symbol.rs",
+    54,
+    "SymbolInner",
+    "Single(&'static str), Complex(&'static [Variant<&'static str>]), Modified(Arc<Modified>),"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\symbol.rs",
+    83,
+    "List",
+    "Static(&'static [Variant<&'static str>]), Runtime(Box<[Variant<EcoString>]>),"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\ty.rs",
+    214,
+    "NativeTypeData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\ty.rs",
+    214,
+    "NativeTypeData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\ty.rs",
+    214,
+    "NativeTypeData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\ty.rs",
+    214,
+    "NativeTypeData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\ty.rs",
+    214,
+    "NativeTypeData",
+    "&'static [&'static str]"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\field.rs",
+    60,
+    "RequiredFieldData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\field.rs",
+    60,
+    "RequiredFieldData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\field.rs",
+    141,
+    "SynthesizedFieldData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\field.rs",
+    141,
+    "SynthesizedFieldData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\field.rs",
+    197,
+    "ExternalFieldData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\field.rs",
+    197,
+    "ExternalFieldData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\field.rs",
+    364,
+    "SettablePropertyData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\field.rs",
+    364,
+    "SettablePropertyData",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\vtable.rs",
+    80,
+    "ContentVtable",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\vtable.rs",
+    80,
+    "ContentVtable",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\vtable.rs",
+    80,
+    "ContentVtable",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\vtable.rs",
+    80,
+    "ContentVtable",
+    "&'static [&'static str]"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\vtable.rs",
+    330,
+    "FieldVtable",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\vtable.rs",
+    330,
+    "FieldVtable",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\layout\\page.rs",
+    891,
+    "Paper",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\exceptions.rs",
+    9,
+    "Exception",
+    "Option<&'static str>"
+   ],
+   [
+    "src/typst\\crates\\typst-timing\\src\\lib.rs",
+    105,
+    "Entry",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-timing\\src\\lib.rs",
+    105,
+    "Entry",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-timing\\src\\lib.rs",
+    105,
+    "Entry",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-timing\\src\\lib.rs",
+    153,
+    "TimingScope",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-timing\\src\\lib.rs",
+    208,
+    "Event",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\def_site.rs",
+    9,
+    "DefSite",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\def_site.rs",
+    9,
+    "DefSite",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\pico.rs",
+    20,
+    "Interner",
+    "FxHashMap<&'static str, PicoStr>"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\pico.rs",
+    20,
+    "Interner",
+    "Vec<&'static str>"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\pico.rs",
+    351,
+    "ResolvedPicoStrInner",
+    "Inline([u8; 12], u8), Static(&'static str),"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\version.rs",
+    49,
+    "TypstVersion",
+    "&'static str"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\version.rs",
+    49,
+    "TypstVersion",
+    "Option<&'static str>"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\typed.rs",
+    289,
+    "UnionType",
+    "&'static [data::Type]"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\vtable.rs",
+    80,
+    "ContentVtable",
+    "&'static [FieldVtable<T>]"
+   ],
+   [
+    "src/typst\\crates\\typst-cli\\src\\terminal.rs",
+    19,
+    "TermOut",
+    "&'static TermOutInner"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\typed.rs",
+    318,
+    "ListType",
+    "&'static data::Type"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\lib.rs",
+    167,
+    "Library",
+    "&'static Routines"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\lib.rs",
+    193,
+    "LibraryBuilder",
+    "&'static Routines"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\func.rs",
+    596,
+    "ParamInfo",
+    "Native(&'static NativeParamInfo), Closure(Spanned<ClosureParamInfo>), Plugin,"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\func.rs",
+    734,
+    "NativeFuncPtr",
+    "pub &'static NativeFuncSignature"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\ty.rs",
+    214,
+    "NativeTypeData",
+    "LazyLock<Option<&'static NativeFuncData>>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\field.rs",
+    364,
+    "SettablePropertyData",
+    "fn() -> E::Type, slot: fn() -> &'static OnceLock<E::Type>, fold: Option<FoldFn<E::Type>>,"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\vtable.rs",
+    54,
+    "Handle",
+    "&'static V"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\path.rs",
+    90,
+    "Interner",
+    "FxHashMap<&'static RootedPath, FileId>"
+   ],
+   [
+    "src/typst\\crates\\typst-syntax\\src\\path.rs",
+    90,
+    "Interner",
+    "Vec<&'static RootedPath>"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\static.rs",
+    5,
+    "Static",
+    "pub &'static T"
+   ]
+  ],
+  "static_typearg": [
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\mod.rs",
+    44,
+    "FontInner",
+    "ttf_parser::Face<'static>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\font\\mod.rs",
+    175,
+    "FontInstanceInner",
+    "rustybuzz::Face<'static>"
+   ]
+  ],
+  "tuple_multi_lt": [
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    465,
+    "layout",
+    "SourceResult<(Frame, Option<MultiSpill<'a, 'b>>)>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\foundations\\content\\raw.rs",
+    300,
+    "handle_pair",
+    "Option<vtable::ContentHandle<(&'a RawContent, &'b RawContent)>>"
+   ]
+  ],
+  "rc": [
+   [
+    "src/typst\\crates\\typst-library\\src\\layout\\grid\\mod.rs",
+    181,
+    "GridElem",
+    "Arc<CellGrid>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\table.rs",
+    137,
+    "TableElem",
+    "Arc<CellGrid>"
+   ]
+  ],
+  "weak": [],
+  "rawptr": [
+   [
+    "src/typst\\crates\\typst-utils\\src\\fat.rs",
+    60,
+    "FatPointer",
+    "*const ()"
+   ],
+   [
+    "src/typst\\crates\\typst-utils\\src\\fat.rs",
+    60,
+    "FatPointer",
+    "*const ()"
+   ]
+  ],
+  "dynfn_owned": [
+   [
+    "src/typst\\crates\\typst-cli\\src\\world.rs",
+    25,
+    "SystemWorld",
+    "LazyLock<FontStore, Box<dyn Fn() -> FontStore + Send + Sync>>, files: FileStore<SystemFiles>, now: T"
+   ]
+  ],
+  "dynfn_borrowing": [
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    1388,
+    "ShowCtx",
+    "&'a dyn Fn(usize) -> Option<Content>, link: &'a dyn Fn(usize) -> Option<Location>,"
+   ]
+  ],
+  "selfref": [],
+  "m_ret_from_other": [
+   [
+    "src/typst\\crates\\typst-library\\src\\layout\\regions.rs",
+    81,
+    "map",
+    "&self, backlog: &'v mut Vec<Abs>, mut f: F",
+    "Regions<'v>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\resolve.rs",
+    71,
+    "chain_styles",
+    "&self, base: StyleChain<'a>, new: impl Into<Styles>,",
+    "StyleChain<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\resolve.rs",
+    80,
+    "store_chain",
+    "&self, styles: StyleChain<'c>",
+    "&'a StyleChain<'c>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\resolve.rs",
+    107,
+    "resolve_into_item",
+    "&mut self, elem: &'a Content, styles: StyleChain<'a>,",
+    "SourceResult<MathItem<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\smartquote.rs",
+    116,
+    "quote",
+    "&mut self, before: Option<char>, quotes: &SmartQuotes<'a>, double: bool,",
+    "&'a str"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    215,
+    "store_slice",
+    "&self, pairs: &[Pair<'a>]",
+    "BumpVec<'a, Pair<'a>>"
+   ]
+  ],
+  "elide_union": [
+   [
+    "src/typst\\crates\\typst-bundle\\src\\lib.rs",
+    246,
+    "collect",
+    "children: &'a [Pair<'a>], engine: &mut Engine, locator: &mut SplitLocator<'a>,",
+    "SourceResult<Vec<Child<'a>>>"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\fragment.rs",
+    150,
+    "realize_fragment",
+    "engine: &mut Engine, locator: &mut SplitLocator, arenas: &'a Arenas, content: &'a Content, styles: StyleChain<'a>,",
+    "SourceResult<Vec<Pair<'a>>>"
+   ],
+   [
+    "src/typst\\crates\\typst-html\\src\\rules.rs",
+    255,
+    "html_mathml_body",
+    "content: &'a Content, styles: StyleChain<'a>,",
+    "Option<Option<&'a Content>>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\collect.rs",
+    32,
+    "collect",
+    "engine: &mut Engine, bump: &'a Bump, children: &[Pair<'a>], locator: Locator<'a>, base: Size, expand: bool, mode: FlowMode,",
+    "SourceResult<Vec<Child<'a>>>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\collect.rs",
+    137,
+    "collect",
+    "children: &[Pair<'a>], engine: &mut Engine<'_>, locator: &mut SplitLocator<'a>, config: &Config, region: Size,",
+    "SourceResult<(String, Vec<Segment<'a>>, SpanMapper)>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\line.rs",
+    127,
+    "line",
+    "engine: &Engine, p: &'a Preparation, range: Range, breakpoint: Breakpoint, pred: Option<&Line<'a>>,",
+    "Line<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\prepare.rs",
+    66,
+    "prepare",
+    "engine: &mut Engine, config: &'a Config, text: &'a str, segments: Vec<Segment<'a>>, spans: SpanMapper,",
+    "SourceResult<Preparation<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\shaping.rs",
+    787,
+    "shape",
+    "engine: &Engine, base: usize, text: &'a str, styles: StyleChain<'a>, dir: Dir, lang: Lang, region: Option<Region>,",
+    "ShapedText<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\pages\\collect.rs",
+    23,
+    "collect",
+    "mut children: &'a mut [Pair<'a>], locator: &mut SplitLocator<'a>, mut initial: StyleChain<'a>,",
+    "Vec<Item<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\routines.rs",
+    56,
+    "eval_string",
+    "world: Tracked<dyn World + '_>, library: &LazyHash<Library>, sink: TrackedMut<Sink>, introspector: Tracked<dyn Introspector + '_>, context: Tracked<Context>, st",
+    "SourceResult<Value> fn eval_closure( func: &Func, closure: &LazyHash<Closure>, w"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\routines.rs",
+    83,
+    "realize",
+    "kind: RealizationKind, engine: &mut Engine, locator: &mut SplitLocator, arenas: &'a Arenas, content: &'a Content, styles: StyleChain<'a>,",
+    "SourceResult<Vec<Pair<'a>>> fn layout_frame( engine: &mut Engine, content: &Cont"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\routines.rs",
+    102,
+    "html_mathml_body",
+    "content: &'a Content, styles: StyleChain<'a>,",
+    "Option<Option<&'a Content>> fn html_span_filled(content: Content, color: Color) "
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    86,
+    "wrap",
+    "mut items: Vec<MathItem<'a>>, styles: StyleChain<'a>,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    505,
+    "create",
+    "items: Vec<MathItem<'a>>, styles: StyleChain<'a>,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    532,
+    "create",
+    "rows: Vec<AlignedRow<'a>>, styles: StyleChain<'a>,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    557,
+    "create",
+    "radicand: MathItem<'a>, index: Option<MathItem<'a>>, sqrt: MathItem<'a>, styles: StyleChain<'a>, span: Span,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    591,
+    "create",
+    "open: Option<MathItem<'a>>, close: Option<MathItem<'a>>, body: impl Into<FencedBody<'a>>, balanced: bool, styles: StyleChain<'a>, span: Span,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    621,
+    "create",
+    "numerator: MathItem<'a>, denominator: MathItem<'a>, line: bool, padding: Em, styles: StyleChain<'a>, span: Span,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    651,
+    "create",
+    "numerator: MathItem<'a>, denominator: MathItem<'a>, slash: MathItem<'a>, styles: StyleChain<'a>, span: Span,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    682,
+    "create",
+    "cells: Vec<Vec<AlignedRow<'a>>>, gap: Axes<Rel<Abs>>, augment: Option<Augment<Abs>>, align: FixedAlignment, alternator: LeftRightAlternator, styles: StyleChain<",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    721,
+    "create",
+    "base: MathItem<'a>, top: Option<MathItem<'a>>, bottom: Option<MathItem<'a>>, top_left: Option<MathItem<'a>>, bottom_left: Option<MathItem<'a>>, top_right: Optio",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    766,
+    "create",
+    "base: MathItem<'a>, accent: MathItem<'a>, position: Position, dotless: bool, exact_frame_width: bool, styles: StyleChain<'a>,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    809,
+    "create",
+    "base: MathItem<'a>, length: Rel<Abs>, stroke: FixedStroke, cross: bool, invert_first_line: bool, background: bool, angle: LooselySpanned<Smart<CancelAngle>>, st",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    847,
+    "create",
+    "base: MathItem<'a>, position: Position, styles: StyleChain<'a>, span: Span,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    894,
+    "create",
+    "text: EcoString, styles: StyleChain<'a>, span: Span, locator: Locator<'a>,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    989,
+    "create",
+    "elem: &'a Packed<BoxElem>, styles: StyleChain<'a>, locator: Locator<'a>,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    1013,
+    "create",
+    "elem: &'a Content, body: Option<MathItem<'a>>, styles: StyleChain<'a>,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\item.rs",
+    1038,
+    "create",
+    "content: &'a Content, styles: StyleChain<'a>, locator: Locator<'a>,",
+    "MathItem<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\mod.rs",
+    23,
+    "resolve_equation",
+    "elem: &'a Packed<EquationElem>, engine: &mut Engine, locator: Locator<'a>, arenas: &'a Arenas, styles: StyleChain<'a>,",
+    "SourceResult<MathItem<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\multiline.rs",
+    58,
+    "expand_multiline_fence",
+    "rows: Vec<AlignedRow<'a>>, mut open: Option<MathItem<'a>>, mut close: Option<MathItem<'a>>, styles: StyleChain<'a>, span: Span,",
+    "Vec<RawMathItem<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\resolve.rs",
+    472,
+    "resolve_inner_attach",
+    "elem: &'a Packed<AttachElem>, outer_attachments: &[AttachmentList; 6], outer_t_inside_tr: bool, ctx: &mut MathResolver<'a, '_, '_>, styles: StyleChain<'a>,",
+    "SourceResult<MathItem<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    927,
+    "prepare_cite_group",
+    "bibs: &mut [PreparedBibliography<'a>], bib_cursor: usize, group: &'a Packed<CiteGroup>, selected: &FxHashMap<Location, BibIndex>,",
+    "SourceResult<PreparedCiteGroup<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    1007,
+    "save_subgroup",
+    "bibs: &mut [PreparedBibliography<'a>], bib_idx: BibIndex, elem: &'a Packed<CiteGroup>, citations: SmallVec<[&'a Packed<CiteElem>; 1]>,",
+    "GroupPart<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    1159,
+    "citation_item",
+    "entry: &'a hayagriva::Entry, child: &'a Packed<CiteElem>,",
+    "CitationItem<'a, hayagriva::Entry>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\text\\smartquote.rs",
+    292,
+    "inner_or_default",
+    "quotes: Smart<&'s SmartQuoteDict>, f: impl FnOnce(&'s SmartQuoteDict) -> Smart<&'s SmartQuoteSet>, default: [&'s str; 2],",
+    "[&'s str; 2]"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\convert.rs",
+    307,
+    "new",
+    "document: &'a PagedDocument, options: &'a PdfOptions<Complete>, link_resolver: Option<Tracked<'a, LateLinkResolver<'a>>>, loc_to_names: FxHashMap<Location, Name",
+    "GlobalContext<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    43,
+    "realize",
+    "kind: RealizationKind, engine: &mut Engine, locator: &mut SplitLocator, arenas: &'a Arenas, content: &'a Content, styles: StyleChain<'a>,",
+    "SourceResult<Vec<Pair<'a>>>"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    437,
+    "verdict",
+    "engine: &mut Engine, elem: &'a Content, styles: StyleChain<'a>,",
+    "Option<Verdict<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    1002,
+    "tag_set",
+    "bump: &'a Bump, iter: impl IntoIterator<Item = &'a Packed<TagElem>>,",
+    "ListSet<BumpVec<'a, LocationKey>>"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\spaces.rs",
+    107,
+    "collapse_transition",
+    "state: SpaceState<'a>, content: &'a Content, styles: StyleChain<'_>,",
+    "(SpaceAction, SpaceState<'a>)"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\spaces.rs",
+    138,
+    "collapse_transition_textual",
+    "state: SpaceState<'a>, content: &'a Content, styles: StyleChain<'_>,",
+    "(SpaceAction, SpaceState<'a>, &'a str)"
+   ]
+  ],
+  "elide_single": [
+   [
+    "src/typst\\crates\\typst-eval\\src\\methods.rs",
+    66,
+    "call_method_access",
+    "value: &'a mut Value, method: &str, mut args: Args, span: Span,",
+    "SourceResult<&'a mut Value>"
+   ],
+   [
+    "src/typst\\crates\\typst-ide\\src\\utils.rs",
+    175,
+    "globals",
+    "world: &'a dyn IdeWorld, leaf: &LinkedNode",
+    "&'a Scope"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\flow\\block.rs",
+    294,
+    "breakable_pod",
+    "width: &Sizing, height: &Sizing, inset: &Sides<Rel<Abs>>, styles: StyleChain, regions: Regions, buf: &'a mut SmallVec<[Abs; 2]>,",
+    "Regions<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\linebreak.rs",
+    152,
+    "linebreak",
+    "engine: &Engine, p: &'a Preparation<'a>, width: Abs,",
+    "Vec<Line<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\linebreak.rs",
+    167,
+    "linebreak_simple",
+    "engine: &Engine, p: &'a Preparation<'a>, width: Abs,",
+    "Vec<Line<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\linebreak.rs",
+    227,
+    "linebreak_optimized",
+    "engine: &Engine, p: &'a Preparation<'a>, width: Abs,",
+    "Vec<Line<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\linebreak.rs",
+    246,
+    "linebreak_optimized_bounded",
+    "engine: &Engine, p: &'a Preparation<'a>, width: Abs, metrics: &CostMetrics, upper_bound: Cost,",
+    "Vec<Line<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-layout\\src\\inline\\shaping.rs",
+    904,
+    "get_font_and_covers",
+    "ctx: &mut C, text: &str, mut families: impl Iterator<Item = &'a FontFamily>, mut shape_tofus: F,",
+    "Option<(FontInstance, Option<&'a Regex>)>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\math\\ir\\process.rs",
+    277,
+    "spacing",
+    "l: &mut MathItem, space: Option<MathItem<'a>>, r: &mut MathItem,",
+    "Option<MathItem<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    879,
+    "prepare",
+    "engine: &mut Engine, bibs_and_groups: &'a [Content]",
+    "Preparation<'a>"
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\model\\bibliography.rs",
+    1365,
+    "links_to_entries",
+    "p: &Preparation, rendered: &'a [hayagriva::Rendered],",
+    "FxHashMap<(BibIndex, &'a str), Location>"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\mod.rs",
+    197,
+    "text",
+    "gc: &mut GlobalContext, fc: &FrameContext, surface: &'b mut Surface<'a>, text: &TextItem,",
+    "TagHandle<'a, 'b>"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\mod.rs",
+    228,
+    "image",
+    "gc: &mut GlobalContext, fc: &FrameContext, surface: &'b mut Surface<'a>, image: &Image, size: Size,",
+    "TagHandle<'a, 'b>"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\mod.rs",
+    252,
+    "shape",
+    "gc: &mut GlobalContext, fc: &FrameContext, surface: &'b mut Surface<'a>, shape: &Shape, artifact_type: Smart<ArtifactType>,",
+    "TagHandle<'a, 'b>"
+   ],
+   [
+    "src/typst\\crates\\typst-pdf\\src\\tags\\context\\table.rs",
+    402,
+    "resolve_cell_header_ids",
+    "table_id: TableId, header_stack: &'a mut Vec<HeaderCells>, region_range: Option<Range<u32>>, refers_to_dir: F, cell: &CtxCell<TableCellData>,",
+    "Option<&'a HeaderCells>"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    1285,
+    "find_regex_match_in_elems",
+    "s: &State, elems: &[Pair<'a>],",
+    "Option<RegexMatch<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\lib.rs",
+    1329,
+    "find_regex_match_in_str",
+    "text: &str, styles: StyleChain<'a>,",
+    "Option<RegexMatch<'a>>"
+   ],
+   [
+    "src/typst\\crates\\typst-realize\\src\\spaces.rs",
+    195,
+    "for_supportive",
+    "state: SpaceState<'_>, text: &'a str,",
+    "(SpaceAction, SpaceState<'a>)"
+   ],
+   [
+    "src/typst\\crates\\typst-render\\src\\paint.rs",
+    139,
+    "to_sk_paint",
+    "paint: &Paint, state: State, on_text: bool, pixmap: &'a mut Option<Arc<sk::Pixmap>>, shape: Option<&Shape>, include_stroke_in_bbox: bool,",
+    "sk::Paint<'a>"
+   ]
+  ],
+  "elide_other": [
+   [
+    "src/typst\\crates\\typst-library\\src\\routines.rs",
+    69,
+    "eval_closure",
+    "func: &Func, closure: &LazyHash<Closure>, world: Tracked<dyn World + '_>, library: &LazyHash<Library>, introspector: Tracked<dyn Introspector + '_>, traced: Tra",
+    "SourceResult<Value> fn realize<'a>( kind: RealizationKind, engine: &mut Engine, "
+   ],
+   [
+    "src/typst\\crates\\typst-library\\src\\routines.rs",
+    93,
+    "layout_frame",
+    "engine: &mut Engine, content: &Content, locator: Locator, styles: StyleChain, region: Region,",
+    "SourceResult<Frame> fn html_mathml_body<'a>( content: &'a Content, styles: Style"
+   ],
+   [
+    "src/typst\\crates\\typst-svg\\src\\lib.rs",
+    457,
+    "svg_header_with_custom_attrs",
+    "xml: &mut XmlWriter, size: Size, write_custom_attrs: impl FnOnce(&mut SvgElem),",
+    "SvgElem<'_>"
+   ]
+  ]
+ }
+}

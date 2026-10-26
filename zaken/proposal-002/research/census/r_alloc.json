@@ -1,0 +1,1498 @@
+{
+ "summary": {
+  "label": "alloc",
+  "loc": 51343,
+  "structs": 111,
+  "enums": 22,
+  "unions": 0,
+  "with_lt": 60,
+  "lt1": 57,
+  "lt2p": 3,
+  "struct_with_lt": 57,
+  "enum_with_lt": 3,
+  "lt_phantom": 11,
+  "lt_struct_mixed": 5,
+  "lt_struct_generic_only": 2,
+  "lt_struct_pure": 50,
+  "mixed_by_role": {
+   "iterator/cursor": 3,
+   "entry/handle-into-container": 2
+  },
+  "struct_by_role": {
+   "guard": 24,
+   "iterator/cursor": 23,
+   "entry/handle-into-container": 7,
+   "context/state": 1,
+   "ecs-accessor": 1,
+   "error-with-borrow": 1
+  },
+  "lt2p_bounded": 0,
+  "lt2p_mixed": 0,
+  "lt_with_mut_ref": 33,
+  "roles": {
+   "builder/formatter/adapter": 1,
+   "guard": 24,
+   "iterator/cursor": 23,
+   "entry/handle-into-container": 9,
+   "context/state": 1,
+   "ecs-accessor": 1,
+   "error-with-borrow": 1
+  },
+  "roles_2p": {
+   "guard": 3
+  },
+  "static_str_fields": 0,
+  "static_slice_fields": 0,
+  "static_other_fields": 0,
+  "static_typearg_fields": 0,
+  "tuple_multi_lt": 0,
+  "structs_with_static_ref": 0,
+  "rc_shared": 0,
+  "weak": 0,
+  "rawptr_owned": 3,
+  "nonnull_owned": 15,
+  "dynfn_owned": 0,
+  "dynfn_borrowing": 0,
+  "rawptr_in_lt": 1,
+  "selfref": {},
+  "fns": 1763,
+  "fns_ret_borrow": 385,
+  "methods_ret_borrow": 271,
+  "methods_ret_from_other": 2,
+  "free_ret_borrow": 114,
+  "free_ret_noref_input": 89,
+  "free_ret_one_ref": 24,
+  "elide_fail_union": 0,
+  "elide_fail_single": 0,
+  "elide_fail_other": 1
+ },
+ "examples": {
+  "lt2p": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    1816,
+    "DropGuard",
+    "<'r, 'a, T: Ord, A: Allocator>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\drain.rs",
+    95,
+    "DropGuard",
+    "<'r, 'a, T, A: Allocator>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\drain.rs",
+    177,
+    "DropGuard",
+    "<'r, 'a, T, A: Allocator>",
+    "guard"
+   ]
+  ],
+  "lt1_sample": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\borrow.rs",
+    180,
+    "Cow",
+    "<'a, B: ?Sized + 'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\boxed.rs",
+    825,
+    "DeallocDropGuard",
+    "<'a, A: Allocator>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\slice.rs",
+    411,
+    "DropGuard",
+    "<'a, T, A: Allocator>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\string.rs",
+    1634,
+    "SetLenOnDrop",
+    "<'a>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\string.rs",
+    3463,
+    "Drain",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\linked_list.rs",
+    71,
+    "Iter",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\linked_list.rs",
+    108,
+    "IterMut",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\linked_list.rs",
+    1181,
+    "DropGuard",
+    "<'a, T, A: Allocator>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\linked_list.rs",
+    1336,
+    "Cursor",
+    "< 'a, T: 'a, #[unstable(feature = \"\", issue = \"\")] A: Allocator = Global, >",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\linked_list.rs",
+    1372,
+    "CursorMut",
+    "< 'a, T: 'a, #[unstable(feature = \"\", issue = \"\")] A: Allocator = Global, >",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    288,
+    "PeekMut",
+    "< 'a, T: 'a + Ord, #[unstable(feature = \"\", issue = \"\")] A: Allocator = Global, >",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    484,
+    "RebuildOnDrop",
+    "< 'a, T: Ord, #[unstable(feature = \"\", issue = \"\")] A: Allocator = Global, >",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    1432,
+    "Hole",
+    "<'a, T: 'a>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    1505,
+    "Iter",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    1737,
+    "Drain",
+    "< 'a, T: 'a, #[unstable(feature = \"\", issue = \"\")] A: Allocator = Global, >",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    1794,
+    "DrainSorted",
+    "< 'a, T: Ord, #[unstable(feature = \"\", issue = \"\")] A: Allocator = Global, >",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\borrow.rs",
+    14,
+    "DormantMutRef",
+    "<'a, T>",
+    "entry/handle-into-container"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    370,
+    "Iter",
+    "<'a, K: 'a, V: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    404,
+    "IterMut",
+    "<'a, K: 'a, V: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    493,
+    "Keys",
+    "<'a, K, V>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    512,
+    "Values",
+    "<'a, K, V>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    531,
+    "ValuesMut",
+    "<'a, K, V>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    596,
+    "Range",
+    "<'a, K: 'a, V: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    615,
+    "RangeMut",
+    "<'a, K: 'a, V: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    1749,
+    "DropGuard",
+    "<'a, K, V, A: Allocator + Clone>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1196,
+    "Dropper",
+    "<'a, T>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1313,
+    "BalancingContext",
+    "<'a, K, V>",
+    "context/state"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1760,
+    "SplitResult",
+    "<'a, K, V, NodeType>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1791,
+    "Immut",
+    "<'a>",
+    "entry/handle-into-container"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1792,
+    "Mut",
+    "<'a>",
+    "ecs-accessor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1793,
+    "ValMut",
+    "<'a>",
+    "entry/handle-into-container"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\set.rs",
+    133,
+    "Iter",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\set.rs",
+    167,
+    "Range",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map\\entry.rs",
+    17,
+    "Entry",
+    "< 'a, K: 'a, V: 'a, #[unstable(feature = \"\", issue = \"\")] A: Allocator + Clone = Global, >",
+    "entry/handle-into-container"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map\\entry.rs",
+    46,
+    "VacantEntry",
+    "< 'a, K, V, #[unstable(feature = \"\", issue = \"\")] A: Allocator + Clone = Global, >",
+    "entry/handle-into-container"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map\\entry.rs",
+    74,
+    "OccupiedEntry",
+    "< 'a, K, V, #[unstable(feature = \"\", issue = \"\")] A: Allocator + Clone = Global, >",
+    "entry/handle-into-container"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map\\entry.rs",
+    101,
+    "OccupiedError",
+    "< 'a, K: 'a, V: 'a, #[unstable(feature = \"\", issue = \"\")] A: Allocator + Clone = Global, >",
+    "error-with-borrow"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\set\\entry.rs",
+    41,
+    "Entry",
+    "< 'a, T, #[unstable(feature = \"\", issue = \"\")] A: Allocator + Clone = Global, >",
+    "entry/handle-into-container"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\set\\entry.rs",
+    132,
+    "OccupiedEntry",
+    "< 'a, T, #[unstable(feature = \"\", issue = \"\")] A: Allocator + Clone = Global, >",
+    "entry/handle-into-container"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\set\\entry.rs",
+    174,
+    "VacantEntry",
+    "< 'a, T, #[unstable(feature = \"\", issue = \"\")] A: Allocator + Clone = Global, >",
+    "entry/handle-into-container"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\drain.rs",
+    16,
+    "Drain",
+    "< 'a, T: 'a, #[unstable(feature = \"\", issue = \"\")] A: Allocator = Global, >",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\into_iter.rs",
+    80,
+    "Guard",
+    "<'a, T, A: Allocator>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\into_iter.rs",
+    203,
+    "Guard",
+    "<'a, T, A: Allocator>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\iter.rs",
+    12,
+    "Iter",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\iter_mut.rs",
+    12,
+    "IterMut",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\mod.rs",
+    134,
+    "Dropper",
+    "<'a, T>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\mod.rs",
+    587,
+    "Guard",
+    "<'a, T, A: Allocator>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\mod.rs",
+    1270,
+    "Guard",
+    "<'a, T, A: Allocator>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\mod.rs",
+    1360,
+    "Dropper",
+    "<'a, T>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\mod.rs",
+    1426,
+    "Dropper",
+    "<'a, T>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\drain.rs",
+    21,
+    "Drain",
+    "< 'a, T: 'a, #[unstable(feature = \"\", issue = \"\")] A: Allocator + 'a = Global, >",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\into_iter.rs",
+    494,
+    "DropGuard",
+    "<'a, T, A: Allocator>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\mod.rs",
+    2257,
+    "BackshiftOnDrop",
+    "<'a, T, A: Allocator>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\mod.rs",
+    2408,
+    "FillGapOnDrop",
+    "<'a, T, A: core::alloc::Allocator>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\peek_mut.rs",
+    14,
+    "PeekMut",
+    "< 'a, T, #[unstable(feature = \"\", issue = \"\")] A: Allocator = Global, >",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\set_len_on_drop.rs",
+    6,
+    "SetLenOnDrop",
+    "<'a>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\splice.rs",
+    19,
+    "Splice",
+    "< 'a, I: Iterator + 'a, #[unstable(feature = \"\", issue = \"\")] A: Allocator + 'a = Global, >",
+    "iterator/cursor"
+   ]
+  ],
+  "mixed": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\string.rs",
+    3463,
+    "Drain",
+    1,
+    "iterator/cursor",
+    [
+     "*mut String"
+    ]
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map\\entry.rs",
+    46,
+    "VacantEntry",
+    1,
+    "entry/handle-into-container",
+    [
+     "DormantMutRef<'a, BTreeMap<K, V, A>>"
+    ]
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map\\entry.rs",
+    74,
+    "OccupiedEntry",
+    1,
+    "entry/handle-into-container",
+    [
+     "DormantMutRef<'a, BTreeMap<K, V, A>>"
+    ]
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\drain.rs",
+    16,
+    "Drain",
+    1,
+    "iterator/cursor",
+    [
+     "NonNull<VecDeque<T, A>>"
+    ]
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\drain.rs",
+    21,
+    "Drain",
+    1,
+    "iterator/cursor",
+    [
+     "NonNull<Vec<T, A>>"
+    ]
+   ]
+  ],
+  "allt": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\borrow.rs",
+    180,
+    "Cow",
+    1,
+    "builder/formatter/adapter",
+    [
+     "#[stable(feature = \"\", since = \"\")] Borrowed(#[stable(feature = \"\", since = \"\")] &'a B), #[stable(fe"
+    ],
+    "enum"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\boxed.rs",
+    825,
+    "DeallocDropGuard",
+    1,
+    "guard",
+    [
+     "Layout",
+     "&'a A",
+     "NonNull<u8>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\slice.rs",
+    411,
+    "DropGuard",
+    1,
+    "guard",
+    [
+     "&'a mut Vec<T, A>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\string.rs",
+    1634,
+    "SetLenOnDrop",
+    1,
+    "guard",
+    [
+     "&'a mut String",
+     "usize",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\string.rs",
+    3463,
+    "Drain",
+    1,
+    "iterator/cursor",
+    [
+     "*mut String",
+     "usize",
+     "usize",
+     "Chars<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\linked_list.rs",
+    71,
+    "Iter",
+    1,
+    "iterator/cursor",
+    [
+     "Option<NonNull<Node<T>>>",
+     "Option<NonNull<Node<T>>>",
+     "usize",
+     "PhantomData<&'a Node<T>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\linked_list.rs",
+    108,
+    "IterMut",
+    1,
+    "iterator/cursor",
+    [
+     "Option<NonNull<Node<T>>>",
+     "Option<NonNull<Node<T>>>",
+     "usize",
+     "PhantomData<&'a mut Node<T>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\linked_list.rs",
+    1181,
+    "DropGuard",
+    1,
+    "guard",
+    [
+     "&'a mut LinkedList<T, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\linked_list.rs",
+    1336,
+    "Cursor",
+    1,
+    "iterator/cursor",
+    [
+     "usize",
+     "Option<NonNull<Node<T>>>",
+     "&'a LinkedList<T, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\linked_list.rs",
+    1372,
+    "CursorMut",
+    1,
+    "iterator/cursor",
+    [
+     "usize",
+     "Option<NonNull<Node<T>>>",
+     "&'a mut LinkedList<T, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    288,
+    "PeekMut",
+    1,
+    "guard",
+    [
+     "&'a mut BinaryHeap<T, A>",
+     "Option<NonZero<usize>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    484,
+    "RebuildOnDrop",
+    1,
+    "guard",
+    [
+     "&'a mut BinaryHeap<T, A>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    1432,
+    "Hole",
+    1,
+    "guard",
+    [
+     "&'a mut [T]",
+     "ManuallyDrop<T>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    1505,
+    "Iter",
+    1,
+    "iterator/cursor",
+    [
+     "slice::Iter<'a, T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    1737,
+    "Drain",
+    1,
+    "iterator/cursor",
+    [
+     "vec::Drain<'a, T, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    1794,
+    "DrainSorted",
+    1,
+    "iterator/cursor",
+    [
+     "&'a mut BinaryHeap<T, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\binary_heap\\mod.rs",
+    1816,
+    "DropGuard",
+    2,
+    "guard",
+    [
+     "&'r mut DrainSorted<'a, T, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\borrow.rs",
+    14,
+    "DormantMutRef",
+    1,
+    "entry/handle-into-container",
+    [
+     "NonNull<T>",
+     "PhantomData<&'a mut T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    370,
+    "Iter",
+    1,
+    "iterator/cursor",
+    [
+     "LazyLeafRange<marker::Immut<'a>, K, V>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    404,
+    "IterMut",
+    1,
+    "iterator/cursor",
+    [
+     "LazyLeafRange<marker::ValMut<'a>, K, V>",
+     "usize",
+     "PhantomData<&'a mut (K, V)>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    493,
+    "Keys",
+    1,
+    "iterator/cursor",
+    [
+     "Iter<'a, K, V>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    512,
+    "Values",
+    1,
+    "iterator/cursor",
+    [
+     "Iter<'a, K, V>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    531,
+    "ValuesMut",
+    1,
+    "iterator/cursor",
+    [
+     "IterMut<'a, K, V>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    596,
+    "Range",
+    1,
+    "iterator/cursor",
+    [
+     "LeafRange<marker::Immut<'a>, K, V>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    615,
+    "RangeMut",
+    1,
+    "iterator/cursor",
+    [
+     "LeafRange<marker::ValMut<'a>, K, V>",
+     "PhantomData<&'a mut (K, V)>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map.rs",
+    1749,
+    "DropGuard",
+    1,
+    "guard",
+    [
+     "&'a mut IntoIter<K, V, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1196,
+    "Dropper",
+    1,
+    "guard",
+    [
+     "&'a mut MaybeUninit<T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1313,
+    "BalancingContext",
+    1,
+    "context/state",
+    [
+     "Handle<NodeRef<marker::Mut<'a>, K, V, marker::Internal>, marker::KV>",
+     "NodeRef<marker::Mut<'a>, K, V, marker::LeafOrInternal>",
+     "NodeRef<marker::Mut<'a>, K, V, marker::LeafOrInternal>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1760,
+    "SplitResult",
+    1,
+    "iterator/cursor",
+    [
+     "NodeRef<marker::Mut<'a>, K, V, NodeType>",
+     "(K, V)",
+     "NodeRef<marker::Owned, K, V, NodeType>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1791,
+    "Immut",
+    1,
+    "entry/handle-into-container",
+    [
+     "PhantomData<&'a ()>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1792,
+    "Mut",
+    1,
+    "ecs-accessor",
+    [
+     "PhantomData<&'a mut ()>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1793,
+    "ValMut",
+    1,
+    "entry/handle-into-container",
+    [
+     "PhantomData<&'a mut ()>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\set.rs",
+    133,
+    "Iter",
+    1,
+    "iterator/cursor",
+    [
+     "Keys<'a, T, SetValZST>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\set.rs",
+    167,
+    "Range",
+    1,
+    "iterator/cursor",
+    [
+     "super::map::Range<'a, T, SetValZST>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map\\entry.rs",
+    17,
+    "Entry",
+    1,
+    "entry/handle-into-container",
+    [
+     "#[stable(feature = \"\", since = \"\")] Vacant(#[stable(feature = \"\", since = \"\")] VacantEntry<'a, K, V,"
+    ],
+    "enum"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map\\entry.rs",
+    46,
+    "VacantEntry",
+    1,
+    "entry/handle-into-container",
+    [
+     "K",
+     "Option<Handle<NodeRef<marker::Mut<'a>, K, V, marker::Leaf>, marker::Edge>>",
+     "DormantMutRef<'a, BTreeMap<K, V, A>>",
+     "A",
+     "PhantomData<&'a mut (K, V)>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map\\entry.rs",
+    74,
+    "OccupiedEntry",
+    1,
+    "entry/handle-into-container",
+    [
+     "Handle<NodeRef<marker::Mut<'a>, K, V, marker::LeafOrInternal>, marker::KV>",
+     "DormantMutRef<'a, BTreeMap<K, V, A>>",
+     "A",
+     "PhantomData<&'a mut (K, V)>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\map\\entry.rs",
+    101,
+    "OccupiedError",
+    1,
+    "error-with-borrow",
+    [
+     "OccupiedEntry<'a, K, V, A>",
+     "V"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\set\\entry.rs",
+    41,
+    "Entry",
+    1,
+    "entry/handle-into-container",
+    [
+     "#[unstable(feature = \"\", issue = \"\")] Occupied(OccupiedEntry<'a, T, A>), #[unstable(feature = \"\", is"
+    ],
+    "enum"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\set\\entry.rs",
+    132,
+    "OccupiedEntry",
+    1,
+    "entry/handle-into-container",
+    [
+     "map::OccupiedEntry<'a, T, SetValZST, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\set\\entry.rs",
+    174,
+    "VacantEntry",
+    1,
+    "entry/handle-into-container",
+    [
+     "map::VacantEntry<'a, T, SetValZST, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\drain.rs",
+    16,
+    "Drain",
+    1,
+    "iterator/cursor",
+    [
+     "NonNull<VecDeque<T, A>>",
+     "usize",
+     "usize",
+     "usize",
+     "usize",
+     "PhantomData<&'a T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\drain.rs",
+    95,
+    "DropGuard",
+    2,
+    "guard",
+    [
+     "&'r mut Drain<'a, T, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\into_iter.rs",
+    80,
+    "Guard",
+    1,
+    "guard",
+    [
+     "&'a mut VecDeque<T, A>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\into_iter.rs",
+    203,
+    "Guard",
+    1,
+    "guard",
+    [
+     "&'a mut VecDeque<T, A>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\iter.rs",
+    12,
+    "Iter",
+    1,
+    "iterator/cursor",
+    [
+     "slice::Iter<'a, T>",
+     "slice::Iter<'a, T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\iter_mut.rs",
+    12,
+    "IterMut",
+    1,
+    "iterator/cursor",
+    [
+     "slice::IterMut<'a, T>",
+     "slice::IterMut<'a, T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\mod.rs",
+    134,
+    "Dropper",
+    1,
+    "guard",
+    [
+     "&'a mut [T]"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\mod.rs",
+    587,
+    "Guard",
+    1,
+    "guard",
+    [
+     "&'a mut VecDeque<T, A>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\mod.rs",
+    1270,
+    "Guard",
+    1,
+    "guard",
+    [
+     "&'a mut VecDeque<T, A>",
+     "usize",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\mod.rs",
+    1360,
+    "Dropper",
+    1,
+    "guard",
+    [
+     "&'a mut [T]"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\vec_deque\\mod.rs",
+    1426,
+    "Dropper",
+    1,
+    "guard",
+    [
+     "&'a mut [T]"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\drain.rs",
+    21,
+    "Drain",
+    1,
+    "iterator/cursor",
+    [
+     "usize",
+     "usize",
+     "slice::Iter<'a, T>",
+     "NonNull<Vec<T, A>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\drain.rs",
+    177,
+    "DropGuard",
+    2,
+    "guard",
+    [
+     "&'r mut Drain<'a, T, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\into_iter.rs",
+    494,
+    "DropGuard",
+    1,
+    "guard",
+    [
+     "&'a mut IntoIter<T, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\mod.rs",
+    2257,
+    "BackshiftOnDrop",
+    1,
+    "guard",
+    [
+     "&'a mut Vec<T, A>",
+     "usize",
+     "usize",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\mod.rs",
+    2408,
+    "FillGapOnDrop",
+    1,
+    "guard",
+    [
+     "usize",
+     "usize",
+     "&'a mut Vec<T, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\peek_mut.rs",
+    14,
+    "PeekMut",
+    1,
+    "guard",
+    [
+     "&'a mut Vec<T, A>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\set_len_on_drop.rs",
+    6,
+    "SetLenOnDrop",
+    1,
+    "guard",
+    [
+     "&'a mut usize",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\splice.rs",
+    19,
+    "Splice",
+    1,
+    "iterator/cursor",
+    [
+     "Drain<'a, I::Item, A>",
+     "I"
+    ],
+    "struct"
+   ]
+  ],
+  "copy_names": [
+   "Global"
+  ],
+  "one_ref": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\boxed.rs",
+    1776,
+    "allocator",
+    "b: &Self",
+    "&A"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\rc.rs",
+    1603,
+    "allocator",
+    "this: &Self",
+    "&A"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\string.rs",
+    619,
+    "from_utf8_lossy",
+    "v: &[u8]",
+    "Cow<'_, str>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\string.rs",
+    2591,
+    "into_searcher",
+    "self, haystack: &str",
+    "<&'b str as Pattern>::Searcher<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\string.rs",
+    2606,
+    "strip_prefix_of",
+    "self, haystack: &str",
+    "Option<&str>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\string.rs",
+    2619,
+    "strip_suffix_of",
+    "self, haystack: &'a str",
+    "Option<&'a str>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\string.rs",
+    3194,
+    "from",
+    "s: &'a str",
+    "Cow<'a, str>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\string.rs",
+    3239,
+    "from",
+    "s: &'a String",
+    "Cow<'a, str>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\sync.rs",
+    1759,
+    "allocator",
+    "this: &Self",
+    "&A"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\boxed\\convert.rs",
+    638,
+    "from",
+    "err: &str",
+    "Box<dyn Error + Send + Sync + 'a>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\boxed\\convert.rs",
+    659,
+    "from",
+    "err: &str",
+    "Box<dyn Error + 'a>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\boxed\\convert.rs",
+    680,
+    "from",
+    "err: Cow<'b, str>",
+    "Box<dyn Error + Send + Sync + 'a>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\boxed\\convert.rs",
+    700,
+    "from",
+    "err: Cow<'b, str>",
+    "Box<dyn Error + 'a>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\borrow.rs",
+    26,
+    "new",
+    "t: &'a mut T",
+    "(&'a mut T, Self)"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\node.rs",
+    1058,
+    "insert_recursing",
+    "self, key: K, value: V, alloc: A, split_root: impl FnOnce(SplitResult<'a, K, V, marker::LeafOrInternal>),",
+    "Handle<NodeRef<marker::Mut<'a>, K, V, marker::Leaf>, marker::KV>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\search.rs",
+    83,
+    "search_tree_for_bifurcation",
+    "mut self, range: &'r R,",
+    "Result< ( NodeRef<BorrowType, K, V, marker::LeafOrInternal>, usize, usize, Searc"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\search.rs",
+    159,
+    "find_lower_bound_edge",
+    "self, bound: SearchBound<&'r Q>,",
+    "(Handle<Self, marker::Edge>, SearchBound<&'r Q>)"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\search.rs",
+    173,
+    "find_upper_bound_edge",
+    "self, bound: SearchBound<&'r Q>,",
+    "(Handle<Self, marker::Edge>, SearchBound<&'r Q>)"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\ffi\\c_str.rs",
+    883,
+    "from",
+    "s: &'a CStr",
+    "Cow<'a, CStr>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\ffi\\c_str.rs",
+    892,
+    "from",
+    "s: &'a CString",
+    "Cow<'a, CStr>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\cow.rs",
+    12,
+    "from",
+    "s: &'a [T]",
+    "Cow<'a, [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\cow.rs",
+    25,
+    "from",
+    "s: &'a [T; N]",
+    "Cow<'a, [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\cow.rs",
+    51,
+    "from",
+    "v: &'a Vec<T>",
+    "Cow<'a, [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\wtf8\\mod.rs",
+    465,
+    "to_string_lossy",
+    "slice: &Wtf8",
+    "Cow<'_, str>"
+   ]
+  ],
+  "static": [],
+  "static_typearg": [],
+  "tuple_multi_lt": [],
+  "rc": [],
+  "weak": [],
+  "rawptr": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\into_iter.rs",
+    44,
+    "IntoIter",
+    "*const T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\in_place_drop.rs",
+    10,
+    "InPlaceDrop",
+    "*mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\vec\\in_place_drop.rs",
+    10,
+    "InPlaceDrop",
+    "*mut T"
+   ]
+  ],
+  "dynfn_owned": [],
+  "dynfn_borrowing": [],
+  "selfref": [],
+  "m_ret_from_other": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\search.rs",
+    240,
+    "find_lower_bound_index",
+    "&self, bound: SearchBound<&'r Q>,",
+    "(usize, SearchBound<&'r Q>)"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\collections\\btree\\search.rs",
+    267,
+    "find_upper_bound_index",
+    "&self, bound: SearchBound<&'r Q>, start_index: usize,",
+    "(usize, SearchBound<&'r Q>)"
+   ]
+  ],
+  "elide_union": [],
+  "elide_single": [],
+  "elide_other": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/alloc/src\\str.rs",
+    272,
+    "convert_while_ascii",
+    "s: &str, convert: fn(&u8) -> u8",
+    "(String, &str)"
+   ]
+  ]
+ }
+}

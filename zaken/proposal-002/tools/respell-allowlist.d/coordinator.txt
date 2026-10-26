@@ -1,0 +1,16 @@
+# Historical records keep the spellings they were written in (D-92 changed spelling, not meaning; D-102 append-only).
+# A whole-file entry is `path-suffix:` with an empty substring.
+17-open-questions.md:
+review-notes.md:
+reviews/round3-semantics.md:
+reviews/round3-consistency.md:
+reviews/ffi-amendments.md:
+reviews/fix-cycle/reader-a-design03-and-edge-cases.md:
+research/01-buk-language.md:
+research/02-buk-compiler-process.md:
+research/03-buk-std-modules-tooling.md:
+research/04-ext-memory.md:
+research/05-ext-errors-async.md:
+research/06-ext-meta-types.md:
+research/07-ext-modules-build.md:
+research/08-ext-impl-agentic.md:

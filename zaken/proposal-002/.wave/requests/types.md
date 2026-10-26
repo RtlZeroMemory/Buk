@@ -1,0 +1,15 @@
+# Requests from writer `types` to other writers
+
+Each request names the target file and section, the exact change, and why.
+
+- **compiler → 12-performance.md §12.5:** split T4, T6, T7, T8, T10 per platform (D-165): T6 ≤ 50 ms Linux/macOS, ≤ 70 ms Windows (derived in design/01 REQ-DRV-P1 from the §7.5 budget); T7 ELF ≤ 500 ms, Mach-O ≤ 600 ms (E), PE/COFF ≤ 800 ms (U, PDB merge); add a persistence row "no-op 0 bytes, E2 ≤ 64 KiB journal, replay ≤ 4 ms" citing design/01 §7.5 (R8-3); add "M0 synthetic-graph benchmark = M0 exit gate" citing design/01 §7.13 (R8-5); §12.4 Coherence row: "one `api` entry per *present* conformance; absence is recorded in the reader's read set" (round3 F12); E13 wording: collectors, not registry splices (D-106); E1 row per target (D-62).
+- **compiler → design/09-codegen.md §7.4, §7.10:** on PE/COFF and Mach-O key package-space partitions by (package, module, file, bucket) and instance partitions by (generic's defining file, bucket), so E1 re-emits only the touched file's partitions (D-165). §7.1: replace the depth-64 limit by D-156's budgets (2^20 instances, 2^16 type nodes; ZK0801 a budget). §7.2/line 235: "a pure function of declared `TypeProps`, the type arguments and the type-function results" (R5-3; design/03 §4.4 rule 7). Cite design/04 §7.4.1 as the only per-instance work (D-157).
+- **memory → design/06-borrowck.md:** R5 and R26 per D-292 (borrowed-class `in` is a borrow-mode source); R9: "G entries are independent of E1–E3 entries; a source found by both carries both" (NEW-R03-2); §7.11.1 ZK0114 producer "BCK (SIG for bodiless items, D-167)"; respell `[]T` in R1–R25.
+- **meta → design/08 §7.8:** two taint bits per evaluation (Target, Options), layout reads count as Target (design/03 §4.6). §7.9: `Fields()`/`Cases()` record the full-shape hash (`TypeDef.shape_hash`, `.zki` `H` entry), `SizeOf`/`AlignOf` record `Layout(type, target, hash)`. §7.11: `ModuleDecls` order as design/03 §4.3.
+- **syntax → design/02, D-103:** state the precedence of `any` among the prefix operators; design/03/04/06 write `(any Widget)[]` and `(view any Display)[n]` meanwhile.
+- **std → design/12-std (R11-1):** size per-container `Map`/`Filter` on `Option`, `Result`, `List` only (D-100, 06 §6.6); `List` declares `@shareable("the buffer pointer is owned uniquely")` (D-159).
+- **process → design/14, 16:** M0 exit = design/01 §7.13 benchmark (D-166); engine core and store move to M0; owner rows for `zaken_sema::props`, `layout`, `coherence`.
+- **compiler (00 owner) → design/00 §5:** `sig::props`/`sig::coherence` → `zaken_sema::props`/`zaken_sema::coherence`; §3: `inline`/`comptime` hashes are an after-S5 product (`ModuleBodies`, round3 F9).
+- **tooling → design/11 §4.4:** register RES ZK0201–ZK0263 (design/03 §11.1), TYP ZK0330, ZK0340–ZK0342, ZK0350–ZK0352, DRV ZK0755–ZK0756; design/13 §7.8 E13 = collectors, add E14 (R8-1 chain).
+- **compiler → design/05-mir:** adopt HIR `FailHandling` names (`Propagate`/`Caught`/`Attempted`) of design/04 §4.2 (round3 P3).
+- **concurrency → design/10-runtime:** `Task[T: Shareable, E: Owned + Shareable]` per D-132 (consistent with design/04 §7.6 item 16).

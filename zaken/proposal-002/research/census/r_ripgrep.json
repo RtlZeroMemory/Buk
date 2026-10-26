@@ -1,0 +1,1147 @@
+{
+ "summary": {
+  "label": "ripgrep",
+  "loc": 47995,
+  "structs": 194,
+  "enums": 52,
+  "unions": 0,
+  "with_lt": 33,
+  "lt1": 30,
+  "lt2p": 3,
+  "struct_with_lt": 26,
+  "enum_with_lt": 7,
+  "lt_phantom": 0,
+  "lt_struct_mixed": 4,
+  "lt_struct_generic_only": 2,
+  "lt_struct_pure": 20,
+  "mixed_by_role": {
+   "parser/lexer/view-over-input": 1,
+   "builder/formatter/adapter": 3
+  },
+  "struct_by_role": {
+   "builder/formatter/adapter": 7,
+   "parser/lexer/view-over-input": 6,
+   "event/result-record": 8,
+   "other": 1,
+   "iterator/cursor": 2,
+   "context/state": 2
+  },
+  "lt2p_bounded": 0,
+  "lt2p_mixed": 3,
+  "lt_with_mut_ref": 4,
+  "roles": {
+   "other": 4,
+   "builder/formatter/adapter": 7,
+   "parser/lexer/view-over-input": 7,
+   "event/result-record": 9,
+   "iterator/cursor": 2,
+   "ecs-accessor": 2,
+   "context/state": 2
+  },
+  "roles_2p": {
+   "builder/formatter/adapter": 3
+  },
+  "static_str_fields": 4,
+  "static_slice_fields": 0,
+  "static_other_fields": 2,
+  "static_typearg_fields": 0,
+  "tuple_multi_lt": 0,
+  "structs_with_static_ref": 3,
+  "rc_shared": 1,
+  "weak": 1,
+  "rawptr_owned": 0,
+  "nonnull_owned": 0,
+  "dynfn_owned": 2,
+  "dynfn_borrowing": 0,
+  "rawptr_in_lt": 0,
+  "selfref": {},
+  "fns": 1544,
+  "fns_ret_borrow": 281,
+  "methods_ret_borrow": 243,
+  "methods_ret_from_other": 0,
+  "free_ret_borrow": 38,
+  "free_ret_noref_input": 3,
+  "free_ret_one_ref": 25,
+  "elide_fail_union": 9,
+  "elide_fail_single": 1,
+  "elide_fail_other": 0
+ },
+ "examples": {
+  "lt2p": [
+   [
+    "src/ripgrep\\crates\\printer\\src\\json.rs",
+    595,
+    "JSONSink",
+    "<'p, 's, M: Matcher, W>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\standard.rs",
+    638,
+    "StandardSink",
+    "<'p, 's, M: Matcher, W>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\summary.rs",
+    483,
+    "SummarySink",
+    "<'p, 's, M: Matcher, W>",
+    "builder/formatter/adapter"
+   ]
+  ],
+  "lt1_sample": [
+   [
+    "src/ripgrep\\crates\\core\\flags\\parse.rs",
+    316,
+    "FlagLookup",
+    "<'a>",
+    "other"
+   ],
+   [
+    "src/ripgrep\\crates\\globset\\src\\glob.rs",
+    210,
+    "GlobBuilder",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/ripgrep\\crates\\globset\\src\\glob.rs",
+    791,
+    "Parser",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    36,
+    "IgnoreMatch",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    42,
+    "IgnoreMatchInner",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    720,
+    "IgnoreRef",
+    "<'a>",
+    "other"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    736,
+    "Parents",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\overrides.rs",
+    26,
+    "Glob",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\overrides.rs",
+    30,
+    "GlobInner",
+    "<'a>",
+    "other"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\types.rs",
+    110,
+    "Glob",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\types.rs",
+    113,
+    "GlobInner",
+    "<'a>",
+    "other"
+   ],
+   [
+    "src/ripgrep\\crates\\matcher\\src\\interpolate.rs",
+    63,
+    "CaptureRef",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/ripgrep\\crates\\matcher\\src\\interpolate.rs",
+    72,
+    "Ref",
+    "<'a>",
+    "ecs-accessor"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    11,
+    "Message",
+    "<'a>",
+    "ecs-accessor"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    48,
+    "Begin",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    65,
+    "End",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    86,
+    "Match",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    111,
+    "Context",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    136,
+    "SubMatch",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    168,
+    "Data",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\util.rs",
+    168,
+    "Sunk",
+    "<'a>",
+    "event/result-record"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\util.rs",
+    282,
+    "PrinterPath",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\lines.rs",
+    16,
+    "LineIter",
+    "<'b>",
+    "iterator/cursor"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\line_buffer.rs",
+    207,
+    "LineBufferReader",
+    "<'b, R>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\sink.rs",
+    365,
+    "SinkMatch",
+    "<'b>",
+    "event/result-record"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\sink.rs",
+    441,
+    "SinkContext",
+    "<'b>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\core.rs",
+    20,
+    "Core",
+    "<'s, M: 's, S>",
+    "context/state"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\glue.rs",
+    10,
+    "ReadByLine",
+    "<'s, M, R, S>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\glue.rs",
+    96,
+    "SliceByLine",
+    "<'s, M, S>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\glue.rs",
+    141,
+    "MultiLine",
+    "<'s, M, S>",
+    "parser/lexer/view-over-input"
+   ]
+  ],
+  "mixed": [
+   [
+    "src/ripgrep\\crates\\globset\\src\\glob.rs",
+    791,
+    "Parser",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Vec<usize>",
+     "Vec<Tokens>"
+    ]
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\json.rs",
+    595,
+    "JSONSink",
+    2,
+    "builder/formatter/adapter",
+    [
+     "Instant"
+    ]
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\standard.rs",
+    638,
+    "StandardSink",
+    2,
+    "builder/formatter/adapter",
+    [
+     "Instant"
+    ]
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\summary.rs",
+    483,
+    "SummarySink",
+    2,
+    "builder/formatter/adapter",
+    [
+     "Instant"
+    ]
+   ]
+  ],
+  "allt": [
+   [
+    "src/ripgrep\\crates\\core\\flags\\parse.rs",
+    316,
+    "FlagLookup",
+    1,
+    "other",
+    [
+     "Match(&'a FlagInfo), UnrecognizedShort(char), UnrecognizedLong(String),"
+    ],
+    "enum"
+   ],
+   [
+    "src/ripgrep\\crates\\globset\\src\\glob.rs",
+    210,
+    "GlobBuilder",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a str",
+     "GlobOptions"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\globset\\src\\glob.rs",
+    791,
+    "Parser",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "&'a str",
+     "Vec<usize>",
+     "Vec<Tokens>",
+     "std::iter::Peekable<std::str::Chars<'a>>",
+     "Option<char>",
+     "Option<char>",
+     "bool",
+     "&'a GlobOptions"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    36,
+    "IgnoreMatch",
+    1,
+    "event/result-record",
+    [
+     "IgnoreMatchInner<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    42,
+    "IgnoreMatchInner",
+    1,
+    "event/result-record",
+    [
+     "Override(overrides::Glob<'a>), Gitignore(&'a gitignore::Glob), Types(types::Glob<'a>), Hidden,"
+    ],
+    "enum"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    720,
+    "IgnoreRef",
+    1,
+    "other",
+    [
+     "&'a IgnoreInner"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    736,
+    "Parents",
+    1,
+    "iterator/cursor",
+    [
+     "Option<IgnoreRef<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\overrides.rs",
+    26,
+    "Glob",
+    1,
+    "builder/formatter/adapter",
+    [
+     "GlobInner<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\overrides.rs",
+    30,
+    "GlobInner",
+    1,
+    "other",
+    [
+     "UnmatchedIgnore, Matched(&'a gitignore::Glob),"
+    ],
+    "enum"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\types.rs",
+    110,
+    "Glob",
+    1,
+    "builder/formatter/adapter",
+    [
+     "GlobInner<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\types.rs",
+    113,
+    "GlobInner",
+    1,
+    "other",
+    [
+     "UnmatchedIgnore, Matched { def: &'a FileTypeDef, },"
+    ],
+    "enum"
+   ],
+   [
+    "src/ripgrep\\crates\\matcher\\src\\interpolate.rs",
+    63,
+    "CaptureRef",
+    1,
+    "event/result-record",
+    [
+     "Ref<'a>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\matcher\\src\\interpolate.rs",
+    72,
+    "Ref",
+    1,
+    "ecs-accessor",
+    [
+     "Named(&'a str), Number(usize),"
+    ],
+    "enum"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\json.rs",
+    595,
+    "JSONSink",
+    2,
+    "builder/formatter/adapter",
+    [
+     "M",
+     "Replacer<M>",
+     "&'s mut JSON<W>",
+     "Option<&'p Path>",
+     "Instant",
+     "u64",
+     "Option<u64>",
+     "bool",
+     "Stats"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    11,
+    "Message",
+    1,
+    "ecs-accessor",
+    [
+     "Begin(Begin<'a>), End(End<'a>), Match(Match<'a>), Context(Context<'a>),"
+    ],
+    "enum"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    48,
+    "Begin",
+    1,
+    "event/result-record",
+    [
+     "Option<&'a Path>"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    65,
+    "End",
+    1,
+    "event/result-record",
+    [
+     "Option<&'a Path>",
+     "Option<u64>",
+     "crate::stats::Stats"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    86,
+    "Match",
+    1,
+    "event/result-record",
+    [
+     "Option<&'a Path>",
+     "&'a [u8]",
+     "Option<u64>",
+     "u64",
+     "&'a [SubMatch<'a>]"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    111,
+    "Context",
+    1,
+    "context/state",
+    [
+     "Option<&'a Path>",
+     "&'a [u8]",
+     "Option<u64>",
+     "u64",
+     "&'a [SubMatch<'a>]"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    136,
+    "SubMatch",
+    1,
+    "event/result-record",
+    [
+     "&'a [u8]",
+     "Option<&'a [u8]>",
+     "usize",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    168,
+    "Data",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Text { text: Cow<'a, str> }, Bytes { bytes: &'a [u8] },"
+    ],
+    "enum"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\standard.rs",
+    638,
+    "StandardSink",
+    2,
+    "builder/formatter/adapter",
+    [
+     "M",
+     "&'s mut Standard<W>",
+     "Replacer<M>",
+     "hyperlink::Interpolator",
+     "Option<PrinterPath<'p>>",
+     "Instant",
+     "u64",
+     "Option<u64>",
+     "Option<Stats>",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\summary.rs",
+    483,
+    "SummarySink",
+    2,
+    "builder/formatter/adapter",
+    [
+     "M",
+     "&'s mut Summary<W>",
+     "hyperlink::Interpolator",
+     "Option<PrinterPath<'p>>",
+     "Instant",
+     "u64",
+     "Option<u64>",
+     "Option<Stats>"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\util.rs",
+    168,
+    "Sunk",
+    1,
+    "event/result-record",
+    [
+     "&'a [u8]",
+     "u64",
+     "Option<u64>",
+     "Option<&'a SinkContextKind>",
+     "&'a [Match]",
+     "&'a [Match]"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\util.rs",
+    282,
+    "PrinterPath",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "&'a Path",
+     "Cow<'a, [u8]>",
+     "OnceCell<Option<HyperlinkPath>>"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\lines.rs",
+    16,
+    "LineIter",
+    1,
+    "iterator/cursor",
+    [
+     "&'b [u8]",
+     "LineStep"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\line_buffer.rs",
+    207,
+    "LineBufferReader",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "R",
+     "&'b mut LineBuffer"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\sink.rs",
+    365,
+    "SinkMatch",
+    1,
+    "event/result-record",
+    [
+     "LineTerminator",
+     "&'b [u8]",
+     "u64",
+     "Option<u64>",
+     "&'b [u8]",
+     "std::ops::Range<usize>"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\sink.rs",
+    441,
+    "SinkContext",
+    1,
+    "builder/formatter/adapter",
+    [
+     "LineTerminator",
+     "&'b [u8]",
+     "SinkContextKind",
+     "u64",
+     "Option<u64>"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\core.rs",
+    20,
+    "Core",
+    1,
+    "context/state",
+    [
+     "&'s Config",
+     "M",
+     "&'s Searcher",
+     "S",
+     "bool",
+     "usize",
+     "u64",
+     "Option<usize>",
+     "Option<u64>",
+     "usize",
+     "usize",
+     "usize",
+     "bool",
+     "bool",
+     "u64"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\glue.rs",
+    10,
+    "ReadByLine",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "&'s Config",
+     "Core<'s, M, S>",
+     "LineBufferReader<'s, R>"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\glue.rs",
+    96,
+    "SliceByLine",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Core<'s, M, S>",
+     "&'s [u8]"
+    ],
+    "struct"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\glue.rs",
+    141,
+    "MultiLine",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "&'s Config",
+     "Core<'s, M, S>",
+     "&'s [u8]",
+     "Option<Range>"
+    ],
+    "struct"
+   ]
+  ],
+  "copy_names": [
+   "BinaryDetection",
+   "BitSet",
+   "BufferAllocation",
+   "CaptureRef",
+   "Category",
+   "CompletionType",
+   "Config",
+   "GenerateMode",
+   "GlobOptions",
+   "IgnoreOptions",
+   "IgnoreRef",
+   "LineMatchKind",
+   "LineTerminator",
+   "LineTerminatorImp",
+   "Match",
+   "Mode",
+   "NiceDuration",
+   "Ref",
+   "SearchMode",
+   "SpecialMode",
+   "SummaryKind"
+  ],
+  "one_ref": [
+   [
+    "src/ripgrep\\crates\\core\\flags\\parse.rs",
+    466,
+    "ngrams",
+    "flag_name: &str",
+    "BagOfWords<'_>"
+   ],
+   [
+    "src/ripgrep\\crates\\globset\\src\\glob.rs",
+    574,
+    "new",
+    "glob: &'a str",
+    "GlobBuilder<'a>"
+   ],
+   [
+    "src/ripgrep\\crates\\globset\\src\\pathutil.rs",
+    9,
+    "file_name",
+    "path: &Cow<'a, [u8]>",
+    "Option<Cow<'a, [u8]>>"
+   ],
+   [
+    "src/ripgrep\\crates\\globset\\src\\pathutil.rs",
+    40,
+    "file_name_ext",
+    "name: &Cow<'a, [u8]>,",
+    "Option<Cow<'a, [u8]>>"
+   ],
+   [
+    "src/ripgrep\\crates\\globset\\src\\pathutil.rs",
+    59,
+    "normalize_path",
+    "path: Cow<'_, [u8]>",
+    "Cow<'_, [u8]>"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    52,
+    "overrides",
+    "x: overrides::Glob<'a>",
+    "IgnoreMatch<'a>"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    56,
+    "gitignore",
+    "x: &'a gitignore::Glob",
+    "IgnoreMatch<'a>"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    60,
+    "types",
+    "x: types::Glob<'a>",
+    "IgnoreMatch<'a>"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\incremental.rs",
+    112,
+    "parent_key",
+    "relative: &Path",
+    "Option<&OsStr>"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\pathutil.rs",
+    142,
+    "file_name",
+    "path: &'a P,",
+    "Option<&'a OsStr>"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\pathutil.rs",
+    146,
+    "imp",
+    "path: &Path",
+    "Option<&OsStr>"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\pathutil.rs",
+    166,
+    "imp",
+    "path: &Path",
+    "Option<&OsStr>"
+   ],
+   [
+    "src/ripgrep\\crates\\matcher\\src\\interpolate.rs",
+    80,
+    "from",
+    "x: &'a str",
+    "Ref<'a>"
+   ],
+   [
+    "src/ripgrep\\crates\\matcher\\src\\interpolate.rs",
+    97,
+    "find_cap_ref",
+    "replacement: &[u8]",
+    "Option<CaptureRef<'_>>"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    175,
+    "from_bytes",
+    "bytes: &[u8]",
+    "Data<'_>"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    183,
+    "from_path",
+    "path: &Path",
+    "Data<'_>"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\jsont.rs",
+    193,
+    "from_path",
+    "path: &Path",
+    "Data<'_>"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\util.rs",
+    297,
+    "new",
+    "path: &'a Path",
+    "PrinterPath<'a>"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\util.rs",
+    355,
+    "imp",
+    "p: &'p PrinterPath<'_>",
+    "&'p Path"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\util.rs",
+    360,
+    "imp",
+    "p: &'p PrinterPath<'_>",
+    "&'p Path"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\hyperlink\\mod.rs",
+    235,
+    "find",
+    "name: &str",
+    "Option<&HyperlinkAlias>"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\lines.rs",
+    25,
+    "new",
+    "line_term: u8, bytes: &'b [u8]",
+    "LineIter<'b>"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\lines.rs",
+    118,
+    "without_terminator",
+    "bytes: &[u8], line_term: LineTerminator,",
+    "&[u8]"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\line_buffer.rs",
+    219,
+    "new",
+    "rdr: R, line_buffer: &'b mut LineBuffer,",
+    "LineBufferReader<'b, R>"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\core.rs",
+    40,
+    "new",
+    "searcher: &'s Searcher, matcher: M, sink: S, binary: bool,",
+    "Core<'s, M, S>"
+   ]
+  ],
+  "static": [
+   [
+    "src/ripgrep\\crates\\core\\flags\\parse.rs",
+    327,
+    "FlagInfo",
+    "Result<&'static str, u8>"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\hyperlink\\mod.rs",
+    190,
+    "HyperlinkAlias",
+    "&'static str"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\hyperlink\\mod.rs",
+    190,
+    "HyperlinkAlias",
+    "&'static str"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\hyperlink\\mod.rs",
+    190,
+    "HyperlinkAlias",
+    "&'static str"
+   ],
+   [
+    "src/ripgrep\\crates\\core\\flags\\parse.rs",
+    327,
+    "FlagInfo",
+    "&'static dyn Flag"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\mod.rs",
+    126,
+    "Encoding",
+    "&'static encoding_rs::Encoding"
+   ]
+  ],
+  "static_typearg": [],
+  "tuple_multi_lt": [],
+  "rc": [
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    114,
+    "IgnoreInner",
+    "Arc<RwLock<HashMap<OsString, Weak<IgnoreInner>>>>"
+   ]
+  ],
+  "weak": [
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    114,
+    "IgnoreInner",
+    "Arc<RwLock<HashMap<OsString, Weak<IgnoreInner>>>>"
+   ]
+  ],
+  "rawptr": [],
+  "dynfn_owned": [
+   [
+    "src/ripgrep\\crates\\ignore\\src\\walk.rs",
+    514,
+    "Sorter",
+    "ByName(Arc<dyn Fn(&OsStr, &OsStr) -> Ordering + Send + Sync + 'static>), ByPath(Arc<dyn Fn(&Path, &P"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\walk.rs",
+    520,
+    "Filter",
+    "Arc<dyn Fn(&DirEntry) -> bool + Send + Sync + 'static>"
+   ]
+  ],
+  "dynfn_borrowing": [],
+  "selfref": [],
+  "m_ret_from_other": [],
+  "elide_union": [
+   [
+    "src/ripgrep\\crates\\ignore\\src\\dir.rs",
+    1115,
+    "strip_if_is_prefix",
+    "prefix: &'a P, path: &'a Path,",
+    "&'a Path"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\pathutil.rs",
+    96,
+    "strip_prefix",
+    "prefix: &'a P, path: &'a Path,",
+    "Option<&'a Path>"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\pathutil.rs",
+    101,
+    "imp",
+    "prefix: &'a Path, path: &'a Path",
+    "Option<&'a Path>"
+   ],
+   [
+    "src/ripgrep\\crates\\ignore\\src\\pathutil.rs",
+    114,
+    "imp",
+    "prefix: &'a Path, path: &'a Path",
+    "Option<&'a Path>"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\util.rs",
+    192,
+    "from_sink_match",
+    "sunk: &'a SinkMatch<'a>, original_matches: &'a [Match], replacement: Option<(&'a [u8], &'a [Match])>,",
+    "Sunk<'a>"
+   ],
+   [
+    "src/ripgrep\\crates\\printer\\src\\util.rs",
+    210,
+    "from_sink_context",
+    "sunk: &'a SinkContext<'a>, original_matches: &'a [Match], replacement: Option<(&'a [u8], &'a [Match])>,",
+    "Sunk<'a>"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\glue.rs",
+    23,
+    "new",
+    "searcher: &'s Searcher, matcher: M, read_from: LineBufferReader<'s, R>, write_to: S,",
+    "ReadByLine<'s, M, R, S>"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\glue.rs",
+    103,
+    "new",
+    "searcher: &'s Searcher, matcher: M, slice: &'s [u8], write_to: S,",
+    "SliceByLine<'s, M, S>"
+   ],
+   [
+    "src/ripgrep\\crates\\searcher\\src\\searcher\\glue.rs",
+    150,
+    "new",
+    "searcher: &'s Searcher, matcher: M, slice: &'s [u8], write_to: S,",
+    "MultiLine<'s, M, S>"
+   ]
+  ],
+  "elide_single": [
+   [
+    "src/ripgrep\\crates\\printer\\src\\util.rs",
+    535,
+    "trim_line_terminator",
+    "searcher: &Searcher, buf: &'b [u8], line: &mut Match,",
+    "&'b [u8]"
+   ]
+  ],
+  "elide_other": []
+ }
+}

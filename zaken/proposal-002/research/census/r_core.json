@@ -1,0 +1,4156 @@
+{
+ "summary": {
+  "label": "core",
+  "loc": 155646,
+  "structs": 303,
+  "enums": 39,
+  "unions": 2,
+  "with_lt": 94,
+  "lt1": 84,
+  "lt2p": 10,
+  "struct_with_lt": 91,
+  "enum_with_lt": 3,
+  "lt_phantom": 13,
+  "lt_struct_mixed": 0,
+  "lt_struct_generic_only": 3,
+  "lt_struct_pure": 88,
+  "mixed_by_role": {},
+  "struct_by_role": {
+   "guard": 13,
+   "ecs-accessor": 1,
+   "raw-pointer/phantom-view": 10,
+   "context/state": 1,
+   "iterator/cursor": 50,
+   "builder/formatter/adapter": 12,
+   "parser/lexer/view-over-input": 3,
+   "other": 1
+  },
+  "lt2p_bounded": 8,
+  "lt2p_mixed": 0,
+  "lt_with_mut_ref": 26,
+  "roles": {
+   "guard": 13,
+   "ecs-accessor": 1,
+   "raw-pointer/phantom-view": 10,
+   "context/state": 1,
+   "iterator/cursor": 50,
+   "builder/formatter/adapter": 12,
+   "parser/lexer/view-over-input": 5,
+   "ir-node/record-over-input": 1,
+   "other": 1
+  },
+  "roles_2p": {
+   "iterator/cursor": 1,
+   "raw-pointer/phantom-view": 2,
+   "builder/formatter/adapter": 7
+  },
+  "static_str_fields": 0,
+  "static_slice_fields": 0,
+  "static_other_fields": 4,
+  "static_typearg_fields": 4,
+  "tuple_multi_lt": 0,
+  "structs_with_static_ref": 4,
+  "rc_shared": 0,
+  "weak": 0,
+  "rawptr_owned": 19,
+  "nonnull_owned": 2,
+  "dynfn_owned": 0,
+  "dynfn_borrowing": 0,
+  "rawptr_in_lt": 21,
+  "selfref": {
+   "phantompinned": 4
+  },
+  "fns": 4168,
+  "fns_ret_borrow": 840,
+  "methods_ret_borrow": 512,
+  "methods_ret_from_other": 0,
+  "free_ret_borrow": 328,
+  "free_ret_noref_input": 40,
+  "free_ret_one_ref": 256,
+  "elide_fail_union": 20,
+  "elide_fail_single": 12,
+  "elide_fail_other": 0
+ },
+ "examples": {
+  "lt2p": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\array\\drain.rs",
+    34,
+    "Drain",
+    "<'l, 'f, T, const N: usize, F>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    137,
+    "VaList",
+    "<'a, 'f: 'a>",
+    "raw-pointer/phantom-view"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    156,
+    "VaList",
+    "<'a, 'f: 'a>",
+    "raw-pointer/phantom-view"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    5,
+    "PadAdapter",
+    "<'buf, 'state>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    84,
+    "DebugStruct",
+    "<'a, 'b: 'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    286,
+    "DebugTuple",
+    "<'a, 'b: 'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    449,
+    "DebugInner",
+    "<'a, 'b: 'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    511,
+    "DebugSet",
+    "<'a, 'b: 'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    703,
+    "DebugList",
+    "<'a, 'b: 'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    894,
+    "DebugMap",
+    "<'a, 'b: 'a>",
+    "builder/formatter/adapter"
+   ]
+  ],
+  "lt1_sample": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1530,
+    "BorrowRef",
+    "<'b>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1589,
+    "Ref",
+    "<'b, T: ?Sized + 'b>",
+    "ecs-accessor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    2023,
+    "BorrowRefMut",
+    "<'b>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    2072,
+    "RefMut",
+    "<'b, T: ?Sized + 'b>",
+    "raw-pointer/phantom-view"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\error.rs",
+    536,
+    "Request",
+    "<'a>",
+    "context/state"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\error.rs",
+    962,
+    "TaggedOption",
+    "<'a, I: tags::Type<'a>>",
+    "raw-pointer/phantom-view"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\error.rs",
+    1025,
+    "Source",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\result.rs",
+    1973,
+    "Iter",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\result.rs",
+    2022,
+    "IterMut",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\wtf8.rs",
+    484,
+    "Wtf8CodePoints",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\wtf8.rs",
+    516,
+    "EncodeWide",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\array\\mod.rs",
+    929,
+    "Guard",
+    "<'a, T>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\clone\\uninit.rs",
+    90,
+    "InitializingSlice",
+    "<'a, T>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    28,
+    "VaListImpl",
+    "<'f>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    42,
+    "VaListImpl",
+    "<'f>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    56,
+    "VaListImpl",
+    "<'f>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    69,
+    "VaListImpl",
+    "<'f>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    82,
+    "VaListImpl",
+    "<'f>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    104,
+    "VaListImpl",
+    "<'f>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\mod.rs",
+    558,
+    "Formatter",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\mod.rs",
+    713,
+    "Arguments",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    13,
+    "ArgumentType",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    35,
+    "Argument",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\io\\borrowed_buf.rs",
+    28,
+    "BorrowedBuf",
+    "<'data>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\io\\borrowed_buf.rs",
+    200,
+    "BorrowedCursor",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\by_ref_sized.rs",
+    8,
+    "ByRefSized",
+    "<'a, I>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\filter_map.rs",
+    73,
+    "Guard",
+    "<'a, T>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\mod.rs",
+    144,
+    "GenericShunt",
+    "<'a, I, R>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\marker\\variance.rs",
+    145,
+    "PhantomCovariantLifetime",
+    "<'a>",
+    "raw-pointer/phantom-view"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\marker\\variance.rs",
+    162,
+    "PhantomContravariantLifetime",
+    "<'a>",
+    "raw-pointer/phantom-view"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\marker\\variance.rs",
+    177,
+    "PhantomInvariantLifetime",
+    "<'a>",
+    "raw-pointer/phantom-view"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\mem\\maybe_uninit.rs",
+    1556,
+    "Guard",
+    "<'a, T>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\net\\parser.rs",
+    33,
+    "Parser",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\fmt.rs",
+    10,
+    "Part",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\fmt.rs",
+    61,
+    "Formatted",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\panic\\location.rs",
+    36,
+    "Location",
+    "<'a>",
+    "raw-pointer/phantom-view"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\panic\\panic_info.rs",
+    11,
+    "PanicInfo",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\panic\\panic_info.rs",
+    27,
+    "PanicMessage",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    66,
+    "Iter",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    192,
+    "IterMut",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    399,
+    "Split",
+    "<'a, T: 'a, P>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    555,
+    "SplitInclusive",
+    "<'a, T: 'a, P>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    676,
+    "SplitMut",
+    "<'a, T: 'a, P>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    805,
+    "SplitInclusiveMut",
+    "<'a, T: 'a, P>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    932,
+    "RSplit",
+    "<'a, T: 'a, P>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1029,
+    "RSplitMut",
+    "<'a, T: 'a, P>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1155,
+    "SplitN",
+    "<'a, T: 'a, P>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1199,
+    "RSplitN",
+    "<'a, T: 'a, P>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1239,
+    "SplitNMut",
+    "<'a, T: 'a, P>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1280,
+    "RSplitNMut",
+    "<'a, T: 'a, P>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1328,
+    "Windows",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1477,
+    "Chunks",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1653,
+    "ChunksMut",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1840,
+    "ChunksExact",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2010,
+    "ChunksExactMut",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2180,
+    "ArrayWindows",
+    "<'a, T: 'a, const N: usize>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2278,
+    "RChunks",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2438,
+    "RChunksMut",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2626,
+    "RChunksExact",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2803,
+    "RChunksExactMut",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2989,
+    "ChunkBy",
+    "<'a, T: 'a, P>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    3083,
+    "ChunkByMut",
+    "<'a, T: 'a, P>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    27,
+    "Chars",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    172,
+    "CharIndices",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    284,
+    "Bytes",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    620,
+    "SplitInternal",
+    "<'a, P: Pattern>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    922,
+    "SplitNInternal",
+    "<'a, P: Pattern>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1049,
+    "MatchIndicesInternal",
+    "<'a, P: Pattern>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1104,
+    "MatchesInternal",
+    "<'a, P: Pattern>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1162,
+    "Lines",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1226,
+    "LinesAny",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1269,
+    "SplitWhitespace",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1282,
+    "SplitAsciiWhitespace",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1298,
+    "SplitInclusive",
+    "<'a, P: Pattern>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1487,
+    "EncodeUtf16",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1548,
+    "EscapeDebug",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1558,
+    "EscapeDefault",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1565,
+    "EscapeUnicode",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\lossy.rs",
+    70,
+    "Utf8Chunk",
+    "<'a>",
+    "other"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\lossy.rs",
+    109,
+    "Debug",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\lossy.rs",
+    151,
+    "Utf8Chunks",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\task\\wake.rs",
+    206,
+    "ExtData",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\task\\wake.rs",
+    216,
+    "Context",
+    "<'a>",
+    "raw-pointer/phantom-view"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\task\\wake.rs",
+    299,
+    "ContextBuilder",
+    "<'a>",
+    "raw-pointer/phantom-view"
+   ]
+  ],
+  "mixed": [],
+  "allt": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1530,
+    "BorrowRef",
+    1,
+    "guard",
+    [
+     "&'b Cell<BorrowCounter>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1589,
+    "Ref",
+    1,
+    "ecs-accessor",
+    [
+     "NonNull<T>",
+     "BorrowRef<'b>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    2023,
+    "BorrowRefMut",
+    1,
+    "guard",
+    [
+     "&'b Cell<BorrowCounter>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    2072,
+    "RefMut",
+    1,
+    "raw-pointer/phantom-view",
+    [
+     "NonNull<T>",
+     "BorrowRefMut<'b>",
+     "PhantomData<&'b mut T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\error.rs",
+    536,
+    "Request",
+    1,
+    "context/state",
+    [
+     "Tagged<dyn Erased<'a> + 'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\error.rs",
+    962,
+    "TaggedOption",
+    1,
+    "raw-pointer/phantom-view",
+    [
+     "pub Option<I::Reified>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\error.rs",
+    1025,
+    "Source",
+    1,
+    "iterator/cursor",
+    [
+     "Option<&'a (dyn Error + 'static)>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\result.rs",
+    1973,
+    "Iter",
+    1,
+    "iterator/cursor",
+    [
+     "Option<&'a T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\result.rs",
+    2022,
+    "IterMut",
+    1,
+    "iterator/cursor",
+    [
+     "Option<&'a mut T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\wtf8.rs",
+    484,
+    "Wtf8CodePoints",
+    1,
+    "iterator/cursor",
+    [
+     "slice::Iter<'a, u8>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\wtf8.rs",
+    516,
+    "EncodeWide",
+    1,
+    "iterator/cursor",
+    [
+     "Wtf8CodePoints<'a>",
+     "u16"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\array\\drain.rs",
+    34,
+    "Drain",
+    2,
+    "iterator/cursor",
+    [
+     "NonNull<T>",
+     "*mut T",
+     "&'f mut F",
+     "PhantomData<&'l mut [T; N]>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\array\\mod.rs",
+    929,
+    "Guard",
+    1,
+    "guard",
+    [
+     "&'a mut [MaybeUninit<T>]",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\clone\\uninit.rs",
+    90,
+    "InitializingSlice",
+    1,
+    "guard",
+    [
+     "&'a mut [MaybeUninit<T>]",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    28,
+    "VaListImpl",
+    1,
+    "guard",
+    [
+     "*mut c_void",
+     "*mut c_void",
+     "*mut c_void",
+     "i32",
+     "i32",
+     "PhantomInvariantLifetime<'f>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    42,
+    "VaListImpl",
+    1,
+    "guard",
+    [
+     "u8",
+     "u8",
+     "u16",
+     "*mut c_void",
+     "*mut c_void",
+     "PhantomInvariantLifetime<'f>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    56,
+    "VaListImpl",
+    1,
+    "guard",
+    [
+     "i64",
+     "i64",
+     "*mut c_void",
+     "*mut c_void",
+     "PhantomInvariantLifetime<'f>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    69,
+    "VaListImpl",
+    1,
+    "guard",
+    [
+     "i32",
+     "i32",
+     "*mut c_void",
+     "*mut c_void",
+     "PhantomInvariantLifetime<'f>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    82,
+    "VaListImpl",
+    1,
+    "guard",
+    [
+     "*mut i32",
+     "*mut i32",
+     "i32",
+     "PhantomInvariantLifetime<'f>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    104,
+    "VaListImpl",
+    1,
+    "guard",
+    [
+     "*mut c_void",
+     "PhantomInvariantLifetime<'f>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    137,
+    "VaList",
+    2,
+    "raw-pointer/phantom-view",
+    [
+     "&'a mut VaListImpl<'f>",
+     "PhantomData<&'a mut VaListImpl<'f>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\va_list.rs",
+    156,
+    "VaList",
+    2,
+    "raw-pointer/phantom-view",
+    [
+     "VaListImpl<'f>",
+     "PhantomData<&'a mut VaListImpl<'f>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    5,
+    "PadAdapter",
+    2,
+    "builder/formatter/adapter",
+    [
+     "&'buf mut (dyn fmt::Write + 'buf)",
+     "&'state mut PadAdapterState"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    84,
+    "DebugStruct",
+    2,
+    "builder/formatter/adapter",
+    [
+     "&'a mut fmt::Formatter<'b>",
+     "fmt::Result",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    286,
+    "DebugTuple",
+    2,
+    "builder/formatter/adapter",
+    [
+     "&'a mut fmt::Formatter<'b>",
+     "fmt::Result",
+     "usize",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    449,
+    "DebugInner",
+    2,
+    "builder/formatter/adapter",
+    [
+     "&'a mut fmt::Formatter<'b>",
+     "fmt::Result",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    511,
+    "DebugSet",
+    2,
+    "builder/formatter/adapter",
+    [
+     "DebugInner<'a, 'b>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    703,
+    "DebugList",
+    2,
+    "builder/formatter/adapter",
+    [
+     "DebugInner<'a, 'b>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    894,
+    "DebugMap",
+    2,
+    "builder/formatter/adapter",
+    [
+     "&'a mut fmt::Formatter<'b>",
+     "fmt::Result",
+     "bool",
+     "bool",
+     "PadAdapterState"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\mod.rs",
+    558,
+    "Formatter",
+    1,
+    "builder/formatter/adapter",
+    [
+     "FormattingOptions",
+     "&'a mut (dyn Write + 'a)"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\mod.rs",
+    713,
+    "Arguments",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "NonNull<u8>",
+     "NonNull<rt::Argument<'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    13,
+    "ArgumentType",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Placeholder { value: NonNull<()>, formatter: unsafe fn(NonNull<()>, &mut Formatter<'_>) -> Result, _"
+    ],
+    "enum"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    35,
+    "Argument",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "ArgumentType<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\io\\borrowed_buf.rs",
+    28,
+    "BorrowedBuf",
+    1,
+    "guard",
+    [
+     "&'data mut [MaybeUninit<u8>]",
+     "usize",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\io\\borrowed_buf.rs",
+    200,
+    "BorrowedCursor",
+    1,
+    "iterator/cursor",
+    [
+     "&'a mut BorrowedBuf<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\by_ref_sized.rs",
+    8,
+    "ByRefSized",
+    1,
+    "iterator/cursor",
+    [
+     "pub &'a mut I"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\filter_map.rs",
+    73,
+    "Guard",
+    1,
+    "guard",
+    [
+     "&'a mut [MaybeUninit<T>]",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\mod.rs",
+    144,
+    "GenericShunt",
+    1,
+    "iterator/cursor",
+    [
+     "I",
+     "&'a mut Option<R>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\marker\\variance.rs",
+    145,
+    "PhantomCovariantLifetime",
+    1,
+    "raw-pointer/phantom-view",
+    [
+     "PhantomCovariant<&'a ()>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\marker\\variance.rs",
+    162,
+    "PhantomContravariantLifetime",
+    1,
+    "raw-pointer/phantom-view",
+    [
+     "PhantomContravariant<&'a ()>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\marker\\variance.rs",
+    177,
+    "PhantomInvariantLifetime",
+    1,
+    "raw-pointer/phantom-view",
+    [
+     "PhantomInvariant<&'a ()>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\mem\\maybe_uninit.rs",
+    1556,
+    "Guard",
+    1,
+    "guard",
+    [
+     "&'a mut [MaybeUninit<T>]",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\net\\parser.rs",
+    33,
+    "Parser",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "&'a [u8]"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\fmt.rs",
+    10,
+    "Part",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Zero(usize), Num(u16), Copy(&'a [u8]),"
+    ],
+    "enum"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\fmt.rs",
+    61,
+    "Formatted",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'static str",
+     "&'a [Part<'a>]"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\panic\\location.rs",
+    36,
+    "Location",
+    1,
+    "raw-pointer/phantom-view",
+    [
+     "NonNull<str>",
+     "u32",
+     "u32",
+     "PhantomData<&'a str>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\panic\\panic_info.rs",
+    11,
+    "PanicInfo",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a fmt::Arguments<'a>",
+     "&'a Location<'a>",
+     "bool",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\panic\\panic_info.rs",
+    27,
+    "PanicMessage",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a fmt::Arguments<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    66,
+    "Iter",
+    1,
+    "iterator/cursor",
+    [
+     "NonNull<T>",
+     "*const T",
+     "PhantomData<&'a T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    192,
+    "IterMut",
+    1,
+    "iterator/cursor",
+    [
+     "NonNull<T>",
+     "*mut T",
+     "PhantomData<&'a mut T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    399,
+    "Split",
+    1,
+    "iterator/cursor",
+    [
+     "&T"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    555,
+    "SplitInclusive",
+    1,
+    "iterator/cursor",
+    [
+     "&T"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    676,
+    "SplitMut",
+    1,
+    "iterator/cursor",
+    [
+     "&T"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    805,
+    "SplitInclusiveMut",
+    1,
+    "iterator/cursor",
+    [
+     "&T"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    932,
+    "RSplit",
+    1,
+    "iterator/cursor",
+    [
+     "&T"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1029,
+    "RSplitMut",
+    1,
+    "iterator/cursor",
+    [
+     "&T"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1155,
+    "SplitN",
+    1,
+    "iterator/cursor",
+    [
+     "&T"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1199,
+    "RSplitN",
+    1,
+    "iterator/cursor",
+    [
+     "&T"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1239,
+    "SplitNMut",
+    1,
+    "iterator/cursor",
+    [
+     "&T"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1280,
+    "RSplitNMut",
+    1,
+    "iterator/cursor",
+    [
+     "&T"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1328,
+    "Windows",
+    1,
+    "iterator/cursor",
+    [
+     "&'a [T]",
+     "NonZero<usize>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1477,
+    "Chunks",
+    1,
+    "iterator/cursor",
+    [
+     "&'a [T]",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1653,
+    "ChunksMut",
+    1,
+    "iterator/cursor",
+    [
+     "*mut [T]",
+     "usize",
+     "PhantomData<&'a mut T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    1840,
+    "ChunksExact",
+    1,
+    "iterator/cursor",
+    [
+     "&'a [T]",
+     "&'a [T]",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2010,
+    "ChunksExactMut",
+    1,
+    "iterator/cursor",
+    [
+     "*mut [T]",
+     "&'a mut [T]",
+     "usize",
+     "PhantomData<&'a mut T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2180,
+    "ArrayWindows",
+    1,
+    "iterator/cursor",
+    [
+     "&'a [T]"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2278,
+    "RChunks",
+    1,
+    "iterator/cursor",
+    [
+     "&'a [T]",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2438,
+    "RChunksMut",
+    1,
+    "iterator/cursor",
+    [
+     "*mut [T]",
+     "usize",
+     "PhantomData<&'a mut T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2626,
+    "RChunksExact",
+    1,
+    "iterator/cursor",
+    [
+     "&'a [T]",
+     "&'a [T]",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2803,
+    "RChunksExactMut",
+    1,
+    "iterator/cursor",
+    [
+     "*mut [T]",
+     "&'a mut [T]",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    2989,
+    "ChunkBy",
+    1,
+    "iterator/cursor",
+    [
+     "&'a [T]",
+     "P"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\iter.rs",
+    3083,
+    "ChunkByMut",
+    1,
+    "iterator/cursor",
+    [
+     "&'a mut [T]",
+     "P"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    27,
+    "Chars",
+    1,
+    "iterator/cursor",
+    [
+     "slice::Iter<'a, u8>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    172,
+    "CharIndices",
+    1,
+    "iterator/cursor",
+    [
+     "usize",
+     "Chars<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    284,
+    "Bytes",
+    1,
+    "iterator/cursor",
+    [
+     "pub(super) Copied<slice::Iter<'a, u8>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    620,
+    "SplitInternal",
+    1,
+    "iterator/cursor",
+    [
+     "usize",
+     "usize",
+     "P::Searcher<'a>",
+     "bool",
+     "bool"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    922,
+    "SplitNInternal",
+    1,
+    "iterator/cursor",
+    [
+     "SplitInternal<'a, P>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1049,
+    "MatchIndicesInternal",
+    1,
+    "iterator/cursor",
+    [
+     "pub(super) P::Searcher<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1104,
+    "MatchesInternal",
+    1,
+    "iterator/cursor",
+    [
+     "pub(super) P::Searcher<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1162,
+    "Lines",
+    1,
+    "iterator/cursor",
+    [
+     "pub(super) Map<SplitInclusive<'a, char>, LinesMap>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1226,
+    "LinesAny",
+    1,
+    "iterator/cursor",
+    [
+     "pub(super) Lines<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1269,
+    "SplitWhitespace",
+    1,
+    "iterator/cursor",
+    [
+     "Filter<Split<'a, IsWhitespace>, IsNotEmpty>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1282,
+    "SplitAsciiWhitespace",
+    1,
+    "iterator/cursor",
+    [
+     "Map<Filter<SliceSplit<'a, u8, IsAsciiWhitespace>, BytesIsNotEmpty>, UnsafeBytesToStr>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1298,
+    "SplitInclusive",
+    1,
+    "iterator/cursor",
+    [
+     "pub(super) SplitInternal<'a, P>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1487,
+    "EncodeUtf16",
+    1,
+    "iterator/cursor",
+    [
+     "Chars<'a>",
+     "u16"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1548,
+    "EscapeDebug",
+    1,
+    "iterator/cursor",
+    [
+     "Chain< Flatten<option::IntoIter<char_mod::EscapeDebug>>, FlatMap<Chars<'a>, char_mod::EscapeDebug, C"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1558,
+    "EscapeDefault",
+    1,
+    "iterator/cursor",
+    [
+     "FlatMap<Chars<'a>, char_mod::EscapeDefault, CharEscapeDefault>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\iter.rs",
+    1565,
+    "EscapeUnicode",
+    1,
+    "iterator/cursor",
+    [
+     "FlatMap<Chars<'a>, char_mod::EscapeUnicode, CharEscapeUnicode>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\lossy.rs",
+    70,
+    "Utf8Chunk",
+    1,
+    "other",
+    [
+     "&'a str",
+     "&'a [u8]"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\lossy.rs",
+    109,
+    "Debug",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a [u8]"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\lossy.rs",
+    151,
+    "Utf8Chunks",
+    1,
+    "iterator/cursor",
+    [
+     "&'a [u8]"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\task\\wake.rs",
+    206,
+    "ExtData",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Some(&'a mut dyn Any), None(()),"
+    ],
+    "enum"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\task\\wake.rs",
+    216,
+    "Context",
+    1,
+    "raw-pointer/phantom-view",
+    [
+     "&'a Waker",
+     "&'a LocalWaker",
+     "AssertUnwindSafe<ExtData<'a>>",
+     "PhantomData<fn(&'a ()) -> &'a ()>, _marker2: PhantomData<*mut ()>,"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\task\\wake.rs",
+    299,
+    "ContextBuilder",
+    1,
+    "raw-pointer/phantom-view",
+    [
+     "&'a Waker",
+     "&'a LocalWaker",
+     "ExtData<'a>",
+     "PhantomData<fn(&'a ()) -> &'a ()>, _marker2: PhantomData<*mut ()>,"
+    ],
+    "struct"
+   ]
+  ],
+  "copy_names": [
+   "Alignment",
+   "AlignmentEnum",
+   "AllocError",
+   "Argument",
+   "ArgumentType",
+   "Arguments",
+   "ArrayWindows",
+   "AsciiChar",
+   "Assume",
+   "BiasedFp",
+   "Bound",
+   "CharErrorKind",
+   "CharTryFromError",
+   "CodePoint",
+   "ControlFlow",
+   "CoroutineState",
+   "DebugAsHex",
+   "Decimal",
+   "Decoded",
+   "DriftsortRun",
+   "Duration",
+   "Error",
+   "FormattingOptions",
+   "Fp",
+   "FromBytesWithNulError",
+   "FullDecoded",
+   "IntErrorKind",
+   "IpAddr",
+   "Ipv4Addr",
+   "Ipv6Addr",
+   "Ipv6MulticastScope",
+   "Layout",
+   "Location",
+   "ManuallyDrop",
+   "MaybeUninit",
+   "Option",
+   "Ordering",
+   "Part",
+   "PhantomPinned",
+   "Pin",
+   "Poll",
+   "Range",
+   "RangeFrom",
+   "RangeFull",
+   "RangeInclusive",
+   "RangeTo",
+   "RangeToInclusive",
+   "RawWakerVTable",
+   "RepeatNInner",
+   "RepeatWith",
+   "Result",
+   "ResumeTy",
+   "Reverse",
+   "Saturating",
+   "Sign",
+   "SocketAddr",
+   "SocketAddrV4",
+   "SocketAddrV6",
+   "State",
+   "TryFromCharError",
+   "TryFromIntError",
+   "TryFromSliceError",
+   "TypeId",
+   "Utf8Error",
+   "Wrapping"
+  ],
+  "one_ref": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    650,
+    "from_mut",
+    "t: &mut T",
+    "&Cell<T>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1536,
+    "new",
+    "borrow: &'b Cell<BorrowCounter>",
+    "Option<BorrowRef<'b>>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1628,
+    "clone",
+    "orig: &Ref<'b, T>",
+    "Ref<'b, T>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1652,
+    "map",
+    "orig: Ref<'b, T>, f: F",
+    "Ref<'b, U>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1681,
+    "filter_map",
+    "orig: Ref<'b, T>, f: F",
+    "Result<Ref<'b, U>, Self>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1754,
+    "map_split",
+    "orig: Ref<'b, T>, f: F",
+    "(Ref<'b, U>, Ref<'b, V>)"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1792,
+    "leak",
+    "orig: Ref<'b, T>",
+    "&'b T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1839,
+    "map",
+    "mut orig: RefMut<'b, T>, f: F",
+    "RefMut<'b, U>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1877,
+    "filter_map",
+    "mut orig: RefMut<'b, T>, f: F",
+    "Result<RefMut<'b, U>, Self>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1972,
+    "map_split",
+    "mut orig: RefMut<'b, T>, f: F,",
+    "(RefMut<'b, U>, RefMut<'b, V>)"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    2011,
+    "leak",
+    "mut orig: RefMut<'b, T>",
+    "&'b mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    2039,
+    "new",
+    "borrow: &'b Cell<BorrowCounter>",
+    "Option<BorrowRefMut<'b>>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    2395,
+    "from_mut",
+    "value: &mut T",
+    "&mut UnsafeCell<T>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\error.rs",
+    423,
+    "request_ref",
+    "err: &'a (impl Error + ?Sized)",
+    "Option<&'a T>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    56,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    60,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    74,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    78,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    87,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    93,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    113,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    119,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    130,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    136,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    156,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    162,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    173,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    179,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    199,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    205,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    216,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    222,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    242,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    248,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    259,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    263,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    277,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    281,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    290,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    294,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    308,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    312,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    321,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    325,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    339,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    343,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    352,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    356,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    370,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    374,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    383,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    387,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    401,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    405,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    414,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    418,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    432,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    436,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    445,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    449,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    463,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\index.rs",
+    468,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\wtf8.rs",
+    193,
+    "from_str",
+    "value: &str",
+    "&Wtf8"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\wtf8.rs",
+    203,
+    "from_bytes_unchecked",
+    "value: &[u8]",
+    "&Wtf8"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\wtf8.rs",
+    213,
+    "from_mut_bytes_unchecked",
+    "value: &mut [u8]",
+    "&mut Wtf8"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\wtf8.rs",
+    465,
+    "slice_unchecked",
+    "s: &Wtf8, begin: usize, end: usize",
+    "&Wtf8"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\array\\mod.rs",
+    166,
+    "from_ref",
+    "s: &T",
+    "&[T; 1]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\array\\mod.rs",
+    174,
+    "from_mut",
+    "s: &mut T",
+    "&mut [T; 1]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\array\\mod.rs",
+    307,
+    "try_from",
+    "slice: &'a [T]",
+    "Result<&'a [T; N], TryFromSliceError>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\array\\mod.rs",
+    330,
+    "try_from",
+    "slice: &'a mut [T]",
+    "Result<&'a mut [T; N], TryFromSliceError>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\mod.rs",
+    67,
+    "new",
+    "bytes: &B",
+    "&Self"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\mod.rs",
+    75,
+    "from_bytes",
+    "slice: &[u8]",
+    "&Self"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\mod.rs",
+    85,
+    "from_bytes_mut",
+    "slice: &mut [u8]",
+    "&mut Self"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\traits.rs",
+    177,
+    "get",
+    "self, slice: &ByteStr",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\traits.rs",
+    181,
+    "get_mut",
+    "self, slice: &mut ByteStr",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\traits.rs",
+    193,
+    "index",
+    "self, slice: &ByteStr",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\traits.rs",
+    197,
+    "index_mut",
+    "self, slice: &mut ByteStr",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\traits.rs",
+    206,
+    "get",
+    "self, slice: &ByteStr",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\traits.rs",
+    210,
+    "get_mut",
+    "self, slice: &mut ByteStr",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\traits.rs",
+    224,
+    "index",
+    "self, slice: &ByteStr",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\traits.rs",
+    228,
+    "index_mut",
+    "self, slice: &mut ByteStr",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\traits.rs",
+    239,
+    "get",
+    "self, slice: &ByteStr",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\traits.rs",
+    243,
+    "get_mut",
+    "self, slice: &mut ByteStr",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\traits.rs",
+    257,
+    "index",
+    "self, slice: &ByteStr",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\bstr\\traits.rs",
+    261,
+    "index_mut",
+    "self, slice: &mut ByteStr",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell\\lazy.rs",
+    138,
+    "force",
+    "this: &LazyCell<T, F>",
+    "&T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell\\lazy.rs",
+    180,
+    "force_mut",
+    "this: &mut LazyCell<T, F>",
+    "&mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell\\lazy.rs",
+    184,
+    "really_init_mut",
+    "state: &mut State<T, F>",
+    "&mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell\\lazy.rs",
+    230,
+    "really_init",
+    "this: &LazyCell<T, F>",
+    "&T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell\\lazy.rs",
+    280,
+    "get_mut",
+    "this: &mut LazyCell<T, F>",
+    "Option<&mut T>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell\\lazy.rs",
+    306,
+    "get",
+    "this: &LazyCell<T, F>",
+    "Option<&T>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\c_str.rs",
+    298,
+    "from_bytes_until_nul",
+    "bytes: &[u8]",
+    "Result<&CStr, FromBytesUntilNulError>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\c_str.rs",
+    351,
+    "from_bytes_with_nul",
+    "bytes: &[u8]",
+    "Result<&Self, FromBytesWithNulError>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ffi\\c_str.rs",
+    388,
+    "from_bytes_with_nul_unchecked",
+    "bytes: &[u8]",
+    "&CStr"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    518,
+    "debug_set_new",
+    "fmt: &'a mut fmt::Formatter<'b>",
+    "DebugSet<'a, 'b>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    710,
+    "debug_list_new",
+    "fmt: &'a mut fmt::Formatter<'b>",
+    "DebugList<'a, 'b>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    906,
+    "debug_map_new",
+    "fmt: &'a mut fmt::Formatter<'b>",
+    "DebugMap<'a, 'b>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\mod.rs",
+    535,
+    "create_formatter",
+    "self, write: &'a mut (dyn Write + 'a)",
+    "Formatter<'a>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\mod.rs",
+    741,
+    "from_str_nonconst",
+    "s: &'static str",
+    "Arguments<'a>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\mod.rs",
+    815,
+    "from_str",
+    "s: &'static str",
+    "Arguments<'a>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\num.rs",
+    106,
+    "format_into",
+    "self, buf: &mut NumBuffer<Self>",
+    "&str"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    89,
+    "new_display",
+    "x: &T",
+    "Argument<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    93,
+    "new_debug",
+    "x: &T",
+    "Argument<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    97,
+    "new_debug_noop",
+    "x: &T",
+    "Argument<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    101,
+    "new_octal",
+    "x: &T",
+    "Argument<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    105,
+    "new_lower_hex",
+    "x: &T",
+    "Argument<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    109,
+    "new_upper_hex",
+    "x: &T",
+    "Argument<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    113,
+    "new_pointer",
+    "x: &T",
+    "Argument<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    117,
+    "new_binary",
+    "x: &T",
+    "Argument<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    121,
+    "new_lower_exp",
+    "x: &T",
+    "Argument<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    125,
+    "new_upper_exp",
+    "x: &T",
+    "Argument<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\rt.rs",
+    130,
+    "from_usize",
+    "x: &usize",
+    "Argument<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\io\\borrowed_buf.rs",
+    50,
+    "from",
+    "slice: &'data mut [u8]",
+    "BorrowedBuf<'data>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\io\\borrowed_buf.rs",
+    67,
+    "from",
+    "buf: &'data mut [MaybeUninit<u8>]",
+    "BorrowedBuf<'data>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\io\\borrowed_buf.rs",
+    77,
+    "from",
+    "mut buf: BorrowedCursor<'data>",
+    "BorrowedBuf<'data>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\filter_map.rs",
+    158,
+    "find",
+    "f: &mut impl FnMut(T) -> Option<B>,",
+    "impl FnMut((), T) -> ControlFlow<B> + '_"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\flatten.rs",
+    385,
+    "flatten",
+    "fold: &mut impl FnMut(Acc, T::IntoIter) -> Acc,",
+    "impl FnMut(Acc, T) -> Acc + '_"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\flatten.rs",
+    454,
+    "flatten",
+    "fold: &mut impl FnMut(Acc, T::IntoIter) -> Acc,",
+    "impl FnMut(Acc, T) -> Acc + '_"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\step_by.rs",
+    302,
+    "nth",
+    "iter: &mut I, step_minus_one: usize,",
+    "impl FnMut() -> Option<I::Item> + '_"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\step_by.rs",
+    324,
+    "nth",
+    "iter: &mut I, step_minus_one: usize,",
+    "impl FnMut() -> Option<I::Item> + '_"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\step_by.rs",
+    366,
+    "nth_back",
+    "iter: &mut I, step_minus_one: usize,",
+    "impl FnMut() -> Option<I::Item> + '_"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\step_by.rs",
+    389,
+    "nth_back",
+    "iter: &mut I, step_minus_one: usize,",
+    "impl FnMut() -> Option<I::Item> + '_"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\take.rs",
+    277,
+    "check",
+    "mut action: impl FnMut(Item) + 'a,",
+    "impl FnMut(usize, Item) -> Option<usize> + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\traits\\iterator.rs",
+    2174,
+    "collect_into",
+    "self, collection: &mut E",
+    "&mut E"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\traits\\iterator.rs",
+    2213,
+    "extend",
+    "mut f: impl FnMut(&T) -> bool + 'a, left: &'a mut B, right: &'a mut B,",
+    "impl FnMut((), T) + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\traits\\iterator.rs",
+    2279,
+    "is_false",
+    "predicate: &'a mut impl FnMut(&T) -> bool, true_count: &'a mut usize,",
+    "impl FnMut(&&mut T) -> bool + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\traits\\iterator.rs",
+    2291,
+    "is_true",
+    "predicate: &mut impl FnMut(&T) -> bool",
+    "impl FnMut(&&mut T) -> bool + '_"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\traits\\iterator.rs",
+    3055,
+    "check",
+    "mut predicate: impl FnMut(T) -> bool + 'a, acc: &'a mut usize,",
+    "impl FnMut((), T) -> ControlFlow<usize, ()> + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\net\\parser.rs",
+    39,
+    "new",
+    "input: &'a [u8]",
+    "Parser<'a>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\nonzero.rs",
+    440,
+    "from_mut",
+    "n: &mut T",
+    "Option<&mut Self>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\nonzero.rs",
+    459,
+    "from_mut_unchecked",
+    "n: &mut T",
+    "&mut Self"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\dec2flt\\parse.rs",
+    29,
+    "try_parse_digits",
+    "mut s: &[u8], mut x: u64",
+    "(&[u8], u64)"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\strategy\\dragon.rs",
+    30,
+    "mul_pow10",
+    "x: &mut Big, n: usize",
+    "&mut Big"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\strategy\\dragon.rs",
+    62,
+    "div_2pow10",
+    "x: &mut Big, mut n: usize",
+    "&mut Big"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\strategy\\grisu.rs",
+    357,
+    "round_and_weed",
+    "buf: &mut [u8], exp: i16, remainder: u64, threshold: u64, plus1v: u64, ten_kappa: u64, ulp: u64,",
+    "Option<(&[u8], i16)>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\strategy\\grisu.rs",
+    648,
+    "possibly_round",
+    "buf: &mut [MaybeUninit<u8>], mut len: usize, mut exp: i16, limit: i16, remainder: u64, ten_kappa: u64, ulp: u64,",
+    "Option<(&[u8], i16)>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    171,
+    "get",
+    "self, slice: &T",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    176,
+    "get_mut",
+    "self, slice: &mut T",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    202,
+    "index",
+    "self, slice: &T",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    208,
+    "index_mut",
+    "self, slice: &mut T",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    218,
+    "get",
+    "self, slice: &[T]",
+    "Option<&T>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    228,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut T>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    270,
+    "index",
+    "self, slice: &[T]",
+    "&T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    276,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    289,
+    "get",
+    "self, slice: &[T]",
+    "Option<&[T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    299,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    337,
+    "index",
+    "self, slice: &[T]",
+    "&[T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    347,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut [T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    366,
+    "get",
+    "self, slice: &[T]",
+    "Option<&[T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    379,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    435,
+    "index",
+    "self, slice: &[T]",
+    "&[T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    448,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut [T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    467,
+    "get",
+    "self, slice: &[T]",
+    "Option<&[T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    472,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    489,
+    "index",
+    "self, slice: &[T]",
+    "&[T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    494,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut [T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    506,
+    "get",
+    "self, slice: &[T]",
+    "Option<&[T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    511,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    528,
+    "index",
+    "self, slice: &[T]",
+    "&[T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    533,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut [T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    545,
+    "get",
+    "self, slice: &[T]",
+    "Option<&[T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    550,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    567,
+    "index",
+    "self, slice: &[T]",
+    "&[T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    579,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut [T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    597,
+    "get",
+    "self, slice: &[T]",
+    "Option<&[T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    602,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    619,
+    "index",
+    "self, slice: &[T]",
+    "&[T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    624,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut [T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    635,
+    "get",
+    "self, slice: &[T]",
+    "Option<&[T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    640,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    655,
+    "index",
+    "self, slice: &[T]",
+    "&[T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    660,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut [T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    675,
+    "get",
+    "self, slice: &[T]",
+    "Option<&[T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    680,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    697,
+    "index",
+    "self, slice: &[T]",
+    "&[T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    712,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut [T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    733,
+    "get",
+    "self, slice: &[T]",
+    "Option<&[T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    738,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    755,
+    "index",
+    "self, slice: &[T]",
+    "&[T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    760,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut [T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    772,
+    "get",
+    "self, slice: &[T]",
+    "Option<&[T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    777,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    794,
+    "index",
+    "self, slice: &[T]",
+    "&[T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    799,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut [T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    811,
+    "get",
+    "self, slice: &[T]",
+    "Option<&[T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    816,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut [T]>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    833,
+    "index",
+    "self, slice: &[T]",
+    "&[T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    838,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut [T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    1073,
+    "get",
+    "self, slice: &[T]",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    1078,
+    "get_mut",
+    "self, slice: &mut [T]",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    1095,
+    "index",
+    "self, slice: &[T]",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\index.rs",
+    1100,
+    "index_mut",
+    "self, slice: &mut [T]",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\raw.rs",
+    203,
+    "from_ref",
+    "s: &T",
+    "&[T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\raw.rs",
+    211,
+    "from_mut",
+    "s: &mut T",
+    "&mut [T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\select.rs",
+    17,
+    "partition_at_index",
+    "v: &mut [T], index: usize, mut is_less: F,",
+    "(&mut [T], &mut T, &mut [T])"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\converts.rs",
+    89,
+    "from_utf8",
+    "v: &[u8]",
+    "Result<&str, Utf8Error>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\converts.rs",
+    135,
+    "from_utf8_mut",
+    "v: &mut [u8]",
+    "Result<&mut str, Utf8Error>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\converts.rs",
+    178,
+    "from_utf8_unchecked",
+    "v: &[u8]",
+    "&str"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\converts.rs",
+    208,
+    "from_utf8_unchecked_mut",
+    "v: &mut [u8]",
+    "&mut str"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\mod.rs",
+    239,
+    "from_utf8",
+    "v: &[u8]",
+    "Result<&str, Utf8Error>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\mod.rs",
+    272,
+    "from_utf8_mut",
+    "v: &mut [u8]",
+    "Result<&mut str, Utf8Error>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\mod.rs",
+    304,
+    "from_utf8_unchecked",
+    "v: &[u8]",
+    "&str"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\mod.rs",
+    329,
+    "from_utf8_unchecked_mut",
+    "v: &mut [u8]",
+    "&mut str"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\pattern.rs",
+    105,
+    "into_searcher",
+    "self, haystack: &str",
+    "Self::Searcher<'_>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\pattern.rs",
+    130,
+    "strip_prefix_of",
+    "self, haystack: &str",
+    "Option<&str>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    103,
+    "get",
+    "self, slice: &str",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    107,
+    "get_mut",
+    "self, slice: &mut str",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    119,
+    "index",
+    "self, slice: &str",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    123,
+    "index_mut",
+    "self, slice: &mut str",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    168,
+    "get",
+    "self, slice: &str",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    182,
+    "get_mut",
+    "self, slice: &mut str",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    244,
+    "index",
+    "self, slice: &str",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    252,
+    "index_mut",
+    "self, slice: &mut str",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    273,
+    "get",
+    "self, slice: &str",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    287,
+    "get_mut",
+    "self, slice: &mut str",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    349,
+    "index",
+    "self, slice: &str",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    357,
+    "index_mut",
+    "self, slice: &mut str",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    391,
+    "get",
+    "self, slice: &str",
+    "Option<&str>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    396,
+    "get_mut",
+    "self, slice: &mut str",
+    "Option<&mut str>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    415,
+    "index",
+    "self, slice: &str",
+    "&str"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    420,
+    "index_mut",
+    "self, slice: &mut str",
+    "&mut str"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    445,
+    "get",
+    "self, slice: &str",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    455,
+    "get_mut",
+    "self, slice: &mut str",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    475,
+    "index",
+    "self, slice: &str",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    483,
+    "index_mut",
+    "self, slice: &mut str",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    514,
+    "get",
+    "self, slice: &str",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    524,
+    "get_mut",
+    "self, slice: &mut str",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    546,
+    "index",
+    "self, slice: &str",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    554,
+    "index_mut",
+    "self, slice: &mut str",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    570,
+    "get",
+    "self, slice: &str",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    580,
+    "get_mut",
+    "self, slice: &mut str",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    602,
+    "index",
+    "self, slice: &str",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    610,
+    "index_mut",
+    "self, slice: &mut str",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    642,
+    "get",
+    "self, slice: &str",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    646,
+    "get_mut",
+    "self, slice: &mut str",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    660,
+    "index",
+    "self, slice: &str",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    667,
+    "index_mut",
+    "self, slice: &mut str",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    680,
+    "get",
+    "self, slice: &str",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    684,
+    "get_mut",
+    "self, slice: &mut str",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    698,
+    "index",
+    "self, slice: &str",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    705,
+    "index_mut",
+    "self, slice: &mut str",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    732,
+    "get",
+    "self, slice: &str",
+    "Option<&Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    736,
+    "get_mut",
+    "self, slice: &mut str",
+    "Option<&mut Self::Output>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    750,
+    "index",
+    "self, slice: &str",
+    "&Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\str\\traits.rs",
+    754,
+    "index_mut",
+    "self, slice: &mut str",
+    "&mut Self::Output"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\sync\\atomic.rs",
+    619,
+    "from_mut",
+    "v: &mut bool",
+    "&mut Self"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\sync\\atomic.rs",
+    654,
+    "get_mut_slice",
+    "this: &mut [Self]",
+    "&mut [bool]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\sync\\atomic.rs",
+    679,
+    "from_mut_slice",
+    "v: &mut [bool]",
+    "&mut [Self]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\sync\\atomic.rs",
+    1595,
+    "from_mut",
+    "v: &mut *mut T",
+    "&mut Self"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\sync\\atomic.rs",
+    1639,
+    "get_mut_slice",
+    "this: &mut [Self]",
+    "&mut [*mut T]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\sync\\atomic.rs",
+    1674,
+    "from_mut_slice",
+    "v: &mut [*mut T]",
+    "&mut [Self]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\sync\\atomic.rs",
+    2795,
+    "from_mut",
+    "v: &mut $int_type",
+    "&mut Self"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\sync\\atomic.rs",
+    2835,
+    "get_mut_slice",
+    "this: &mut [Self]",
+    "&mut [$int_type]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\sync\\atomic.rs",
+    2870,
+    "from_mut_slice",
+    "v: &mut [$int_type]",
+    "&mut [Self]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\sync\\exclusive.rs",
+    154,
+    "from_mut",
+    "r: &'_ mut T",
+    "&'_ mut Exclusive<T>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\sync\\exclusive.rs",
+    165,
+    "from_pin_mut",
+    "r: Pin<&'_ mut T>",
+    "Pin<&'_ mut Exclusive<T>>"
+   ]
+  ],
+  "static": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    825,
+    "RefCell",
+    "Cell<Option<&'static crate::panic::Location<'static>>>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    839,
+    "BorrowError",
+    "&'static crate::panic::Location<'static>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    865,
+    "BorrowMutError",
+    "&'static crate::panic::Location<'static>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\task\\wake.rs",
+    20,
+    "RawWaker",
+    "&'static RawWakerVTable"
+   ]
+  ],
+  "static_typearg": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    825,
+    "RefCell",
+    "Cell<Option<&'static crate::panic::Location<'static>>>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    839,
+    "BorrowError",
+    "&'static crate::panic::Location<'static>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    865,
+    "BorrowMutError",
+    "&'static crate::panic::Location<'static>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\future\\mod.rs",
+    47,
+    "ResumeTy",
+    "NonNull<Context<'static>>"
+   ]
+  ],
+  "tuple_multi_lt": [],
+  "rc": [],
+  "weak": [],
+  "rawptr": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\any.rs",
+    717,
+    "TypeId",
+    "[*const (); 16 / size_of::<*const ()>()]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\hint.rs",
+    785,
+    "DropOnPanic",
+    "*mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell\\lazy.rs",
+    186,
+    "PoisonOnPanic",
+    "*mut State<T, F>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\ptr\\non_null.rs",
+    71,
+    "NonNull",
+    "*const T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\shared\\smallsort.rs",
+    295,
+    "CopyOnDrop",
+    "*const T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\shared\\smallsort.rs",
+    295,
+    "CopyOnDrop",
+    "*mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\stable\\merge.rs",
+    66,
+    "MergeState",
+    "*mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\stable\\merge.rs",
+    66,
+    "MergeState",
+    "*mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\stable\\merge.rs",
+    66,
+    "MergeState",
+    "*mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\stable\\quicksort.rs",
+    181,
+    "PartitionState",
+    "*mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\stable\\quicksort.rs",
+    181,
+    "PartitionState",
+    "*const T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\stable\\quicksort.rs",
+    181,
+    "PartitionState",
+    "*mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\unstable\\quicksort.rs",
+    237,
+    "PartitionState",
+    "*mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\unstable\\quicksort.rs",
+    361,
+    "GapGuard",
+    "*mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\unstable\\quicksort.rs",
+    378,
+    "GapGuardRaw",
+    "*mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\slice\\sort\\unstable\\quicksort.rs",
+    378,
+    "GapGuardRaw",
+    "*mut T"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\sync\\atomic.rs",
+    397,
+    "AtomicPtr",
+    "UnsafeCell<*mut T>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\task\\wake.rs",
+    20,
+    "RawWaker",
+    "*const ()"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\task\\wake.rs",
+    106,
+    "RawWakerVTable",
+    "unsafe fn(*const ()) -> RawWaker, wake: unsafe fn(*const ()), wake_by_ref: unsafe fn(*const ()), dro"
+   ]
+  ],
+  "dynfn_owned": [],
+  "dynfn_borrowing": [],
+  "selfref": [
+   [
+    "phantompinned",
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\marker.rs",
+    1026
+   ],
+   [
+    "phantompinned",
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\marker.rs",
+    1029
+   ],
+   [
+    "phantompinned",
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\marker.rs",
+    1035
+   ],
+   [
+    "phantompinned",
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\pin.rs",
+    929
+   ]
+  ],
+  "m_ret_from_other": [],
+  "elide_union": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\mod.rs",
+    729,
+    "new",
+    "template: &'a [u8; N], args: &'a [rt::Argument<'a>; M],",
+    "Arguments<'a>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\enumerate.rs",
+    113,
+    "enumerate",
+    "count: &'a mut usize, mut fold: impl FnMut(Acc, (usize, T)) -> R + 'a,",
+    "impl FnMut(Acc, T) -> R + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\filter.rs",
+    82,
+    "filter_try_fold",
+    "predicate: &'a mut impl FnMut(&T) -> bool, mut fold: impl FnMut(Acc, T) -> R + 'a,",
+    "impl FnMut(Acc, T) -> R + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\filter_map.rs",
+    45,
+    "filter_map_try_fold",
+    "f: &'a mut impl FnMut(T) -> Option<B>, mut fold: impl FnMut(Acc, B) -> R + 'a,",
+    "impl FnMut(Acc, T) -> R + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\flatten.rs",
+    416,
+    "flatten",
+    "frontiter: &'a mut Option<T::IntoIter>, fold: &'a mut impl FnMut(Acc, &mut T::IntoIter) -> R,",
+    "impl FnMut(Acc, T) -> R + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\flatten.rs",
+    485,
+    "flatten",
+    "backiter: &'a mut Option<T::IntoIter>, fold: &'a mut impl FnMut(Acc, &mut T::IntoIter) -> R,",
+    "impl FnMut(Acc, T) -> R + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\inspect.rs",
+    59,
+    "inspect_try_fold",
+    "f: &'a mut impl FnMut(&T), mut fold: impl FnMut(Acc, T) -> R + 'a,",
+    "impl FnMut(Acc, T) -> R + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\map.rs",
+    91,
+    "map_try_fold",
+    "f: &'a mut impl FnMut(T) -> B, mut g: impl FnMut(Acc, B) -> R + 'a,",
+    "impl FnMut(Acc, T) -> R + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\scan.rs",
+    63,
+    "scan",
+    "state: &'a mut St, f: &'a mut impl FnMut(&mut St, T) -> Option<B>, mut fold: impl FnMut(Acc, B) -> R + 'a,",
+    "impl FnMut(Acc, T) -> ControlFlow<R, Acc> + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\skip_while.rs",
+    45,
+    "check",
+    "flag: &'a mut bool, pred: &'a mut impl FnMut(&T) -> bool,",
+    "impl FnMut(&T) -> bool + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\take.rs",
+    83,
+    "check",
+    "n: &'a mut usize, mut fold: impl FnMut(Acc, T) -> R + 'a,",
+    "impl FnMut(Acc, T) -> ControlFlow<R, Acc> + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\adapters\\take_while.rs",
+    75,
+    "check",
+    "flag: &'a mut bool, p: &'a mut impl FnMut(&T) -> bool, mut fold: impl FnMut(Acc, T) -> R + 'a,",
+    "impl FnMut(Acc, T) -> ControlFlow<R, Acc> + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\traits\\iterator.rs",
+    3978,
+    "check",
+    "last: &'a mut T, mut compare: impl FnMut(&T, &T) -> bool + 'a,",
+    "impl FnMut(T) -> bool + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\iter\\traits\\iterator.rs",
+    4093,
+    "compare",
+    "b: &'a mut B, mut f: impl FnMut(X, B::Item) -> ControlFlow<T> + 'a,",
+    "impl FnMut(X) -> ControlFlow<ControlFlow<T, Ordering>> + 'a"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\mod.rs",
+    177,
+    "digits_to_dec_str",
+    "buf: &'a [u8], exp: i16, frac_digits: usize, parts: &'a mut [MaybeUninit<Part<'a>>],",
+    "&'a [Part<'a>]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\mod.rs",
+    255,
+    "digits_to_exp_str",
+    "buf: &'a [u8], exp: i16, min_ndigits: usize, upper: bool, parts: &'a mut [MaybeUninit<Part<'a>>],",
+    "&'a [Part<'a>]"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\mod.rs",
+    344,
+    "to_shortest_str",
+    "mut format_shortest: F, v: T, sign: Sign, frac_digits: usize, buf: &'a mut [MaybeUninit<u8>], parts: &'a mut [MaybeUninit<Part<'a>>],",
+    "Formatted<'a>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\mod.rs",
+    418,
+    "to_shortest_exp_str",
+    "mut format_shortest: F, v: T, sign: Sign, dec_bounds: (i16, i16), upper: bool, buf: &'a mut [MaybeUninit<u8>], parts: &'a mut [MaybeUninit<Part<'a>>],",
+    "Formatted<'a>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\mod.rs",
+    510,
+    "to_exact_exp_str",
+    "mut format_exact: F, v: T, sign: Sign, ndigits: usize, upper: bool, buf: &'a mut [MaybeUninit<u8>], parts: &'a mut [MaybeUninit<Part<'a>>],",
+    "Formatted<'a>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\mod.rs",
+    586,
+    "to_exact_fixed_str",
+    "mut format_exact: F, v: T, sign: Sign, frac_digits: usize, buf: &'a mut [MaybeUninit<u8>], parts: &'a mut [MaybeUninit<Part<'a>>],",
+    "Formatted<'a>"
+   ]
+  ],
+  "elide_single": [
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1722,
+    "try_map",
+    "orig: Ref<'b, T>, f: impl FnOnce(&T) -> Result<&U, E>,",
+    "Result<Ref<'b, U>, (Self, E)>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\cell.rs",
+    1929,
+    "try_map",
+    "mut orig: RefMut<'b, T>, f: impl FnOnce(&mut T) -> Result<&mut U, E>,",
+    "Result<RefMut<'b, U>, (Self, E)>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    21,
+    "wrap",
+    "fmt: &'fmt mut fmt::Formatter<'_>, slot: &'slot mut Option<Self>, state: &'state mut PadAdapterState,",
+    "fmt::Formatter<'slot>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    94,
+    "debug_struct_new",
+    "fmt: &'a mut fmt::Formatter<'b>, name: &str,",
+    "DebugStruct<'a, 'b>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\fmt\\builders.rs",
+    296,
+    "debug_tuple_new",
+    "fmt: &'a mut fmt::Formatter<'b>, name: &str,",
+    "DebugTuple<'a, 'b>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\strategy\\dragon.rs",
+    73,
+    "div_rem_upto_16",
+    "x: &'a mut Big, scale: &Big, scale2: &Big, scale4: &Big, scale8: &Big,",
+    "(u8, &'a mut Big)"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\strategy\\dragon.rs",
+    102,
+    "format_shortest",
+    "d: &Decoded, buf: &'a mut [MaybeUninit<u8>],",
+    "( &'a [u8], i16)"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\strategy\\dragon.rs",
+    262,
+    "format_exact",
+    "d: &Decoded, buf: &'a mut [MaybeUninit<u8>], limit: i16,",
+    "( &'a [u8], i16)"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\strategy\\grisu.rs",
+    165,
+    "format_shortest_opt",
+    "d: &Decoded, buf: &'a mut [MaybeUninit<u8>],",
+    "Option<( &'a [u8], i16)>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\strategy\\grisu.rs",
+    454,
+    "format_shortest",
+    "d: &Decoded, buf: &'a mut [MaybeUninit<u8>],",
+    "( &'a [u8], i16)"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\strategy\\grisu.rs",
+    471,
+    "format_exact_opt",
+    "d: &Decoded, buf: &'a mut [MaybeUninit<u8>], limit: i16,",
+    "Option<( &'a [u8], i16)>"
+   ],
+   [
+    "C:/Users/k3nig/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/src/rust/library/core/src\\num\\flt2dec\\strategy\\grisu.rs",
+    763,
+    "format_exact",
+    "d: &Decoded, buf: &'a mut [MaybeUninit<u8>], limit: i16,",
+    "( &'a [u8], i16)"
+   ]
+  ],
+  "elide_other": []
+ }
+}
