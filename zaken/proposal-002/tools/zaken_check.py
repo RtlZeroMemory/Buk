@@ -69,7 +69,7 @@ def load_allowlist(root):
     for p in (x for x in paths if os.path.exists(x)):
         for l in read(p).split('\n'):
             l = l.strip()
-            if l and not l.startswith('#') and ':' in l:
+            if l and not l.startswith('#') and ':' in l:  # `file:` alone allowlists the whole file
                 f, sub = l.split(':', 1)
                 out.append((f.strip().replace('\\', '/'), sub.strip()))
     return out

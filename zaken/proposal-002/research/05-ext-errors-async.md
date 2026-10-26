@@ -99,7 +99,7 @@ Buk's Trap becomes `abort`. Buk's "containment boundary everywhere" shrinks to o
 
 #### Syntax and semantics
 
-```zaken
+```zaken-draft
 // Errors are ordinary nominal enums or structs. A derive gives Display, Eq and an exit code.
 @derive(Error, From)
 enum ConfigError {
@@ -130,7 +130,7 @@ Rules:
 
 **H1. Several distinct error types from one function.**
 
-```zaken
+```zaken-draft
 func Sync(src: Path, dst: Url): Report fails IoError | NetError | ParseError
 {
     let data = try ReadAll(src);          // fails IoError
@@ -148,14 +148,14 @@ Rejected alternative: structural tag unions (Roc). They are elegant, but they ca
 
 **H2. Converting or wrapping with context.** See `wrap` in §1.2. The derived `From` covers the no-context case:
 
-```zaken
+```zaken-draft
 @derive(Error, From)           // one From per payload-carrying variant whose only field is `cause`
 enum AppError { Config(cause: ConfigError), Db(cause: DbError) }
 ```
 
 **H3. Recovering from one specific case.**
 
-```zaken
+```zaken-draft
 let cfg = LoadConfig(p, in: heap) catch {
     .Open(cause: .NotFound, ..) => Config.Default(),   // recovered: only "file missing"
     e                           => fail e,             // everything else is re-raised explicitly
@@ -166,7 +166,7 @@ let cfg = try (LoadConfig(p, in: heap) catch { .Open(cause: .NotFound, ..) => Co
 
 **H4. Higher-order functions (error polymorphism).**
 
-```zaken
+```zaken-draft
 export func Map[T, U, E](items: Slice[T], f: func(T): U fails E, in storage: Allocator)
     : List[U] fails E | AllocError
 {
@@ -182,7 +182,7 @@ This is SE-0413's generic `throws(E)`, where a non-throwing closure gives `E = N
 
 **H5. Iterators.** Exhaustion is `None`, never failure. A failing `Next` needs `try for`:
 
-```zaken
+```zaken-draft
 try for line in file.Lines() {            // `try` covers only Next's IoError
     let n = try ParseInt(line);            // the body needs its own marker
     total += n;
@@ -191,7 +191,7 @@ try for line in file.Lines() {            // `try` covers only Next's IoError
 
 **H6. Failure during cleanup while already failing (double fault).** **Rule C: cleanup cannot fail.** `@cleanup`/`drop` is checked `fails Never`. Operations that can fail on close (flush, fsync, commit) live in a consuming `Finish(take self): T fails E` that the programmer calls on the success path. On a failure, panic or cancellation path only the infallible cleanup runs. For a file, that means closing the handle without reporting flush errors, and the trace records "Finish skipped".
 
-```zaken
+```zaken-draft
 func Save(path: Path, data: Bytes): void fails IoError
 {
     use f = try File.Create(path);   // cleanup: close the handle (infallible)
@@ -214,7 +214,7 @@ The cost is that `MustFinish` types must be finished explicitly. The compiler re
 
 **H8. Cancellation.** Cancellation is not an error (§3.2). Kotlin ("CancellationException is not a failure"), Trio (`Cancelled` is a `BaseException` that should not be swallowed) and Buk agree. Zig 0.16 disagrees and returns `error.Canceled` (0.16 release notes). A timeout, however, *is* reported as typed data at the boundary that asked for it.
 
-```zaken
+```zaken-draft
 let page: Option[Page] = await Fetch(u).Within(2.seconds);        // None = timed out; the child is drained
 let page = try await Fetch(u).WithinOrFail(2.seconds);             // fails Timeout (typed, catchable)
 Shield { try await journal.Flush(); }                              // outer cancellation is deferred until the block ends
@@ -223,7 +223,7 @@ for block in blocks { Checkpoint(); Compress(block); }             // CPU loop: 
 
 **H9. OOM and allocation failure.** The policy belongs to the allocator. This is P0709 §4.3 ("each allocator decides whether to fail-fast or to report an error"); Rapperswil LEWG voted 20-11-0-0-0 to make `bad_alloc` terminate by default (p0709r4.pdf). Midori abandoned on OOM and found the opt-in recoverable form "rarely used" (Duffy). Sutter also notes that overcommit makes heap OOM reports unreliable on Linux in any case.
 
-```zaken
+```zaken-draft
 interface Allocator { type Failure; func Allocate(…): Block fails Failure; }
 // Heap.Failure = Never   -> OOM aborts and allocation calls need no `try`
 // Bounded.Failure = AllocError -> fixed buffers and arenas in servers/embedded report it
@@ -234,7 +234,7 @@ The common program (heap allocator) never writes `try` for allocation. Embedded 
 
 **H10. FFI (errno, HRESULT).** The foreign call and the capture of its error are one boundary operation, so nothing can clobber `errno` in between (Buk failure.md). Declare the mapping in the `extern`:
 
-```zaken
+```zaken-draft
 extern "C" func open(path: CStr, flags: c_int): c_int
     fails OsError when result < 0 from errno;           // capture is atomic with the call
 extern "system" func CoCreateInstance(…): HRESULT
@@ -245,7 +245,7 @@ No unwinding crosses the boundary in either direction, and a `panic` that reache
 
 **H11. Programmer errors vs expected failures.** Bounds, overflow (`+` panics on overflow, with explicit `wrapping_add` and `checked_add`), division by zero, `assert`, `.Unwrap()` and contract violations all `panic`. Midori treated "unintended arithmetic over/underflow" as a bug with an `unchecked` escape (Duffy). P0709: bugs "should never be reported to the calling code as errors". Fallible variants are opt-in API (`list.Get(i): Option[T]`).
 
-```zaken
+```zaken-draft
 let s = a + b;                        // u32 overflow: panic (a bug), not a failure
 let s = a.CheckedAdd(b);              // Option[u32]: an expected case, handled as data
 let w = a.WrappingAdd(b);             // modular arithmetic, written out
@@ -255,7 +255,7 @@ let x = list.Get(i).Or(0);            // Option[T]: absence handled as data
 
 **H12. `main` and exit codes.**
 
-```zaken
+```zaken-draft
 func Main(args: Args): void fails AppError     // any E with an `ExitStatus` conformance (derive gives 1)
 // Uncaught failure: print Display(e) plus the error-return trace (debug), exit ExitStatus(e).
 // Panic: print message + location + trace, exit 101. Abort: platform abort.
@@ -388,7 +388,7 @@ Semantics:
 - Cancellation is delivered at park points. It runs only cleanup and is not catchable.
 - Borrowing: stacks never move, so a pointer into a task's stack stays valid across a park. Scoped children may borrow from the parent's frame because the scope joins before it returns (Rust scoped-threads style).
 
-```zaken
+```zaken-draft
 // fan-out / fan-in
 func FetchAll(urls: Slice[Url]): List[Page] fails NetError
 {
@@ -435,7 +435,7 @@ Semantics:
 - Implementations: `Io.Threaded` (OS threads; Async may run inline) and `Io.Evented` (stackless). For Evented, the compiler *specializes* every function reachable with an evented `Io` into a state machine. This is the design Zig plans but has not shipped.
 - Cancellation surfaces as a typed `Canceled` failure, which is Zig's choice. (A Zaken variant could make it diverging instead.)
 
-```zaken
+```zaken-draft
 // fan-out / fan-in
 func FetchAll(io: Io, urls: Slice[Url]): List[Page] fails NetError | Canceled
 {
@@ -481,7 +481,7 @@ Semantics:
 - Kept from Buk: `Scope`/`Child`, cancel-and-drain, two-way `Select` and `Operation`/IoBuffer ownership for completion IO.
 - Cut from Buk: Selectable as a published class (it stays an internal template state), Supervisor, ChildSet, DrainSet/DeferTo/TwoAndDrain, `Any` N-way select (a channel replaces it), RuntimeHost provider configuration, ThreadLocal-across-suspension guarantees.
 
-```zaken
+```zaken-draft
 // fan-out / fan-in
 func FetchAll(urls: Slice[Url]): List[Page] fails NetError
 {
@@ -597,7 +597,7 @@ Policy options, with sources:
 
 Exception groups are rejected. They erase typing, and PEP 654 had to invent `except*`.
 
-```zaken
+```zaken-draft
 func Mirror(a: Url, b: Url): (Page, Page) fails NetError | DiskError
 {
     return try await Scope.Run(|s| {

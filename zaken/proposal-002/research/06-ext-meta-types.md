@@ -115,7 +115,7 @@ The constraint that separates the two models is narrow. Both require **checked g
 
 Pseudo-Zaken, with Buk-like syntax, for illustration only:
 
-```zaken
+```zaken-draft
 const X = expr;                    // compile-time value (data); same evaluator in A and B
 $(expr)                            // splice a compile-time entity (type, decl, expr) here
 quote { ... } / quote (expr)       // typed code value; names resolve at the quote site (hygiene)
@@ -129,7 +129,7 @@ const fail "message";               // compile-time diagnostic at this elaborati
 
 **HC1: derive Eq, Hash, Debug and Serialize for a struct.**
 
-```zaken
+```zaken-draft
 // Model A: a reflective generic body, staged per T
 func write_fields[T, W: FieldWriter](v: T, change w: W) fails W.Error {
     const for f in Meta.fields(T) {               // staged extent: re-elaborated per T
@@ -158,7 +158,7 @@ func derive_serialize(target: Decl): Code {
 
 **HC2: a format string checked at compile time.**
 
-```zaken
+```zaken-draft
 // Both models: the format string is a const parameter, parsed by an ordinary function
 func print[const fmt: Str, Args: Tuple](args: Args)
 requires FormatPlan.check(fmt, Args)            // a const predicate: a signature-level obligation
@@ -173,7 +173,7 @@ print["x={} y={:.2}"]((x, y));                  // error at the call site: "2 ho
 
 **HC3: a lookup table computed at compile time** (the same in both models).
 
-```zaken
+```zaken-draft
 func make_crc_table(): [u32; 256] { var t: [u32; 256] = [0; 256]; for i in 0..256 { ... } return t; }
 const CRC_TABLE = make_crc_table();             // same function also callable at runtime
 ```
@@ -182,7 +182,7 @@ Cache key: body hash of `make_crc_table` plus its transitive callees, and the ta
 
 **HC4: embedding a file** (the same in both).
 
-```zaken
+```zaken-draft
 const LOGO: Bytes = embed("assets/logo.png");   // assets/ declared in zaken.toml [meta.inputs]
 const KEYWORDS = Meta.freeze(split_lines(embed_text("data/keywords.txt"), in: Meta.scratch));
 ```
@@ -192,7 +192,7 @@ const KEYWORDS = Meta.freeze(split_lines(embed_text("data/keywords.txt"), in: Me
 
 **HC5: SIMD width selected by target.**
 
-```zaken
+```zaken-draft
 const W: usize = build.target.simd_lanes(f32);  // 4 on SSE2, 8 on AVX2, 16 on AVX-512
 type Lane = Simd[f32, W];
 func dot(a: View[f32], b: View[f32]): f32 {
@@ -205,7 +205,7 @@ func dot(a: View[f32], b: View[f32]): f32 {
 
 **HC6: a generic container specialized for a type property, such as bit-packed bools.**
 
-```zaken
+```zaken-draft
 // Model A: staged representation choice inside the generic type
 struct Vec[T] { const if T == bool { bits: BitBuf } else { items: Buf[T] } }   // staged
 // Model B: a compile-time type function whose result is bounded by an interface
@@ -224,7 +224,7 @@ struct Vec[T] { store: $(store_for(T)) }     // the body only uses VecStore[T] m
 
 The C parser should not run in the general-purpose evaluator. In both models it is a **declared build action** with a compiler-supplied tool:
 
-```zaken
+```zaken-draft
 // zaken.build (optional)
 func build(change b: Build) {
     let sdl = b.c_import("vendor/SDL.h", defines: ["SDL_MAIN_HANDLED"], include: ["vendor"]);
@@ -239,7 +239,7 @@ func build(change b: Build) {
 
 **HC8: a regex or SQL statement validated at compile time.**
 
-```zaken
+```zaken-draft
 const EMAIL = Regex.compile("^[a-z0-9.]+@[a-z0-9.]+$");   // CTFE: the same parser as runtime; fails at compile time
 // SQL against a schema known at compile time (from an embedded schema file)
 const DB = Schema.parse(embed_text("db/schema.sql"));
@@ -254,7 +254,7 @@ $Sql.query(DB, "get_user", "select id, name from users where id = ?");
 
 **HC9: a custom compile-time diagnostic, for example "struct must be ≤ 64 bytes."**
 
-```zaken
+```zaken-draft
 // declaration-level: a const assertion in the module
 const assert Meta.size_of(Packet) <= 64, "Packet must fit one cache line; is {Meta.size_of(Packet)}";
 // bound-level: a const predicate in requires (Jai #modify can likewise reject with a message [S32])
@@ -268,7 +268,7 @@ fail DeriveError.unsupported(f);
 
 **HC10: build configuration visible to code** (the same in both).
 
-```zaken
+```zaken-draft
 const if build.mode == .debug { log.level = .trace; }
 const if features.tracing { ... }          // features declared in zaken.toml with types and defaults
 const OS = build.target.os;                // enum; .linux, .windows, ...

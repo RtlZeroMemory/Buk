@@ -300,7 +300,7 @@ duplication.
 - **Imports are per file**, so each file is self-describing for tools and readers, and unused
   imports are errors (Go). Example:
 
-```zaken
+```zaken-draft
 import std/io
 import std/collections { HashMap, Vec }   // named items, brought in unqualified
 import json/decode as jd                  // alias
