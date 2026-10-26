@@ -447,7 +447,7 @@ type DenseParityTests() =
                 else
                     key, DenseParity.caseHash key)
             |> Seq.toList
-            |> PrimitiveParity.writeGolden "t3-7" true
+            |> ParityRender.writeGolden "t3-7" true
 
         // `#` keys are the file's notes (the FP1 #decided-delta, R90); the file keeps its key order.
         let golden =

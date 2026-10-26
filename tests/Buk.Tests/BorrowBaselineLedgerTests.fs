@@ -831,7 +831,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
             strings row.["openGaps"] |> List.contains name
 
         try
-            check (field "schemaVersion" ledger = "buk.borrow-baseline-census.v1") "schema"
+            check (field "schemaVersion" ledger = "buk.borrow-baseline-census.v2") "schema"
 
             check
                 (field "phase" ledger = "provisional"
@@ -972,12 +972,13 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                 |> List.map (fun record -> field "id" record, record)
                 |> Map.ofList
 
+            // Schema v2: source files are path+status, not content-anchored. The
+            // documentary sources that matter are re-parsed below (documentary
+            // keys), so a comment-only edit no longer fails the ledger.
             for source in items ledger.["sourceFiles"] do
                 let path = field "path" source
+                check (field "status" source = "tracked") ("source status " + path)
                 check (File.Exists(Path.Combine(root, path))) ("missing source " + path)
-
-                if File.Exists(Path.Combine(root, path)) then
-                    check (hash (Path.Combine(root, path)) = field "sha256" source) ("source drift " + path)
 
             let anchors = named "evidence anchor" (items ledger.["evidenceAnchors"])
 
@@ -1301,37 +1302,11 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
                     check (pin.["present"].GetValue<bool>() = exists) ("historical pin drift " + path)
                     check (exists || gap ("missing-pin:" + path) row) ("absent pin without gap " + id)
-                    // A present pin is content-bound: a file by its bytes; a package directory by
-                    // its main.buk and an exact inventory of every file it holds.
-                    if File.Exists(Path.Combine(root, path)) then
-                        check
-                            (hash (Path.Combine(root, path)) = field "sourceSha256" pin)
-                            ("historical pin hash " + path)
-                    elif Directory.Exists(Path.Combine(root, path)) then
-                        let directory = Path.Combine(root, path)
-
-                        check
-                            (File.Exists(Path.Combine(directory, "main.buk"))
-                             && hash (Path.Combine(directory, "main.buk")) = field "sourceSha256" pin)
-                            ("historical pin hash " + path)
-
-                        let actual =
-                            Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
-                            |> Array.map (fun file ->
-                                Path.GetRelativePath(directory, file).Replace('\\', '/'), hash file)
-                            |> Array.sortBy fst
-                            |> Array.toList
-
-                        let recorded =
-                            if isNull pin.["packageFiles"] then
-                                []
-                            else
-                                pin.["packageFiles"].AsObject()
-                                |> Seq.map (fun entry -> entry.Key, text entry.Value)
-                                |> Seq.sortBy fst
-                                |> Seq.toList
-
-                        check (actual = recorded) ("historical pin package drift " + path)
+                    // Schema v2: a present pin is path-bound only (its case input
+                    // hashes live on cases[], which stay content-anchored); a
+                    // package pin must still hold its main.buk.
+                    if Directory.Exists(Path.Combine(root, path)) then
+                        check (File.Exists(Path.Combine(root, path, "main.buk"))) ("historical pin package " + path)
 
                 for caseId in strings row.["caseRefs"] do
                     check (cases.ContainsKey caseId) ("missing case reference " + caseId)
@@ -1536,12 +1511,60 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
             for case in cases.Values do
                 let id = field "id" case
                 check (field "path" case <> "" && field "reproductionCommand" case <> "") ("case route " + id)
-                check (hex 64 (field "inputSha256" case) && hex 64 (field "sourceSha256" case)) ("case identity " + id)
 
                 if field "kind" case = "test-method" then
+                    // Schema v2: presence, not a whole-file hash. The case id's
+                    // `#` fragment names the method (minus its `/param=value`
+                    // suffix) when it has one; solver-evidence cases name no
+                    // method, so their variant's parameter names (the theory
+                    // data the case pins) must all be present instead. Either
+                    // way a renamed or deleted test fails here without pinning
+                    // every byte of the file. inputSha256 stays: observations
+                    // bind to it below.
+                    check (hex 64 (field "inputSha256" case)) ("case identity " + id)
                     let path = Path.Combine(root, field "path" case)
-                    check (File.Exists path && hash path = field "sourceSha256" case) ("method input drift " + id)
-                    check (field "inputSha256" case = field "sourceSha256" case) ("method identity " + id)
+
+                    let variant = field "variant" case
+
+                    let needles =
+                        match id.LastIndexOf('#') with
+                        | -1 when variant.StartsWith("Buk.Tests", StringComparison.Ordinal) ->
+                            // Fully qualified display name: Buk.Tests.<class>.<method>.
+                            match variant.Split('.', 4) with
+                            | [| _; _; _; method |] -> [ method ]
+                            | _ -> [ variant ]
+                        | -1 ->
+                            variant.Split('/')
+                            |> Array.map (fun part -> part.Split('=').[0])
+                            |> Array.toList
+                        | hashMark ->
+                            let named = id.Substring(hashMark + 1)
+
+                            match named.LastIndexOf('/') with
+                            | cut when cut >= 0 && named.Substring(cut).Contains("=") -> [ named.Substring(0, cut) ]
+                            | _ -> [ named ]
+
+                    // A parameter needle is present in its stem form too
+                    // (`seeds=1..100` renders a range over the `seed` input).
+                    let present (text: string) (needle: string) =
+                        needle <> ""
+                        && (text.Contains(needle, StringComparison.Ordinal)
+                            || (needle.Length > 3
+                                && text.Contains(needle.TrimEnd('s'), StringComparison.Ordinal)))
+
+                    check
+                        (File.Exists path
+                         && not (List.isEmpty needles)
+                         && (let text = File.ReadAllText path
+                             needles |> List.forall (present text)))
+                        ("method missing " + id)
+                else
+                    check
+                        (hex 64 (field "inputSha256" case) && hex 64 (field "sourceSha256" case))
+                        ("case identity " + id)
+
+                if field "kind" case = "test-method" then
+                    ()
                 else
                     check (actualCases.ContainsKey id) ("missing actual pin " + id)
 
@@ -1961,7 +1984,7 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("input-drift")>]
     [<InlineData("source-input-drift")>]
     [<InlineData("header-drift")>]
-    [<InlineData("source-drift")>]
+    [<InlineData("method-name-drift")>]
     [<InlineData("closed-open-row")>]
     [<InlineData("self-twin")>]
     [<InlineData("missing-twin")>]
@@ -1987,8 +2010,6 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("stub-pin-drift")>]
     [<InlineData("closed-without-execution")>]
     [<InlineData("partition-count-drift")>]
-    [<InlineData("present-pin-hash-drift")>]
-    [<InlineData("present-pin-package-drift")>]
     [<InlineData("c33-adjudicated-on-acceptance")>]
     [<InlineData("join-a-shrinkage")>]
     [<InlineData("c33-non-detection")>]
@@ -2020,7 +2041,14 @@ type BorrowBaselineLedgerTests() =
         | "input-drift" -> set cases.[0] "inputSha256" (String.replicate 64 "0")
         | "source-input-drift" -> set cases.[0] "sourceSha256" (String.replicate 64 "0")
         | "header-drift" -> set cases.[0].["header"] "stage" "consumer"
-        | "source-drift" -> set ledger.["sourceFiles"].[0] "sha256" (String.replicate 64 "0")
+        | "method-name-drift" ->
+            let methodCase =
+                cases
+                |> Seq.find (fun c ->
+                    BorrowBaselineLedger.field "kind" c = "test-method"
+                    && not ((BorrowBaselineLedger.field "id" c).Contains('#')))
+
+            set methodCase "variant" "qqqmissing=1"
         | "closed-open-row" -> set row "status" "adjudicated"
         | "self-twin" ->
             set row.["unsafeTwinRefs"].[0] "caseId" (BorrowBaselineLedger.strings row.["caseRefs"] |> List.head)
@@ -2078,11 +2106,6 @@ type BorrowBaselineLedgerTests() =
             ledger.["provisionalAccounting"].["linkedOpenObligationIds"] <- JsonValue.Create 390
         | "partition-count-drift" ->
             ledger.["provisionalAccounting"].["partitionCounts"].["unassigned"] <- JsonValue.Create 0
-        | "present-pin-hash-drift" ->
-            set (find "internal/VERIFIER-CONFORMANCE-").["historicalPins"].[0] "sourceSha256" (String.replicate 64 "0")
-        | "present-pin-package-drift" ->
-            (find "internal/VERIFIER-CONFORMANCE-").["historicalPins"].[0].["packageFiles"].["lib.buk"] <-
-                JsonValue.Create(String.replicate 64 "0")
         | "c33-adjudicated-on-acceptance" ->
             // Closure by adjudication on an accepted observation, all other closure checks satisfied,
             // with C33's reviewed repair attached (BP-R90): the repair does not make it a closure.

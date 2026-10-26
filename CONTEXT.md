@@ -244,9 +244,9 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
 - **Tests.**
   - Every language or Std change adds corpus cases (`tests/corpus/`, see its
     README).
-  - The full suite takes about 13–16 min (the corpus runs in sixteen parallel
-    shards). Run it at S3 or as one coordinator-authorized pre-check, not in the
-    inner loop.
+  - The full suite takes about 37–38 compute-minutes at full power (measured;
+    the corpus runs in sixteen parallel shards). Run it at S3 or as one
+    coordinator-authorized pre-check, not in the inner loop.
   - Every new F# test file needs a narrowing `development/test-affinity.json`
     rule. `truth`, and so `check` and every profile, refuses a test file
     without one.

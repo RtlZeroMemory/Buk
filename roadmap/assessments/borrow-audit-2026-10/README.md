@@ -8,6 +8,12 @@ Every executed claim names its probe (program, command, exit codes); every read 
 decision or ruling id, a commit or a review report. Delivered by [BORROW-FINISH-PLAN-001](../../slices/BORROW-FINISH-PLAN-001.md);
 the plan is [BORROW-FOUNDATION-001](../../slices/BORROW-FOUNDATION-001.md).
 
+> Amended 2026-10-26 (Muse re-verification, same slice): execution is serial (FOUNDATION-9), the Std code
+> gate is qualification T (FOUNDATION-8 as amended), MIR090 defaults to Shadow/S3, the 22-defect record is
+> gated by independent replication (LANDING L-0), and the harness strictness fixes land with the plan. The
+> findings below are the audit's dated record and are unchanged; where they describe waves, the sprint spec
+> §4 is operative.
+
 ## The diagnosis in five lines
 
 1. All 22 accepted-wrong-code defects CLOSEOUT-002 found are on origin/main today (run: 41 witnesses, three trees,
@@ -31,7 +37,7 @@ the plan is [BORROW-FOUNDATION-001](../../slices/BORROW-FOUNDATION-001.md).
 | [10-diagnosis](10-diagnosis.md) | root causes ranked with evidence; hypotheses H1-H12 as confirmed / refuted / partial; the taxonomy and what makes each class impossible or detected |
 | [12-target-architecture](12-target-architecture.md) | the layering, the architecture decisions D-ARCH-1..7, the migration path, what is deleted, risks |
 | [13-test-strategy](13-test-strategy.md) | the layers' roles, the axis lattice, the generator and the reference model, gates at FIXED and in S3 |
-| [14-process](14-process.md) | design-first per mechanism, the reviewer surface, the FIXED definition, wave size, task cards versus the architect |
+| [14-process](14-process.md) | serial execution, design-first per mechanism, the reviewer surface, the FIXED definition, task cards versus the architect |
 | [15-plan-outline](15-plan-outline.md) | the decision (b) and the sprint shape before the task cards were written |
 | [absorption-ledger](absorption-ledger.md) | every open item of 25 October 2026 and its disposition (CO-R56) |
 | [20-reconciliation](20-reconciliation.md) | the adversarial re-check's objections: accepted, rejected with evidence, or changed |

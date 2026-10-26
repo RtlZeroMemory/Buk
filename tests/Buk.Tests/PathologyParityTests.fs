@@ -275,7 +275,7 @@ type PathologyParityTests() =
             |> Map.keys
             |> Seq.map (fun key -> key, PathologyParity.caseHash key)
             |> Seq.toList
-            |> PrimitiveParity.writeGolden "t4-11d" true
+            |> ParityRender.writeGolden "t4-11d" true
 
         // `#` keys are the file's notes (the FP1 #decided-delta, R90).
         let golden =

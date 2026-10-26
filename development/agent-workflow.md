@@ -259,6 +259,13 @@ It never becomes a second writer in another lane's worktree. A coordinator
 (owner, Astra or a Claude session) may assign several lanes to parallel sessions.
 Lanes coordinate only through `origin/main`, the decision log and slice specs.
 
+Briefs stay lean: one binding brief per role plus the task card, nothing else.
+A multi-card programme runs one fresh writer per card (cards sized to one
+writer-run, about 200k context) and never rotates mid-card; limit changes
+mid-sprint and mode switches mid-sprint are process defects (CLOSEOUT-002
+measured 31 rotations, 47 handoffs and four limit changes in two days, each
+rotation re-reading oversized briefs).
+
 An authorized slice continues through context compaction until it lands or is
 split under the round cap. A sleeping owner is not approval for a new design or
 a destructive operation. Routine implementation within the approved design and a

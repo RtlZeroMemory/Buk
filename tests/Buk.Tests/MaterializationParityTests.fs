@@ -140,17 +140,11 @@ type MaterializationParityTests() =
         for key, hash in actual do
             ParityRender.recapture "t1-5" key hash
 
-        // BUK_PERF_PARITY_CAPTURE=1 rewrites the goldens; run it only at the parent of a
-        // decided change, never to make this test pass.
+        // BUK_PERF_PARITY_CAPTURE=1 rewrites the goldens (the harness `goldens`
+        // command); run it only at the parent of a decided change, never to make
+        // this test pass. writeGolden keeps the file's `#` notes.
         if Environment.GetEnvironmentVariable "BUK_PERF_PARITY_CAPTURE" = "1" then
-            let rows =
-                actual |> List.map (fun (key, hash) -> KeyValuePair(key, hash)) |> Dictionary
-
-            File.WriteAllText(
-                goldenPath (),
-                JsonSerializer.Serialize(rows, JsonSerializerOptions(WriteIndented = true, NewLine = "\n"))
-                + "\n"
-            )
+            ParityRender.writeGolden "t1-5" false actual
 
         // `#` keys are the file's notes (the FP1 #decided-delta, R90).
         let golden =

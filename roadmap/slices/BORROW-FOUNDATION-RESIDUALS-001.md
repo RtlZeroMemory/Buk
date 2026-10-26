@@ -78,8 +78,8 @@ A second walk anywhere (the design's own stop); `u-z1` accepted at any intermedi
 
 ### R-3: C2 phase 2 (template contracts)
 Owner: writer. The DeferredOpen contract form (own facts plus deferred open paths completed per application;
-CO-R31, stub BORROW-TEMPLATE-DEFERRED-PATHS-001: one projection step shared with any other format change of the
-wave, CO-R98), `precision/opaque-holder-mutview-take-slot-SEM351`, BP-R257e (retention target matched by path, not
+CO-R31, stub BORROW-TEMPLATE-DEFERRED-PATHS-001: the one `.bki` format step this card states explicitly,
+shared with X-1/X-6/R-1/R-5 per sprint §4, CO-R98), `precision/opaque-holder-mutview-take-slot-SEM351`, BP-R257e (retention target matched by path, not
 per root), the BP-R236h defence rows (`residual/export-check-skips-non-explicit-backing`: the `verifyResultContract`
 skip arms become MIR090-covered or closed; `residual/stated-retention-look-source-read-as-access`),
 `residual/trusted-stub-trap-body-plain-reading` (BP-R269), the `lr`/`og2v` records (handoff-c2-6). **Design.**

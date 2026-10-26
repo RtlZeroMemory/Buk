@@ -1,6 +1,8 @@
 # Borrow baseline census contract
 
-`census.json` is the sole checked ledger. Schema `buk.borrow-baseline-census.v1`
+`census.json` is the sole checked ledger. Schema `buk.borrow-baseline-census.v2`
+(v2: `sourceFiles` are path+status and historical pins carry no per-file hashes;
+case input hashes and evidence-anchor hashes are unchanged)
 retains one `rows[]` entry per documentary/source obligation, even when several
 entries reference the same `cases[]` input. Repository IDs use forward slashes
 and ordinal spelling. The preparation's 445 provenance records remain verbatim
@@ -41,9 +43,11 @@ Canonical cases have `id`, `kind`, `path`, `variant`, `inputSha256`, `sourceSha2
 `header` and `reproductionCommand`. The existing matrix discovery/header/hash
 owner projects matrix and standalone probe cases; `Corpus.parse/headerFile`
 owns corpus oracles. A test-method case instead names an exact existing method
-and source hash. `historicalPins` preserve unavailable private paths separately
-from reconstructed successor cases. Neither a pin nor a source assertion is
-executed evidence.
+(the validator checks the named method is present in its file; it keeps
+`inputSha256` and has no `sourceSha256`). `historicalPins` preserve unavailable
+private paths separately from reconstructed successor cases (path+present only:
+no `sourceSha256`, no `packageFiles`). `sourceFiles` entries are `{path, status}`.
+Neither a pin nor a source assertion is executed evidence.
 
 Consumers (ORACLE/SOLVER/INT) supply a row's `observations[]` entry:
 

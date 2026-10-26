@@ -12,6 +12,10 @@ section lists every check `validate`, `land` and `publish` apply to the JSON.
 
 - Commit the candidate, then run `pwsh ./tools/buk.ps1 identity`. Record
   `baseIdentity`, `trackedContentDigest` and `treeIdentity`.
+- Generate the attestation skeleton with `pwsh ./tools/buk.ps1 review-init
+  -Profile <profile> -SliceId <ID> -Message "<ID>: <one line>"` (identities,
+  paths, tier, standards, report stubs). Reviewers replace every stub; a stub
+  left in place is rejected at admission.
 - Run `pwsh ./tools/buk.ps1 context` to get the computed tier (A/B/C) and the
   changed paths.
 - Required reviewers per tier:
@@ -76,7 +80,7 @@ They must not edit tracked files.
       "report": ".buk/reviews/<id>/r1-final.md",
       "standards": [ { "path": "development/buk-code-standards.md", "sha256": "…", "applied": true } ] }
   ],
-  "unresolvedConfirmedFindings": [],
+  "unresolvedConfirmedFindings": [ { "id": "F2", "severity": "P2" } ],
   "evidenceClaims": [ { "path": "status/language-capabilities.json", "id": "lang.x", "claim": "state:implemented", "tests": ["<exact passing test name>"] } ]
 }
 ```

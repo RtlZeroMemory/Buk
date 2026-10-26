@@ -62,6 +62,64 @@ module internal ParityRender =
                 UTF8Encoding(false)
             )
 
+    /// The golden fixture file of one parity task.
+    let goldenFile task =
+        Path.Combine(
+            Helpers.repositoryRoot AppContext.BaseDirectory,
+            "tests",
+            "fixtures",
+            "perf-parity",
+            task + ".json"
+        )
+
+    /// Writes a re-captured golden (`BUK_PERF_PARITY_CAPTURE=1`, via the harness
+    /// `goldens` command) and keeps the file's `#` notes, first and in file order.
+    /// With `replace`, only `rows` change and every other row keeps its value and
+    /// place (a capture of one group of the file); otherwise `rows` are all its
+    /// rows. The one golden writer: no capture site serializes a golden itself.
+    let writeGolden task replace (rows: (string * string) list) =
+        let path = goldenFile task
+
+        // JsonDocument enumerates in file order (Dictionary enumeration does not
+        // promise it), which is what keeps a no-op re-capture byte-stable.
+        let current =
+            use document = JsonDocument.Parse(File.ReadAllText path)
+
+            document.RootElement.EnumerateObject()
+            |> Seq.map (fun entry -> entry.Name, entry.Value.GetString())
+            |> Seq.toList
+
+        // Existing keys keep their file order (a no-op re-capture writes the
+        // file back unchanged); without `replace`, rows not re-captured drop.
+        let fresh = Map.ofList rows
+        let seen = Collections.Generic.HashSet<string>()
+        let output = Collections.Generic.Dictionary<string, string>()
+
+        for key, value in current do
+            if key.StartsWith '#' then
+                output[key] <- value
+            else
+                match Map.tryFind key fresh with
+                | Some value ->
+                    output[key] <- value
+                    seen.Add key |> ignore
+                | None ->
+                    if replace then
+                        output[key] <- value
+
+        for key, value in rows do
+            if not (seen.Contains key) then
+                output[key] <- value
+
+        let options =
+            JsonSerializerOptions(
+                WriteIndented = true,
+                NewLine = "\n",
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            )
+
+        File.WriteAllText(path, JsonSerializer.Serialize(output, options) + "\n")
+
     /// Records golden row `key` of `group`: the hash its test computes and the text it hashes.
     let write group key hash text = store group key hash text
 
