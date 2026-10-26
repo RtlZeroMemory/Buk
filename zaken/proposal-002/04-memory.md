@@ -304,9 +304,7 @@ func GetOrInsert(change m: Map[String, int], key: str, in alloc): change int {
 
 ## 4.5 View structs, containers, lambdas and iteration
 
-**View structs** hold views and Copy data. They never own storage, and all
-their view fields share one dependency set. A view struct whose view fields
-are all shared is Copy; one with a `change` view is move-only. Through a view
+**View structs** hold views, Copy data **and owned values** (decision D-36, supported by the census in [19-borrowing-impact](19-borrowing-impact.md)). All their view fields share one dependency set; their owned fields are dropped with them. A view of an owned field borrows the struct (the mode rule of §4.3), so owning fields adds no new soundness question. A view struct is Copy only when every field is Copy and every view is shared; one with a `change` view or an owned non-Copy field is move-only. This lets a compiler pass context hold its borrowed input and its owned scratch state in one struct, as Rust's `struct Ctx<'a> { input: &'a [T], scratch: Vec<U> }` does. Through a view
 struct, `from(self)` inherits only for shared views taken out of shared
 fields. Anything reached through a `change` field reborrows `self`.
 
