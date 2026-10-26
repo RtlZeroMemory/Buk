@@ -90,33 +90,111 @@ local to one function body; it is the same flow analysis that finds use after
 move. It makes a forgotten flush (Rust's silent `BufWriter` drop) a compile
 error, without Buk's disposition vocabulary.
 
-## 4.3 Views at function boundaries
+## 4.3 Kinds, Copy-ness and the boundary rules
 
-A function may return a view. The view's **dependency set** is read from the
-signature, by the first rule that applies:
+The first draft of this section had eight holes. The adversarial semantics
+review found them by building programs that the draft rules would accept but
+that left views dangling or aliased ([review-notes.md](review-notes.md)). The
+rules below close each hole with one stated rule. This is why the Phase 1
+generator and oracle (§4.13) come before any compiler: a paper model of
+borrowing is not trustworthy until a machine has attacked it.
+
+### Kinds are declared
+
+| Kind | Types | Copy? |
+| --- | --- | --- |
+| **scalar** | integers, floats, `bool`, `rune`, enums without payloads, and `@derive(Copy)` structs of scalars | Copy |
+| **owned** | Structs and enums without `view`; `String`, `Box[T]`; containers whose type arguments are owned; owned function types `take (A) => R` | Move, unless `@derive(Copy)` |
+| **view** | `str`, `[]T`, `view T` (Copy); `change T` (move-only); declared `view struct` and `view enum`; borrowing lambdas; function types `(A) => R`; generic instances with a view-kind argument (`List[str]`, `?str`); `any I` | Copy, unless the type contains a `change` view, which makes it move-only |
+
+Kind is part of a type's declaration, never inferred:
+- A struct or enum that is not marked `view` may not contain a view-kind field
+  or payload.
+- `@derive(Copy)` on a type that contains a `change` view is rejected.
+- `take v`, where `v: change T`, moves the view, not the value it refers to.
+
+Exported types also declare `@local` when they contain a non-thread-safe part
+([07-concurrency](07-concurrency.md) §7.6). The compiler checks the declaration
+against the fields. Needs-drop and must-finish are computed from the type's
+structure and hashed into the type's `api` entry
+([09-modules-build](09-modules-build.md) §9.4). Generic code states what it
+relies on with two bounds:
+- `T: Owned` (not a view kind), required wherever a value may escape;
+- `T: Shareable` (not `local`), required wherever a value may cross tasks.
+
+### What a result depends on
+
+A function's view result has a **dependency set**, and each member has a
+**mode**:
+- **Borrow**: the result borrows the parameter's place, shared if the parameter
+  is look and exclusive if it is `change`. The place stays frozen while the
+  result lives.
+- **Inherit**: the result carries the sources the argument already holds, but
+  does not borrow the argument itself.
+
+**Which parameters can be sources.** These can:
+- view-kind parameters;
+- owned parameters passed by look or `change`;
+- function-typed parameters.
+
+These cannot:
+- scalars;
+- the `in` allocator, because results that keep allocator memory hold counted
+  handles (§4.6);
+- `take` parameters as borrows. A `take` parameter of view kind is a source in
+  inherit mode.
+
+**Which source, from the signature alone:**
 
 | Rule | Applies when | Dependency |
 | --- | --- | --- |
 | E1 | The function is a method | `self` |
-| E2 | The result is a changeable view, and exactly one parameter is `change` | that parameter |
-| E3 | The result is a read-only view, and exactly one parameter can hold storage (its type is view-kind or owned, not a plain scalar) | that parameter |
-| E4 | None of the above | `from(...)` is required. The compiler offers the exact set it computed from the body as a machine-applicable fix. |
-| E5 | Always | A `take` parameter is never a dependency |
+| E2 | The result is a changeable view and exactly one parameter is `change` | that parameter |
+| E3 | The result is a read-only view and exactly one parameter can be a source | that parameter |
+| E4 | Otherwise | `from(a, b)` is required. The compiler offers the exact set it computed from the body as a machine-applicable fix. `from()` (empty) means static storage, such as a string literal. |
+| G | The result's type mentions a type parameter `T` | It also inherits the sources of every argument whose type mentions `T`. This is Rust's "lifetimes inside `T`" without names. |
+| F | A call through a function value | Inherits the sources of its arguments and of the function value's captures |
 
-**What a dependency means depends on the parameter's kind**, which is declared
-in the parameter's type, never inferred from a body:
-- **A view-kind parameter** (`str`, `[]T`, a view struct): the result inherits
-  what the parameter views. `Scan(src: str): Tokens` gives `Tokens` the same
-  source as `src`, so the tokens outlive any particular `src` variable.
-- **An owned or scalar-containing parameter** (`List[T]`, a struct): the result
-  borrows the parameter. `list.First()` borrows `list`, which cannot change
-  while the result lives.
+**Which mode:**
+- A dependency is *inherit* only when one of these holds:
+  - the source's type is a shared view (`str`, `[]T`, `view T`, or a view
+    struct whose view fields are all shared), and the result is a shared view
+    taken out of it;
+  - the source is a view-kind `take` parameter;
+  - rule G or F applies.
+- In every other case the dependency is *borrow*. That includes anything derived
+  through a `change` view, which is a reborrow, and anything derived from an
+  owned value, including `List[str]`.
+- So `tokens.Next()` on a view struct over `str` yields tokens that outlive the
+  step. `list.Get(0)` on a `List[str]` borrows the list, so `list.Clear()` while
+  the element is live is rejected.
 
-**Interfaces** need one extra spelling, because `Self` is abstract there.
-`like(self)` declares that a result inherits what `self` views and never borrows
-`self`'s own storage. It appears in interface declarations, chiefly the Std
-`Iterator`, never in ordinary code. Ordinary code has one spelling, `from(...)`,
-and usually writes nothing.
+`like(self)` spells inherit-only in interface declarations (§4.5). An owned
+type that implements `Iterator` writes it on its `Next` too.
+
+**Passing follows the signature.** A parameter that can be a dependency source
+is passed by reference. Otherwise the compiler chooses by size. A Copy receiver
+whose method returns a view of it is therefore never copied into the callee's
+frame.
+
+### Writes into `change` parameters
+
+A callee can store a view into a `change` parameter: `dst.Push(s)` where
+`dst: change List[str]`. Three rules make this sound without lifetime
+variables:
+- **W1, in the callee.** At every exit, the value of each view-kind `change`
+  parameter may hold loans only from its own entry sources and from the sources
+  of the other parameters.
+- **W2, at the caller.** After the call, each view-kind `change` argument also
+  carries the sources of every other view-kind or function-typed argument of
+  that call. This is the conservative default. `Stash(change list, tmp.AsStr())`
+  makes `list` depend on `tmp`, so dropping `tmp` while `list` is still used is
+  rejected.
+- **W3, interior mutability.** `Cell`, `RefCell`, `Mutex`, `RwLock`, `Shared`,
+  `Atomic` and `Channel` require `T: Owned`. A view cannot be smuggled through a
+  look receiver.
+
+### Examples
 
 ```zaken
 // Zaken proposal
@@ -126,111 +204,111 @@ export func Longer(a: str, b: str): str from(a, b) {        // E4: two candidate
 
 export struct Index {
     words: List[String]
-    export func Get(self, i: int): ?str {                   // E1: borrows self
+    export func Get(self, i: int): ?str {                   // E1, borrow: Index stays frozen
         return if i < self.words.Len() { self.words[i].AsStr() } else { none }
-    }
-    export func Find(self, key: str): ?str {                // E1: borrows self, not key
-        for w in self.words { if w == key { return w.AsStr() } }
-        return none
     }
 }
 
-export func Trim(s: str): str { … }                         // E3: inherits s's source
-export func FirstWordMut(change buf: []byte): []byte { … }  // E2: changeable view of buf
+export func Trim(s: str): str { … }                         // E3, inherit (shared view source)
+export func FirstWordMut(change buf: []byte): change []byte { … }   // E2, borrow (exclusive)
+export func Name(k: Kind): str from() { … }                 // static: returns literals only
+export func ToList[I: Iterator](take it: I, in alloc): List[I.Item] { … }  // G: inherits it's sources
 ```
 
 **Why declared, not inferred.** Under these rules a body edit can never change
-what a caller may do. If `Index.Find` were rewritten to return a view of `key`,
-the body check would reject it inside `Find`, with a fix suggesting
-`from(self, key)`. That fix is a visible signature change that every caller
-sees. Every body is checked in parallel against signatures alone, and an
-interface file changes only when a signature does
-([research/04-ext-memory.md](research/04-ext-memory.md) §3.2). Rust, Swift,
-Mojo, Cyclone and Safe C++ all made this choice. Cyclone's paper says function
-prototypes are "never inferred" because that "permits separate compilation".
+what a caller may do. If `Index.Get` were rewritten to return a view of a
+parameter it does not name, the body check would reject it inside `Get`, and
+the fix would be a visible signature change. Every body is checked in parallel
+against signatures alone (research/04 §3.2). Rust, Swift, Mojo, Cyclone and
+Safe C++ all made this choice. Cyclone said function prototypes are "never
+inferred" because that "permits separate compilation".
 
-**Rejected alternative: a union default.** "If E1–E3 do not apply, the result
-depends on every borrowed parameter" is sound and needs no annotation. It was
-rejected because it over-constrains callers silently and reports the problem at
-the call site, far from its cause. Required `from(...)` with an exact fix-it is
-more honest and costs one edit in the rare multi-source function.
+**Rejected: a union default** for E4. It is sound and needs no annotation, but
+it over-constrains callers silently and reports the problem at the call site,
+far from its cause.
 
 ## 4.4 Views inside a body
 
-Inside a function the compiler tracks, for every view value, the set of
-**loans** it holds. A loan is a pair: a place (a variable, a field path or an
-element range) and an access kind (shared or exclusive). The check works as
-follows:
-- A loan is created by a look or change access to a place: argument passing,
-  slicing, calling a method that returns a view, or taking a closure capture.
-- A view built from other views takes their loans as well (a union).
+Inside a function the compiler tracks, for every value of view kind, the set of
+**loans** it holds. A loan is a place (a variable, a field path or an element
+range) plus an access kind (shared or exclusive).
+
+**Rules:**
+- A loan is created by a look or `change` access to a place. That includes
+  argument passing, slicing, calling a method with a borrow dependency, and
+  closure capture.
+- A view built from other views takes their loans.
+- **Loans are transitive.** A loan on place `p` includes the loans held by
+  `p`'s value. Borrowing `xs: List[str]` keeps the text the strings view frozen
+  as well.
+- **Access through a view** to what it refers to is an access to every place in
+  the view's loan set, and also a use of the view.
 - A loan is live while some live value holds it. Liveness is flow-sensitive and
   non-lexical.
-- An access conflicts with a live loan on an overlapping place when:
-  - either side is exclusive, or
-  - the access moves or drops the place.
+- An access conflicts with a live loan on an overlapping place when either side
+  is exclusive, or when the access moves or drops the place.
+- **Exclusive views are move-only.** Passing one to a call reborrows it for the
+  duration of the call, and nothing can duplicate it. A safe body therefore
+  cannot construct two conflicting exclusive results. Only Std code, inside
+  `unsafe` with a stated reason, can return several disjoint exclusive views
+  from one call (`SplitAt`, `GetDisjointMut`). Callers trust that signature.
+- **Look downgrades.** A `change` view reached through look access is
+  read-only.
+- **No moving out through a borrow.** Moving out of a place reached through a
+  `change` or look access is an error. Use `Replace`, `Swap` or `opt.Take()`.
+  Typed failure and cancellation can never leave a caller holding a moved-out
+  place.
 - At a `return`, the result's loans must be covered by the declared or
-  defaulted dependency.
+  defaulted dependency, in the right mode (W1 applies to `change` parameters).
 
-This is the Oxide/Polonius formulation, with loans as sets carried by values
-([research/04-ext-memory.md](research/04-ext-memory.md) §2, rule 6). It has no
-region variables, no outlives constraints and no variance. Because nothing
-forces a region to extend across branches, the case NLL rejects is accepted:
+This is the Oxide/Polonius formulation, with loans carried as sets by values
+(research/04 §2, rule 6). It has no region variables, no outlives constraints
+and no variance. NLL's problem case #3 is accepted, because nothing forces a
+region to extend across branches:
 
 ```zaken
 // Zaken proposal — NLL problem case #3 (H1b), accepted
 func GetOrInsert(change m: Map[String, int], key: str, in alloc): change int {
-    if m.GetMut(key) is .Some(v) { return v }    // loan held only on this path
+    if m.GetMut(key) is .Some(v) { return v }    // the loan is held only on this path
     m.Insert(String.From(key), 0)
-    return m.GetMut(key)!                         // `!` unwraps or panics
+    return m.GetMut(key)!
 }
 ```
 
-**Places are field-sensitive.** `change p.x` and `change p.y` are disjoint. A
-method that takes `change self` borrows all of `self`; splitting accessors such
-as `SplitXY` or direct field access are the workaround ([research/04](research/04-ext-memory.md) H8).
+**Drops and views.**
+- All drops and `defer` blocks run in one reverse order of declaration.
+- A user-written `Drop` on a view-kind type counts as a use of its views at the
+  end of the scope. Std containers declare, as a stated `unsafe` obligation,
+  that their `Drop` reads no views. This is Rust's `may_dangle`, kept inside
+  Std.
+- A `take self` method ends by dropping the remaining fields; `Drop` does not
+  run again.
+- Partial moves out of a type that has `Drop` are forbidden.
 
-**One call, disjoint results.** When a single call returns several views
-(`(left, right) = s.SplitAt(mid)`, `GetDisjointMut(i, j)`), the results hold
-loans on parts of the source. They are disjoint from each other by contract and
-conflict only with the source. Library functions establish the disjointness
-inside `unsafe` with a stated reason (the RustBelt-style obligation). The
-checker trusts the signature. Buk needed `Disjoint` atoms here and never
-finished them (research/01 §1.2).
+## 4.5 View structs, containers, lambdas and iteration
 
-**Look downgrades.** Accessing a `change` view through a look access, for
-example `self.out` where `self` is look and `out: change []byte`, yields a
-read-only view. Writing through it is rejected. This is the exact point where
-Buk's "Look lends exclusive" write tokens produced defects (audit findings
-OD2b, D-22, D-23). Zaken has one rule and no exception.
+**View structs** hold views and Copy data. They never own storage, and all
+their view fields share one dependency set. A view struct whose view fields
+are all shared is Copy; one with a `change` view is move-only. Through a view
+struct, `from(self)` inherits only for shared views taken out of shared
+fields. Anything reached through a `change` field reborrows `self`.
 
-## 4.5 View structs, containers and closures
-
-**View structs** hold views and Copy data only, so they never own storage. All
-their view fields share one dependency set. A view struct can be returned with
-a dependency, stored in another view struct, or held in a local. It can never be
-stored in an owned struct, a global or an escaping closure.
-
-**Generic containers inherit the kind of their arguments.** `List[str]` is a
-view kind: an owned list whose elements are views of something else, such as
-Rust's `Vec<&str>`. It has one dependency set, the union of its elements'
-sources. A function can build and return one:
+**Generic containers instantiated with views are view kinds.** `List[str]` is
+an owned list whose elements view something else, like Rust's `Vec<&str>`.
+Its methods follow the ordinary rules: `Get` borrows the list. A function can
+build and return one:
 
 ```zaken
-// Zaken proposal — collect views of `text` into a list (H2/H10)
-export func Words(text: str, in alloc): List[str] {          // E3: depends on text
+// Zaken proposal
+export func Words(text: str, in alloc): List[str] {   // E3: text is the only source; inherit
     var out = List[str].New()
-    for w in text.Split(" ") { if w.Len() > 0 { out.Push(w) } }
+    for w in text.Split(" ") { if w.Len() > 0 { out.Push(w) } }   // W1: out takes text's sources
     return out
 }
 ```
 
-`Words` takes `text` as a look view and `in alloc` as its allocator. By E3 only
-`text` holds storage, since the allocator is a handle (§4.6), so the result
-inherits `text`'s source.
-
-**Owned types never hide a borrow.** Declaring a view-kind field in a non-view
-struct is an error:
+**Owned types never hide a borrow.** A view-kind field in a non-view struct is
+an error:
 
 ```
 error[ZK0110]: `Compiler` is an owned struct but field `parser` has view type `Parser`
@@ -242,94 +320,111 @@ error[ZK0110]: `Compiler` is an owned struct but field `parser` has view type `P
            store the tokens: `tokens: List[Token]` and `pos: int`, and create the `Parser` where it is used
 ```
 
-**Lambdas.** A lambda that borrows a capture is a view, with one dependency set
-holding the captured places. A function-typed parameter accepts views, so the
-common case, passing a lambda that captures locals, needs nothing. A stored
-callback must own its captures. This follows Swift's rule (non-escaping in
-parameter position, escaping elsewhere), applied through Zaken's kinds
-([03-language](03-language.md) §3.9).
+**Lambdas and function types.**
+- A lambda's kind is the union of its captures' kinds, whatever the capture
+  mode. A `take` lambda that copies a `str` into itself still holds a view.
+- The function type `(A) => R` is a view kind; it may hold borrows.
+- `take (A) => R` is the owned function type. Only lambdas whose captures are
+  all owned fit it.
+- Storing a callback in an owned struct, a `List` or a task needs
+  `take (A) => R`.
+- Passing a lambda to a parameter of type `(A) => R` accepts anything.
+- **Lazy adapters over borrowing lambdas are view kinds.**
+  `iter.Map((x) => dict.Get(x))` is allowed as a local view. It cannot be
+  stored in an owned struct.
+
+**`any I` is a view.** An owned, boxed interface value is `Box[any I]`, and it
+requires an owned concrete type, so a borrow cannot hide behind erasure.
 
 **Two iteration protocols.** Buk unified owned, lending, fallible and
 suspending iteration in one protocol with six relation presets
-(`language/iteration.md:42-76`). Zaken has two plain protocols:
+(`language/iteration.md:42-76`). Zaken has two plain ones:
 
 ```zaken
 // Zaken proposal (Std)
 export interface Iterator {          // items never borrow the iterator itself
     type Item
-    func Next(change self): ?Item like(self)
+    type Error = Never
+    func Next(change self): ?Item fails Error like(self)
 }
 export interface Cursor {            // lending: an item is valid until the next call
     type Item
-    func Next(change self): ?Item    // E1: borrows self
+    type Error = Never
+    func Next(change self): ?Item fails Error            // E1: borrows self
 }
 ```
 
-`for` accepts both. Generic adapters (`Map`, `Filter`, `ToList`) are defined on
-`Iterator`, because a generic `ToList` must keep items past the next call. A
-`Cursor` gets a smaller set (`ForEach`, `Count`, `Find`) and `ToOwnedList`,
-which copies. A slice iterator is a view struct, so it is an `Iterator` and its
-items outlive the iteration step. A line reader that owns its buffer is a
-`Cursor`. Failure travels through the item type (`?Result[T, E]`) or through
-`try for`, as described in [05-errors](05-errors.md) §5.6. Suspension is not a
-protocol property, because there is no async colour.
+- `for` accepts both protocols.
+- Generic adapters (`Map`, `Filter`, `ToList`) are defined on `Iterator`, since
+  a generic `ToList` must keep items past the next call.
+- A `Cursor` has a smaller set (`ForEach`, `Count`, `Find`) and a
+  `ToOwnedList`, which copies.
+- A slice iterator is a view struct and an `Iterator`. A line reader that owns
+  its buffer is a `Cursor`.
+
+**Must-finish values** may be held in locals, in parameters and in fields of
+other `@must_finish` types, which must finish them in their own `Finish`. They
+may not be type arguments of generics, so `List[FileWriter]` is rejected. A
+container would drop them silently on its normal path. This is the price of
+dropping Buk's MustDrop permission bounds; Std provides `WriterSet` for the
+rare case that needs many.
 
 ## 4.6 Allocation and arenas
 
 **Allocators.** A function that allocates declares one allocator parameter,
-`in alloc`. Callers forward theirs automatically or pass one explicitly with
+`in alloc`. Callers forward theirs automatically, or pass one explicitly with
 `in: arena`. This is Buk's `in storage` destination, kept because it makes
 allocation visible in signatures and nearly invisible at call sites
-(`dogfood/bsum/src/main.buk:22-24,95-113`). An `Allocator` is a small copyable
-handle: a pointer to the allocator state plus a function table. Containers
-store the handle they were created with.
+(`dogfood/bsum/src/main.buk:22-24,95-113`).
 
-The question Buk answered with the `backed_by` relation and generation facts is
-what keeps an arena alive while things allocated in it are in use. Zaken
-answers it in two parts:
+The `in` parameter carries an allocator *view*:
+- **A container stores a counted handle.** When a container is created, it
+  converts the view into a counted handle with an atomic count. The arena's
+  bookkeeping state lives in the arena's first page and is owned by that count.
+  A list created in an arena therefore keeps both the memory and the state it
+  pushes into alive.
+- **`mem.Heap` is static** and uncounted.
+- **Storing an allocator.** A user type that must store an allocator stores
+  `mem.AllocHandle`, obtained with `alloc.Retain()`.
 
-1. **Direct arena allocations are views.** `arena.New(value)` returns a `change
-   T` view that depends on the arena (E1). `arena.Reset()` takes `change self`,
-   so resetting while any such view is live is a compile-time conflict:
+**Arena allocations.** `arena.New(take v)` takes `look self` and returns a
+`view T` that borrows the arena:
+- Many allocations coexist.
+- A graph of arena nodes mutates through `Cell` fields, which is the Rust
+  `&'arena` plus `Cell` pattern.
+- `arena.Reset()` takes `change self`, so a reset while any arena view is live
+  is a compile-time error:
 
-   ```
-   error[ZK0180]: `arena.Reset()` needs exclusive access to `arena`
-     --> src/build.zk:40:5
-   38 |     let node = arena.New(Node{…})
-      |                ----- `node` borrows `arena` here
-   40 |     arena.Reset()
-      |     ^^^^^^^^^^^^^ `arena` is reset while `node` is still in use
-   41 |     Visit(node)
-      |           ---- `node` is used here
-      = help: finish using `node` before the reset, or copy it out with `node.ToOwned()`
-   ```
+  ```
+  error[ZK0180]: `arena.Reset()` needs exclusive access to `arena`
+    --> src/build.zk:40:5
+  38 |     let node = arena.New(Node{…})
+     |                ----- `node` borrows `arena` here
+  40 |     arena.Reset()
+     |     ^^^^^^^^^^^^^ `arena` is reset while `node` is still in use
+  41 |     Visit(node)
+     |           ---- `node` is used here
+     = help: finish using `node` before the reset, or copy it out with `node.ToOwned()`
+  ```
 
-2. **Containers created in an arena hold a counted handle.**
-   `List[int].New(in: arena)` increments the arena's live-handle count; the
-   list's drop decrements it. Because the container is an owned value, there is
-   no borrow to track and the list can be returned freely. Its memory stays
-   valid because the arena's memory is released only when its last handle is
-   gone. The count is per container, not per allocation, so bump allocation
-   inside the container stays one pointer increment.
-   - Heap arenas have no `Reset` while containers hold handles. A program that
-     wants reuse drops the arena and creates a new one; the arena's page pool
-     makes that as cheap as a reset.
-   - Stack scratch arenas (`mem.Scratch(4096)`, Buk's `scratch`) cannot outlive
-     their frame. A scratch arena whose count is non-zero at scope exit
-     **aborts the program**.
+- A `Reset` while containers still hold counted handles **aborts**. A program
+  that wants reuse drops the arena and creates a new one; the arena's page pool
+  makes that as cheap as a reset.
+- A stack scratch arena (`mem.Scratch(4096)`, Buk's `scratch`) whose count is
+  not zero at scope exit **aborts**.
 
 **The residual, stated plainly.** In Buk, a container outliving its arena was
-meant to be a compile-time error carried by `backed_by` facts. In Zaken it is a
-compile-time error for direct arena views, and a deterministic abort for an
-arena-backed container that escapes a stack scratch scope. That is a P2 trade
-([02-philosophy](02-philosophy.md)). The abort is loud, never undefined
-behavior, and caught by the first test that exercises the path. The common case
-of a heap arena, or containers that stay in scope, needs nothing.
+to be a compile-time error carried by `backed_by` facts. In Zaken:
+- it is a compile-time error for direct arena views;
+- it is a deterministic abort for an arena-backed container that outlives a
+  scratch scope or meets a `Reset`.
 
-**Default heap.** `mem.Heap` is an ordinary exported allocator value that
-`Main` receives as its `in alloc`. Heap exhaustion aborts, as in Go, Rust's
-default and most C++ programs. Bounded allocators report `AllocError` as a
-typed failure ([05-errors](05-errors.md) §5.7).
+That is a P2 trade ([02-philosophy](02-philosophy.md)). The abort is loud,
+never undefined behaviour, and the first test that exercises the path finds it.
+
+**Default heap.** `mem.Heap` is the allocator `Main` receives. Heap exhaustion
+aborts, as in Go, Rust's default and most C++ programs. Bounded allocators
+report `AllocError` through explicit `Try…` APIs ([05-errors](05-errors.md) §5.7).
 
 ## 4.7 Runtime checks Zaken adds, and their costs
 

@@ -102,7 +102,7 @@ later, as Go 1.5 translated its C compiler to Go.
       ├── debug:   fast backend (Cranelift first; an owned backend later if measurements justify it)
       └── release: LLVM via its C API, per stable partition
       │
-      ▼ 10. link (mold/lld-class; the daemon patches changed functions in place for debug builds)
+      ▼ 10. link (lld-link on Windows, mold or lld on ELF; relinking only; in-place patching is open question Q25)
  executable
 ```
 
@@ -119,8 +119,25 @@ later, as Go 1.5 translated its C compiler to Go.
 | 9 Codegen | MIR | object code | function or partition | yes |
 | 10 Link | objects | binary | program | the linker is parallel |
 
-Only phase 3 follows the module graph, and it processes signatures, not
-bodies. Every later phase works on one function, one instance or one key.
+Only phase 3 follows the module graph, and it is not purely syntactic. It
+computes type properties from type definitions: `local`, needs-drop and kind.
+It also runs some compile-time evaluations on demand:
+- constants used in types;
+- type functions;
+- `requires` predicates;
+- the derive and module-splice generators.
+
+**Every evaluation that phase 3 needs may call only functions of upstream
+modules.** A generator, deriver or type function used in a signature lives in a
+different module from its use, just as Rust's procedural macros live in a
+different crate. The evaluator runs those upstream functions from their
+already-checked MIR, so phase 3 never waits on a body of its own module and no
+cycle can form. These evaluations are counted in the work counters
+([12-performance](12-performance.md) §12.5).
+
+Every phase after 3 works on one function, one instance or one key. The
+pipeline is therefore a demand-driven query graph whose only ordering
+constraint is phase 3's module graph.
 
 **Two IRs, both of which lower something.**
 - The typed tree (HIR) resolves names, types, calls and generic arguments, and
@@ -150,9 +167,11 @@ more producers; 10 of the 22 wrong-code defects were producers disagreeing
 | `local` and view kind of a type | Type definitions (signature phase) | Borrow check, concurrency checks |
 | Compile-time values and generated code | The evaluator, keyed by content | Body checking (via `.zaken/gen`) |
 
-The rule is enforced by an architecture test. Each fact is a typed table
-produced by one module. A second definition, or any code computing the same
-fact by another route, fails the build. Analyses read facts and never
+The rule is enforced by Rust's privacy rules. Each fact is a typed table that
+only its producer module can construct, and analyses see MIR operations only
+through the catalog's API. A second producer would have to construct a type it
+cannot name. Code generation is the only other crate allowed to match on
+operations. Analyses read facts and never
 recompute them. Buk's "verified equals re-derived" checks cost 24.7% of compile
 work and could not disagree by construction (research/02 §2). Zaken does not
 have them.
@@ -167,8 +186,9 @@ Every MIR operation has one row in one table:
 - whether it can fail, panic or block;
 - its interpreter semantics.
 
-The catalog is one exhaustive Rust `match` in one file, or generated from one
-data file into one. Analyses ask the catalog; they never match on operation
+The catalog is one data file, with one row per operation, from which the
+Rust code is generated. That keeps it within the 1,500-line file budget and
+makes the rows reviewable as a table. Analyses ask the catalog; they never match on operation
 names themselves. A gate rejects a semantic analysis that pattern-matches an
 operation outside the catalog, and a catch-all arm in an analysis is a build
 error.
@@ -199,23 +219,42 @@ language's operations and the ≤ 25 intrinsics, not containers.
 
 ## 11.6 Incrementality and the daemon
 
-- **Keys are content hashes.**
-  - A function body is keyed by the hash of its syntax and the `api` hashes of
-    the items it names.
-  - An instance is keyed by the body hash and the normalized type arguments.
+- **One query graph, persisted on disk.** The CLI loads it, runs and saves it.
+  The daemon (`zaken lsp`, `zaken mcp`, `zaken watch`) keeps the same graph
+  resident. The CLI is a cold daemon, so there is one producer of "is this
+  stale", not two.
+- **Keys are content hashes over what was read.**
+  - A function body is keyed by its syntax, with positions relative to the
+    function, plus the `api` hashes of every item and every (type, interface)
+    conformance the checker **read**. The checker records:
+    - the conformances it found;
+    - the conformances it looked up and did not find;
+    - the type properties it used;
+    - the items it reached through result types.
+  - An exported alias hashes its own text together with its target's `api` hash.
+  - An instance is keyed by its body hash, its normalized type arguments, and
+    the `layout` and `comptime` hashes it read.
+  - An object is keyed by its inputs, including the build options it read.
   - A compile-time evaluation is keyed by its inputs
     ([08-metaprogramming](08-metaprogramming.md) §8.10).
-- **Early cutoff at every level.** An unchanged output stops invalidation, even
+- **Positions stay out of semantic and code keys.** Line tables are a separate
+  per-file product, so inserting a line above a function re-emits no code
+  (scenario E1).
+- **Early cutoff at every level.** An unchanged output stops invalidation even
   when its inputs changed: the red-green rule of rustc and salsa.
-- **The CLI and the daemon share one on-disk cache.** The daemon (`zaken lsp`,
-  `zaken mcp`, or `zaken watch`) keeps the graph in memory and patches debug
-  binaries in place. Its output must equal the CLI's byte for byte. A memory
-  cap and a test for growth across 50 edits are gates. Buk's host grew 27%.
+- **Relinking, not patching, is the 1.0 path.** A body edit re-emits one object
+  and relinks: lld-link on Windows, mold or lld on ELF.
+  - In-place binary patching is open question Q25. Zig's patcher is ELF-only,
+    opt-in and has no DWARF yet, and no PE/COFF precedent was found.
+  - The daemon must produce the same program behaviour and the same objects as
+    the CLI. Byte-identical images are not required.
+  - A memory cap and a growth test from cycle 10 to cycle 100 are gates. Buk's
+    host grew 27% over 50 edits.
 - **The daemon is never required.** Native startup makes the CLI fast on its
   own. Buk needed its host to hide .NET startup and JIT.
 - **No work replay.** Buk required cached products to replay their work traces
   so that budgets matched exactly (research/02 §8, cause 11). Zaken's budgets
-  bound input sizes and evaluation steps per key. A cached result is valid
+  bound input sizes and evaluation steps per key, so a cached result is valid
   without replay.
 
 ## 11.7 Testing strategy
@@ -225,11 +264,11 @@ language's operations and the ≤ 25 intrinsics, not containers.
 | **Corpus** of `.zk` programs with header expectations (`// expect: run 42`, `// expect: error ZK0416 @ 7:16`) | Language behaviour, end to end | Yes; Buk's best test asset format |
 | **Reference examples**: every code block in [03-language](03-language.md) and every Std documentation example | The reference cannot drift from the compiler | New |
 | **Generated lattices**: programs enumerated over backing × producer × holder × route × exit for views, and over set × handler × path for errors | That rules hold on programs nobody wrote by hand; each cell has an expected verdict | New; Buk's absence of it is audit RC3 |
-| **Dynamic oracle**: the MIR interpreter in checking mode, tracking every loan and every initialization at run time, runs every accepted corpus and lattice program | That the static checker accepted nothing unsound. An independent algorithm, not a re-derivation. | New; Buk's verifiers could not disagree (audit RC4) |
+| **Dynamic oracle**: the MIR interpreter in checking mode runs every accepted corpus and lattice program. It tracks **concrete provenance** from actual reads and writes (the Stacked/Tree Borrows style) on MIR taken *before* drop elaboration, with dynamic drop flags. The catalog's declared reads, writes and loans are checked against the accesses it observes. | That the static checker accepted nothing unsound and that the catalog's rows are true. Independent of the checker's algorithm. The remaining blind spot is a lowering bug both see; differential testing against native code covers it. | New; Buk's verifiers re-ran the producer and could not disagree (audit RC4) |
 | **Differential codegen**: interpreter, debug backend and release backend must produce the same output | Backend correctness | New |
 | **Fix-it tests**: apply every machine-applicable fix in the compile-fail corpus; the diagnostic must disappear, no new error may appear, and the fix must be idempotent | Agent-facing fixes are correct | New (AF-C3) |
 | **Fuzzing**: parser, type checker and borrow checker on generated and mutated input | No crashes, no hangs, no internal errors | Partly |
-| **Performance gates**: work counters and wall-time budgets per edit scenario ([12](12-performance.md) §12.6) | Build speed does not regress | Yes, in a lighter form |
+| **Performance gates**: work-count invariants per edit scenario, plus wall-time targets at named phase exits ([12](12-performance.md) §12.5) | Build speed does not regress | Yes, as invariants instead of exact goldens |
 | **Architecture tests**: one producer per fact, the catalog-only rule, file and function size limits, the dependency direction between crates | The structure that prevents Buk's defect classes | New |
 
 **A golden failure is never carried.** A red test is fixed or deleted within
@@ -244,11 +283,14 @@ which turned each run into a bisection exercise.
 | Function | ≤ 200 lines |
 | Crates | 5–8: `syntax`, `sema` (index, signatures, bodies), `mir` (lowering, analyses, interpreter, catalog), `codegen` (Cranelift, LLVM), `driver` (cache, CLI, daemon, LSP and MCP), `diag` (diagnostic model and rendering) |
 | Verification code | ≤ 10% of the compiler, independent algorithms only |
-| Compiler self-build | `cargo check` after a one-file edit ≤ 3 s; full debug build ≤ 60 s |
-| Edit to focused test | ≤ 10 s |
+| Compiler self-build | `cargo check` after a one-file edit ≤ 3 s; rebuilding the driver after a one-crate edit ≤ 20 s |
+| Edit to focused test | ≤ 10 s. The corpus runs through one prebuilt driver binary, not through per-crate test binaries. |
 | Full test suite | ≤ 10 min on the development machine |
+| Harness and gate code | ≤ 5,000 lines in total, with no allowlist. Buk's harness is 15,684 lines of PowerShell plus 3,727 lines of policy. |
 
-When a budget is exceeded, feature work stops until it is fixed.
+Structural budgets and work-count invariants stop feature work until they are
+met. Wall-time budgets on a noisy development machine are warnings, except at
+the phase exits that gate them.
 
 ## 11.9 Order of construction
 
@@ -256,6 +298,9 @@ The order is designed so that each step validates the riskiest open question
 before anything depends on it. [16-roadmap](16-roadmap.md) has the phases and
 their exit gates.
 
+0. **Implementation-language spike (Phase 0).** The Rust-versus-Go measurement
+   of §11.1, run on a synthetic crate of about 50K lines in the target IR style.
+   The Phase 1 prototypes are written in the winning language.
 1. **Semantics before code.** The Zaken-0 core calculus and the per-construct
    semantics table for views, modes, moves, drops, errors and scopes
    ([04-memory](04-memory.md) §4.13).
@@ -264,7 +309,6 @@ their exit gates.
    language.
 3. **The runtime prototype**: stackful tasks, measured on Windows and Linux
    ([07-concurrency](07-concurrency.md) §7.11).
-4. **Implementation-language spike**: the Rust-versus-Go measurement (§11.1).
 5. **Front end through MIR and the interpreter**: `zaken check` and `zaken run`
    via the interpreter, before any native code generation.
 6. **The debug backend and the linker path**: native executables.
@@ -284,12 +328,15 @@ These rules come from Buk's history (research/02 §10.2).
 2. **Write the semantics table before the checker**, and derive the generator
    from the same table.
 3. **Keep evidence out of git.** Logs, measurement dumps and review transcripts
-   go to artifacts with a size cap. Buk tracks 9.44 million lines of assessment
+   go to a local evidence store outside the repository (`.zaken-dev/evidence/`,
+   kept for 90 days). Only a one-line summary is committed. Buk tracks 9.44 million lines of assessment
    evidence, 36 times its compiler.
 4. **Review proportional to risk, measured by defects found.** One reviewer by
    default. Three only for the soundness core: the catalog, the borrow checker,
-   `unsafe` Std code and the runtime. Record which layer found each defect, and
-   retire gates that find nothing.
+   `unsafe` Std code and the runtime. Record which layer found each defect. A
+   test layer can be retired only after it has run for at least three phases
+   and found nothing; new layers take time to mature, and in Buk the reviewers
+   found the defects.
 5. **When a second defect of the same class appears, stop fixing routes and
    redesign.** Buk fixed one borrow member route by route through six review
    rounds (audit RC7).
