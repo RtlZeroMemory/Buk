@@ -2494,7 +2494,7 @@ function Test-ReviewFixture([string] $Root, $TestStep) {
     Assert-ReviewUnchanged $nonBlocking 'foundation' $high
     # review-init: the skeleton never admits; filled by reviewers it round-trips.
     $skeletonPath = New-ReviewSkeleton $high 'foundation' 'harness fixture' 'fixture-skeleton'
-    Assert-HarnessRejects 'unfilled review skeleton' 'not cleared' { & $read $skeletonPath $high }
+    Assert-HarnessRejects 'unfilled review skeleton' 'one reviewer name' { & $read $skeletonPath $high }
     Edit-FixtureJson $skeletonPath { param($r)
         for ($i = 0; $i -lt @($r.reviews).Count; $i++) {
             $r.reviews[$i].reviewer = "skeleton-reviewer-$i"; $r.reviews[$i].verdict = 'clear'; $r.reviews[$i].surface = "skeleton-surface-$i"
