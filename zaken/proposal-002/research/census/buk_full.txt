@@ -1,0 +1,1473 @@
+== lib
+VIEW struct CStr F:\Buk\lib\Std.Platform\src\linux.buk:345 fields=1
+    347: Bytes: Span[u8]
+VIEW struct DirectoryEntryValue F:\Buk\lib\Std.Platform\src\linux.buk:524 fields=3
+    526: Name: Span[u8]
+VIEW struct CStr F:\Buk\lib\Std.Platform\src\windows.buk:442 fields=1
+    444: Bytes: Span[u8]
+VIEW struct DirectoryEntryValue F:\Buk\lib\Std.Platform\src\windows.buk:685 fields=3
+    687: Name: Span[u16]
+OWNED struct MutexGuard F:\Buk\lib\Std.Sync\src\sync.buk:162 fields=2
+    165: Protected: MutView[T]
+OWNED struct ReadGuard F:\Buk\lib\Std.Sync\src\sync.buk:282 fields=2
+    285: Protected: View[T]
+OWNED struct WriteGuard F:\Buk\lib\Std.Sync\src\sync.buk:298 fields=2
+    301: Protected: MutView[T]
+VIEW struct NativeTextValue F:\Buk\lib\Std.Sys.Arguments\src\linux.buk:14 fields=3
+    16: Units: Span[u8]
+VIEW struct NativeTextValue F:\Buk\lib\Std.Sys.Arguments\src\windows.buk:16 fields=3
+    18: Units: Span[u16]
+== dogfood
+== showcase
+OWNED struct Author F:\Buk\showcase\gitwho.buk:18 fields=2
+    20: Name: StringView
+OWNED struct Map F:\Buk\showcase\route.buk:37 fields=3
+    39: Names: List[StringView]
+    40: Ids: HashMap[StringView, usize]
+OWNED struct Row F:\Buk\showcase\wordfreq.buk:22 fields=2
+    24: Word: StringView
+== corpus-run
+OWNED struct Resource F:\Buk\tests\corpus\run\box-parameter-caller-cleanup.buk:7 fields=2
+    8: Counter: MutView[Counter]
+OWNED struct GuardLike F:\Buk\tests\corpus\run\borrow-aliases\arm-change-mutview-field-return.buk:7 fields=2
+    9: Protected: MutView[Cell]
+VIEW struct H F:\Buk\tests\corpus\run\borrow-aliases\arm-change-view-struct-token-let.buk:6 fields=1
+    6: Span: MutableSpan[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-aliases\arm-owned-mutspan-field-let.buk:6 fields=1
+    6: S: MutableSpan[i32]
+OWNED struct SH F:\Buk\tests\corpus\run\borrow-aliases\c03-var-holder-is-token-let-alias-look.buk:9 fields=1
+    9: O: Option[MutableSpan[u8]]
+OWNED struct T F:\Buk\tests\corpus\run\borrow-aliases\c03-var-holder-is-token-let-alias-look.buk:10 fields=1
+    10: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-aliases\generic-join.buk:7 fields=2
+    7: Left: MutableSpan[T]
+    7: Right: MutableSpan[T]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-aliases\match-alias-defer.buk:5 fields=1
+    5: S: MutableSpan[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-aliases\nested-both-arms-last-use.buk:6 fields=2
+    6: Left: MutableSpan[i32]
+    6: Right: MutableSpan[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-aliases\never-arm-result.buk:5 fields=1
+    5: S: MutableSpan[i32]
+OWNED struct SH F:\Buk\tests\corpus\run\borrow-aliases\u02-take-holder-is-token-let-alias-look.buk:7 fields=1
+    7: O: Option[MutableSpan[u8]]
+OWNED struct SH F:\Buk\tests\corpus\run\borrow-aliases\u03-var-holder-is-token-var-alias-look.buk:7 fields=1
+    7: O: Option[MutableSpan[u8]]
+OWNED struct SH F:\Buk\tests\corpus\run\borrow-cleanup\c01-var-holder-is-token-look-pass.buk:9 fields=1
+    9: O: Option[MutableSpan[u8]]
+OWNED struct T F:\Buk\tests\corpus\run\borrow-cleanup\c01-var-holder-is-token-look-pass.buk:10 fields=1
+    10: S: MutableSpan[u8]
+VIEW struct VW F:\Buk\tests\corpus\run\borrow-closeout\closure-look-token-replace.buk:21 fields=1
+    21: B: MutView[Resource]
+VIEW struct Two F:\Buk\tests\corpus\run\borrow-closeout\generic-closure-instance-whole-result.buk:11 fields=2
+    11: A: Span[u8]
+OWNED struct Views F:\Buk\tests\corpus\run\borrow-closeout\open-span-field-retention-valid.buk:8 fields=2
+    10: Text: Span[i32]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-closeout\take-identity-view-struct-stated.buk:8 fields=2
+    8: A: Span[u8]
+    8: B: Span[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-closeout\take-identity-view-struct.buk:12 fields=2
+    12: A: Span[u8]
+    12: B: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-closeout\token-field-of-change-container-getmut.buk:7 fields=1
+    7: V: MutView[[P
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-closeout\token-field-of-change-self-getmut.buk:7 fields=1
+    8: V: MutView[[P
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-closeout\token-field-of-var-holder-getmut.buk:7 fields=1
+    7: V: MutView[[P
+VIEW struct VW F:\Buk\tests\corpus\run\borrow-closeout\two-token-nested-exchange.buk:9 fields=2
+    9: B: MutView[Holder]
+    9: D: MutView[Holder]
+VIEW struct P F:\Buk\tests\corpus\run\borrow-core\bp-r179-a04-view-struct-temp-replace-inline-storage-valid.buk:6 fields=1
+    6: S: MutableSpan[Box[i32]]
+VIEW struct P F:\Buk\tests\corpus\run\borrow-core\bp-r179-q01-view-struct-let-bound-storage-valid.buk:6 fields=1
+    6: S: MutableSpan[Box[i32]]
+VIEW struct P F:\Buk\tests\corpus\run\borrow-core\bp-r179-q02-view-struct-field-copy-out-storage-valid.buk:6 fields=1
+    6: S: MutableSpan[Box[i32]]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r199-v10v-storage-valid.buk:6 fields=1
+    6: Slot: Span[u32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r199-x1-less-put-twin.buk:6 fields=1
+    6: Slot: Span[u32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r199-x2-if-eq-put-twin.buk:6 fields=1
+    6: Slot: Span[u32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r199-x3-and-put-twin.buk:6 fields=1
+    6: Slot: Span[u32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r199-x4-nested-arith-twin.buk:6 fields=1
+    6: Slot: Span[u32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r256-nested-call-arg-caller-span-valid.buk:8 fields=1
+    8: S: Span[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r256-nested-call-arg-generic-put-caller-span-valid.buk:8 fields=1
+    8: S: Span[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r256-nested-call-arg-own-frame-valid.buk:8 fields=1
+    8: S: Span[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r262c-nested-opaque-storage-valid.buk:8 fields=1
+    8: M: MutView[Pair]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r262c-opaque-in-struct-storage-valid.buk:8 fields=1
+    8: M: MutView[Pair]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r262c-opaque-token-holder-store-storage-valid.buk:7 fields=1
+    7: M: MutView[Pair]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r265-field-of-call-caller-span-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r265-field-of-call-store-caller-span-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r265-field-of-call-store-caller-span-valid.buk:15 fields=1
+    15: S: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r265-mixed-field-of-call-caller-valid.buk:14 fields=2
+    14: X: Span[i32]
+    14: Z: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r265-plain-field-of-call-store-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r265-view-struct-result-disjoint-field-valid.buk:14 fields=2
+    14: X: Span[i32]
+VIEW struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r265-view-struct-result-disjoint-field-valid.buk:16 fields=1
+    16: S: Span[i32]
+VIEW struct VP F:\Buk\tests\corpus\run\borrow-core\bp-r265-view-struct-result-disjoint-field-valid.buk:17 fields=2
+    17: X: Span[i32]
+    17: Y: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r265a-nested-scalar-projection-caller-span-valid.buk:14 fields=2
+    14: X: Span[i32]
+VIEW struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r265a-nested-scalar-projection-caller-span-valid.buk:16 fields=1
+    16: S: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r265a-nested-scalar-projection-of-call-valid.buk:14 fields=2
+    14: X: Span[i32]
+VIEW struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r265a-nested-scalar-projection-of-call-valid.buk:16 fields=1
+    16: S: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r265a-plain-field-of-call-arg-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r265a-plain-field-of-call-caller-span-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r265a-three-deep-scalar-projection-of-call-valid.buk:14 fields=2
+    14: X: Span[i32]
+VIEW struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r265a-three-deep-scalar-projection-of-call-valid.buk:16 fields=1
+    16: S: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r265a-tuple-scalar-projection-of-call-valid.buk:14 fields=2
+    14: X: Span[i32]
+VIEW struct Holder F:\Buk\tests\corpus\run\borrow-core\bp-r265a-tuple-scalar-projection-of-call-valid.buk:16 fields=1
+    16: S: Span[i32]
+OWNED struct TP F:\Buk\tests\corpus\run\borrow-core\bp-r265a-tuple-scalar-projection-of-call-valid.buk:19 fields=1
+    19: T: (Span[i32], i32)
+VIEW struct V F:\Buk\tests\corpus\run\borrow-core\bp-r268b-dependent-array-template-view-valid.buk:6 fields=1
+    6: S: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r271-closure-borrowing-call-param-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r271-closure-container-mutator-param-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r271-closure-field-of-caller-span-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r271-closure-local-list-heap-view-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r271-closure-local-list-local-view-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r271-closure-local-token-set-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r271-closure-nested-param-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r271-closure-slice-param-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r271-closure-token-set-param-valid.buk:14 fields=2
+    14: X: Span[i32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core\bp-r271-closure-user-retaining-call-param-valid.buk:14 fields=2
+    14: X: Span[i32]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-core\view-struct-call-result-field-return.buk:7 fields=2
+    7: A: Span[u8]
+    7: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-core\view-struct-call-result-token-field.buk:7 fields=2
+    7: A: Span[u8]
+    7: B: MutableSpan[u8]
+VIEW struct One F:\Buk\tests\corpus\run\borrow-core\view-struct-static-bytes-field.buk:8 fields=1
+    8: A: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core-exits\field-carrier-both-branches-reassigned.buk:8 fields=1
+    8: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core-exits\field-carrier-loop-reassigned-before-read.buk:8 fields=1
+    8: S: Span[u8]
+VIEW struct Wrap F:\Buk\tests\corpus\run\borrow-core-exits\field-carrier-mutview-reassigned.buk:9 fields=1
+    9: V: MutView[Cell]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-core-exits\field-carrier-reassigned-then-write.buk:8 fields=1
+    8: S: Span[u8]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core-exits\t212b-callable-described-outer-transfer.buk:7 fields=2
+    7: A: Span[T]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core-exits\t212b-closure-described-outer-backing.buk:8 fields=2
+    8: A: Span[T]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core-exits\t212b-closure-described-scratch-local.buk:7 fields=2
+    7: A: Span[T]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-core-exits\t212b-slot-described-scratch-local.buk:11 fields=2
+    11: A: Span[T]
+VIEW struct Wrap F:\Buk\tests\corpus\run\borrow-fix-defer-alias\defer-alias-defer-look-mutview-param-valid.buk:11 fields=1
+    11: V: MutView[UH]
+VIEW struct Wrap F:\Buk\tests\corpus\run\borrow-fix-defer-alias\defer-alias-func-closure-mutview-local-valid.buk:11 fields=1
+    11: V: MutView[UH]
+OWNED struct Script F:\Buk\tests\corpus\run\borrow-fix-g10b2b\g10b2b-readline-scratch-inner-reader-valid.buk:13 fields=2
+    13: Source: Span[u8]
+VIEW struct Q F:\Buk\tests\corpus\run\borrow-fix-g2b2\recursive-rotation-budget.buk:8 fields=8
+    8: A: Span[u8]
+    8: B: Span[u8]
+    8: C: Span[u8]
+    8: D: Span[u8]
+    8: E: Span[u8]
+    8: F: Span[u8]
+    8: G: Span[u8]
+    8: H: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\borrow-fix-g2b2\recursive-rotation-budget.buk:9 fields=1
+    9: View: Span[u8]
+OWNED struct Cursor F:\Buk\tests\corpus\run\borrow-fix-g2b2\rr15b-generic-iterator-pull.buk:7 fields=2
+    9: Items: Span[u8]
+OWNED struct Cursor F:\Buk\tests\corpus\run\borrow-fix-g2b2\rr15b-read-cursor-while-item.buk:7 fields=2
+    9: Items: Span[u8]
+OWNED struct Cursor F:\Buk\tests\corpus\run\borrow-fix-g2b2\rr15d-generic-iterator-first-item.buk:8 fields=2
+    10: Items: Span[u8]
+VIEW struct Rows F:\Buk\tests\corpus\run\borrow-fix-g2b2\span-of-spans-checked-suffix-field-valid.buk:7 fields=1
+    7: Items: Span[Span[u8]]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g2b3\branch-reassign-moveonly-holder-var.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+VIEW struct W F:\Buk\tests\corpus\run\borrow-fix-g2b3\generic-callable-get-span-valid.buk:9 fields=1
+    9: X: Span[u8]
+VIEW struct B F:\Buk\tests\corpus\run\borrow-fix-g2b3\getter-result-field-scalar-local.buk:9 fields=2
+    9: X: Span[u8]
+VIEW struct B F:\Buk\tests\corpus\run\borrow-fix-g2b3\getter-result-field-span-param.buk:9 fields=2
+    9: X: Span[u8]
+VIEW struct B F:\Buk\tests\corpus\run\borrow-fix-g2b3\getter-result-field.buk:7 fields=1
+    7: X: Span[u8]
+VIEW struct V F:\Buk\tests\corpus\run\borrow-fix-g2b3\return-array-element-view-field-read-then-write.buk:9 fields=1
+    9: A: Span[u8]
+VIEW struct V F:\Buk\tests\corpus\run\borrow-fix-g2b3\return-array-element-view-field.buk:7 fields=1
+    7: A: Span[u8]
+VIEW struct V F:\Buk\tests\corpus\run\borrow-fix-g2b3\return-struct-array-element-view-field.buk:9 fields=1
+    9: A: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4a\change-root-view-alias-take-owner-valid.buk:6 fields=1
+    6: S: MutableSpan[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4a\rr01f-owned-mutview-field-valid.buk:6 fields=1
+    6: V: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4a\rr01g-owned-token-change-field-valid.buk:5 fields=1
+    5: S: MutableSpan[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4a\rr01h-owned-token-local-field-valid.buk:5 fields=1
+    5: S: MutableSpan[i32]
+OWNED struct GuardLike F:\Buk\tests\corpus\run\borrow-fix-g4a\rr24-mutview-field-reborrow-valid.buk:9 fields=2
+    11: Protected: MutView[Cell]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4a\take-owner-through-aggregate-retention-valid.buk:7 fields=1
+    7: S: MutableSpan[u8]
+OWNED struct S F:\Buk\tests\corpus\run\borrow-fix-g4b2b1\g4b2b1-for-take-view-in-struct-read-in-loop-valid.buk:9 fields=1
+    9: V: Span[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-arg-aggregate-beside-change-other-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-arg-inline-result-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-arg-local-result-dead-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-arg-mutview-result-dead-valid.buk:8 fields=1
+    8: Slot: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-arg-nested-call-result-dead-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-arg-other-result-type-dead-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Other F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-arg-other-result-type-dead-valid.buk:9 fields=2
+    9: X: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-arg-retained-into-change-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-arg-retained-into-field-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-arg-sink-then-holder-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-carrier-local-change-result-dead-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-let-product-then-holder-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-s6-product-then-holder-after.buk:9 fields=1
+    9: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-vc-span-take-argument-product.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-vo-span-take-argument-product.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-vo-span-tuple-binding.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-vt-mutview-let-product.buk:8 fields=1
+    8: Slot: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-vt-span-case-is-binding.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-vt-span-let-product.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b3\g4b2b3-vt-span-take-argument-product.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b4\g4b2b4-keep-span-aggregate-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b4\g4b2b4-keep-span-argument-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b4\g4b2b4-keep-span-assign-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b4\g4b2b4-keep-span-let-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b4\g4b2b4-keep-span-tuple-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b4\g4b2b4-local-token-reassign-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b4\g4b2b4-two-call-result-component-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b4-fresh-span-array-source-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-arg-result-copy-field-valid.buk:7 fields=2
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-arg-result-field-other-source-valid.buk:7 fields=2
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-arg-result-holder-field-other-source-valid.buk:7 fields=2
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-fresh-span-aggregate-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-fresh-span-aggregate-valid.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-fresh-span-let-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-fresh-span-let-valid.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-fresh-span-nested-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-fresh-span-nested-valid.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-fresh-span-returned-relation-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-fresh-span-returned-relation-valid.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct SH F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-putmut-element-target-valid.buk:10 fields=1
+    10: S: Span[u32]
+OWNED struct SH F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-putview-local-valid.buk:10 fields=1
+    10: S: Span[u32]
+OWNED struct SH F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-putview-struct-element-field-valid.buk:10 fields=1
+    10: S: Span[u32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-whole-alias-field-path-sequential-valid.buk:8 fields=2
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-whole-alias-look-root-valid.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-whole-alias-loop-valid.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-whole-alias-nested-sequential-valid.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-whole-alias-plain-field-valid.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-whole-alias-sequential-valid.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+OWNED struct TwoT F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-whole-alias-tuple-sequential-valid.buk:8 fields=1
+    8: P: (MutableSpan[u8], i32)
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-fix-g4b2b5\g4b2b5-whole-alias-union-sequential-valid.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+VIEW struct VW F:\Buk\tests\corpus\run\borrow-fix-g5\g11c-viewstruct-list-field-bound-control.buk:7 fields=2
+    7: S: MutableSpan[u8]
+VIEW struct VW F:\Buk\tests\corpus\run\borrow-fix-g5\g11c-viewstruct-owned-nonlast-arg.buk:8 fields=2
+    8: S: MutableSpan[u8]
+VIEW struct VB F:\Buk\tests\corpus\run\borrow-fix-g5\vs-owned-box-and-span-discharged.buk:9 fields=2
+    9: S: Span[i32]
+OWNED struct Bytes F:\Buk\tests\corpus\run\borrow-fix-g6b\rr20-take-self-slot-backed-by.buk:11 fields=1
+    11: S: Span[u8]
+OWNED struct Bytes F:\Buk\tests\corpus\run\borrow-fix-g6b\rr20-take-self-slot-default-reading.buk:10 fields=1
+    10: S: Span[u8]
+OWNED struct M F:\Buk\tests\corpus\run\borrow-fix-g6b\rr20-take-self-writable-slot.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct H F:\Buk\tests\corpus\run\borrow-fix-g6b\rr27-copy-view-field-backing-valid.buk:8 fields=1
+    8: S: Span[u8]
+OWNED struct AH F:\Buk\tests\corpus\run\borrow-fix-w05\w05-fixed-array-element-dead-valid.buk:8 fields=1
+    8: A: [MutableSpan[u8]
+OWNED struct AB F:\Buk\tests\corpus\run\borrow-fix-w05\w05-fixed-array-element-disjoint-field-valid.buk:9 fields=2
+    9: A: [MutableSpan[u8]
+    9: B: [MutableSpan[u8]
+OWNED struct AH F:\Buk\tests\corpus\run\borrow-fix-w05\w05-fixed-array-element-loop-redeclared-valid.buk:8 fields=1
+    8: A: [MutableSpan[u8]
+OWNED struct AH F:\Buk\tests\corpus\run\borrow-fix-w05\w05-fixed-array-element-loop-valid.buk:8 fields=1
+    8: A: [MutableSpan[u8]
+OWNED struct AH F:\Buk\tests\corpus\run\borrow-fix-w05\w05-fixed-array-element-reassign-valid.buk:8 fields=1
+    8: A: [MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\array-mixed.buk:10 fields=2
+    10: A: Span[u8]
+    10: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\b0-look-above-change-sibling-field.buk:10 fields=2
+    10: A: Span[u8]
+    10: B: Option[MutableSpan[u8]]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\b0-look-above-change.buk:14 fields=2
+    14: A: Span[u8]
+    14: B: Option[MutableSpan[u8]]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\b0-look-under-change.buk:13 fields=2
+    13: A: Option[Span[u8]]
+    13: B: Option[MutableSpan[u8]]
+VIEW struct Two F:\Buk\tests\corpus\run\borrow-joins\callable-equal-count-accepted.buk:9 fields=2
+    9: A: Span[u8]
+    9: B: Span[u8]
+VIEW struct Two F:\Buk\tests\corpus\run\borrow-joins\callable-fewer-atoms-closure.buk:10 fields=2
+    10: A: Span[u8]
+    10: B: Option[Span[u8]]
+VIEW struct Two F:\Buk\tests\corpus\run\borrow-joins\callable-fewer-atoms-parameter.buk:10 fields=2
+    10: A: Span[u8]
+    10: B: Option[Span[u8]]
+VIEW struct Two F:\Buk\tests\corpus\run\borrow-joins\callable-fewer-atoms.buk:12 fields=2
+    12: A: Span[u8]
+    12: B: Option[Span[u8]]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\leaf-projection-of-mixed.buk:10 fields=2
+    10: A: Span[u8]
+    10: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-change-field-paths-mixed.buk:11 fields=2
+    11: A: Span[u8]
+    11: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-change-source-shared-only.buk:9 fields=2
+    9: A: Span[u8]
+    9: B: Span[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-exclusive-only.buk:9 fields=2
+    9: A: MutableSpan[u8]
+    9: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-look-subpath-and-change.buk:10 fields=2
+    10: A: Span[u8]
+    10: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-look-token-exclusive-source.buk:12 fields=2
+    12: A: Span[u8]
+    12: B: Option[MutView[u8]]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-look-token-shared-and-change.buk:11 fields=2
+    11: A: Span[u8]
+    11: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-look-token-split-and-shared.buk:11 fields=2
+    11: A: Span[u8]
+    11: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-look-token-split-and-view.buk:11 fields=2
+    11: A: Span[u8]
+    11: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-look-token-view-and-change.buk:12 fields=2
+    12: A: Span[u8]
+    12: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-mixed-forwarded.buk:11 fields=2
+    11: A: Span[u8]
+    11: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-mixed-stated-pair.buk:12 fields=2
+    12: A: Span[u8]
+    12: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-mixed-suspending-generic.buk:11 fields=2
+    11: A: Span[u8]
+    11: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-mixed-write-through.buk:12 fields=2
+    12: A: Span[u8]
+    12: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\opaque-same-source-mixed.buk:11 fields=2
+    11: A: Span[u8]
+    11: B: MutableSpan[u8]
+OWNED struct Node F:\Buk\tests\corpus\run\borrow-joins\recursive-type-callable-fewer-atoms.buk:12 fields=2
+    12: V: Span[u8]
+OWNED struct Node F:\Buk\tests\corpus\run\borrow-joins\recursive-type-slot-valid.buk:9 fields=2
+    9: V: Span[u8]
+VIEW struct Two F:\Buk\tests\corpus\run\borrow-joins\slot-fewer-atoms-member-generic.buk:9 fields=2
+    9: A: Span[u8]
+    9: B: Option[Span[u8]]
+VIEW struct Two F:\Buk\tests\corpus\run\borrow-joins\slot-fewer-atoms-member.buk:11 fields=2
+    11: A: Span[u8]
+    11: B: Option[Span[u8]]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-joins\visible-pair-separate-paths.buk:11 fields=2
+    11: A: Span[u8]
+    11: B: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-loop-call-result\aggregate-result-read-first.buk:10 fields=1
+    10: S: Span[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\a18-call-result-view-set-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\a19-view-field-store-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Leaf F:\Buk\tests\corpus\run\borrow-precision\a26-backed-union-moved.buk:9 fields=2
+    9: S: Span[u8]
+OWNED struct Node F:\Buk\tests\corpus\run\borrow-precision\a26-recursive-node-pop-loop.buk:9 fields=2
+    9: S: Span[u8]
+OWNED struct Node F:\Buk\tests\corpus\run\borrow-precision\a26-recursive-node-pop-once.buk:8 fields=2
+    8: S: Span[u8]
+OWNED struct Held F:\Buk\tests\corpus\run\borrow-precision\ba11-default-impl-take-span.buk:8 fields=1
+    8: S: Span[u8]
+VIEW struct Low F:\Buk\tests\corpus\run\borrow-precision\ba11-from-view-carrier-transfer.buk:9 fields=1
+    9: Bytes: Span[u8]
+VIEW struct High F:\Buk\tests\corpus\run\borrow-precision\ba11-from-view-carrier-transfer.buk:10 fields=1
+    10: Bytes: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\ba11-take-self-result-self.buk:8 fields=1
+    8: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\ba11-take-self-slot.buk:7 fields=1
+    7: S: Span[u8]
+VIEW struct V F:\Buk\tests\corpus\run\borrow-precision\box-take-assign-field-valid.buk:8 fields=2
+    8: A: Span[u8]
+OWNED struct H F:\Buk\tests\corpus\run\borrow-precision\callable-result-field-stored-through-identity-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct H F:\Buk\tests\corpus\run\borrow-precision\callable-result-field-through-identity-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct H F:\Buk\tests\corpus\run\borrow-precision\callable-result-stored-through-identity-valid.buk:7 fields=1
+    7: S: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\borrow-precision\carrier-change-rearranges-field.buk:7 fields=2
+    7: Left: Span[u8]
+    7: Right: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\closure-write-token-one-capture.buk:10 fields=1
+    10: Span: MutableSpan[u8]
+VIEW struct W F:\Buk\tests\corpus\run\borrow-precision\copied-descriptor-call-result.buk:8 fields=1
+    8: X: Span[u8]
+VIEW struct Pr F:\Buk\tests\corpus\run\borrow-precision\dq13-transfer-into-field-valid.buk:9 fields=2
+    9: M: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\element-token-retention-valid.buk:6 fields=1
+    6: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\field-store-loop-read-before-write.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\field-store-overwrite-ends-loan.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\field-store-sibling-field-live.buk:6 fields=2
+    6: L: Span[u8]
+    6: R: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\field-store-through-local-held-token.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct W F:\Buk\tests\corpus\run\borrow-precision\field-store-through-local-held-token.buk:7 fields=2
+    7: V: MutView[Holder]
+VIEW struct Holder F:\Buk\tests\corpus\run\borrow-precision\field-store-view-fresh.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\field-store-view-local-var.buk:9 fields=1
+    9: Last: Span[u8]
+OWNED struct H F:\Buk\tests\corpus\run\borrow-precision\fr25-indexed-element-span-return.buk:12 fields=1
+    12: S: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\borrow-precision\g2a-caller-callback-alias-overwritten.buk:6 fields=2
+    6: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\borrow-precision\g2a-caller-callback-index-independent.buk:6 fields=2
+    6: Saved: Span[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-precision\g2c-capture-view-store-field-valid.buk:7 fields=2
+    7: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\g4b2b4-field-store-product-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\g4b2b4-field-store-token-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\g4b2b4-keep-span-take-argument-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\g4b2b5-fresh-span-take-argument-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\borrow-precision\g4b2b5-fresh-span-take-argument-valid.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\g4b2b5-whole-alias-reassigned-valid.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+OWNED struct OH F:\Buk\tests\corpus\run\borrow-precision\held-token-match-nested.buk:10 fields=1
+    10: O: Option[Option[MutableSpan[u8]]]
+OWNED struct OH F:\Buk\tests\corpus\run\borrow-precision\held-token-match.buk:9 fields=1
+    9: O: Option[Option[MutableSpan[u8]]]
+OWNED struct SH F:\Buk\tests\corpus\run\borrow-precision\held-token-match.buk:10 fields=1
+    10: O: Option[MutableSpan[u8]]
+OWNED struct Two F:\Buk\tests\corpus\run\borrow-precision\i3v2-change-param-field-narrow-in-place.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\borrow-precision\i3v2-change-param-narrow-in-place.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-precision\r4-direct-wrap-outer-storage.buk:6 fields=2
+    6: A: Span[T]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-precision\r4-direct-wrap-take-transfer-beside-view.buk:7 fields=2
+    7: A: Span[T]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-precision\r4-slot-described-take-transfer-scratch-use.buk:7 fields=2
+    7: A: Span[T]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-precision\r4-wrap-local-then-return-valid.buk:6 fields=2
+    6: A: Span[T]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-precision\r4-wrap-outer-list-valid.buk:8 fields=2
+    8: A: Span[T]
+OWNED struct Trio F:\Buk\tests\corpus\run\borrow-precision\r4-wrap-outer-two-moved-fields-valid.buk:6 fields=3
+    6: A: Span[u32]
+OWNED struct Pair F:\Buk\tests\corpus\run\borrow-precision\r4-wrap-take-param-local-then-return-valid.buk:6 fields=2
+    6: A: Span[T]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\token-reach-per-definition.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\borrow-precision\token-reach-per-definition.buk:11 fields=1
+    11: Slot: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\token-reach-redirected-to-direct.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\view-alias-index-retention-valid.buk:6 fields=1
+    6: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-precision\view-item-token-field-alias.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\borrow-precision\view-item-token-field-alias.buk:11 fields=1
+    11: Slot: MutView[P]
+OWNED struct A2 F:\Buk\tests\corpus\run\borrow-precision\w05-fixed-array-element-other-index-valid.buk:9 fields=1
+    9: A: [MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-solver\coincident-field-store-loop-unborrowed.buk:9 fields=1
+    9: S: Span[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-solver\coincident-method-self-loop-unborrowed.buk:9 fields=1
+    9: S: Span[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-typed-edges\borrowed-never.buk:5 fields=1
+    5: S: MutableSpan[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\borrow-witness\sem356-state-retention.buk:13 fields=1
+    13: Items: [Span[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\borrow-witness\sem410-field-visible-result.buk:11 fields=2
+    11: A: Span[u8]
+    11: B: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\box-element-access\field-array-get.buk:5 fields=1
+    5: Items: [Box[Span[u8]]
+OWNED struct Holder F:\Buk\tests\corpus\run\box-element-access\field-get.buk:5 fields=1
+    5: Value: Box[Span[u8]]
+VIEW struct V F:\Buk\tests\corpus\run\box-take\aggregate-view-valid.buk:8 fields=2
+    8: A: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\callable-result-backing\neighbors.buk:6 fields=1
+    6: Value: Span[u8]
+OWNED struct Resource F:\Buk\tests\corpus\run\control\value-block-cleanup.buk:5 fields=1
+    7: Counter: MutableSpan[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\control\value-block-held-token.buk:4 fields=1
+    4: Token: MutableSpan[i32]
+OWNED struct Resource F:\Buk\tests\corpus\run\control\value-block-statement-facts.buk:8 fields=1
+    10: Counter: MutableSpan[i32]
+OWNED struct Resource F:\Buk\tests\corpus\run\control\value-if-consuming-mustdrop-condition.buk:7 fields=1
+    9: Counter: MutableSpan[i32]
+OWNED struct Resource F:\Buk\tests\corpus\run\control\value-if-take-exits.buk:8 fields=1
+    10: Counter: MutableSpan[i32]
+OWNED struct W F:\Buk\tests\corpus\run\generics\copy-bound-struct-view.buk:9 fields=2
+    9: S: Span[u8]
+VIEW struct VS F:\Buk\tests\corpus\run\generics\copy-bound-view-struct-through-generic.buk:9 fields=2
+    9: A: Span[u8]
+    9: B: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\capacity-plus-one-grows.buk:25 fields=7
+    27: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\carriage-return-at-buffer-edge.buk:23 fields=7
+    25: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\crlf-split-across-reads.buk:23 fields=7
+    25: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\empty-input-ends-at-once.buk:21 fields=7
+    23: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\exact-capacity-lines.buk:24 fields=7
+    26: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\grow-at-end-of-input.buk:23 fields=7
+    25: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\growing-across-reads.buk:23 fields=7
+    25: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\growth-allocation-retry.buk:13 fields=2
+    13: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\invalid-utf8-unchanged.buk:22 fields=7
+    24: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\lf-crlf-and-final-line.buk:26 fields=7
+    28: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\lone-carriage-return-is-content.buk:22 fields=7
+    24: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\one-byte-reads.buk:24 fields=7
+    26: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\read-after-end-reads-again.buk:26 fields=7
+    28: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\reader-failure-keeps-buffer.buk:23 fields=7
+    25: Source: Span[u8]
+OWNED struct Script F:\Buk\tests\corpus\run\io-lines\zero-capacity.buk:22 fields=7
+    24: Source: Span[u8]
+OWNED struct Pair F:\Buk\tests\corpus\run\memory-safety\aggregate-edges-copybound-sibling.buk:6 fields=3
+    6: Span: MutableSpan[u8]
+OWNED struct Pair F:\Buk\tests\corpus\run\memory-safety\aggregate-edges-fixedarray-sibling.buk:6 fields=3
+    6: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\aggregate-edges-h1.buk:6 fields=1
+    6: Span: MutableSpan[u8]
+OWNED struct Pair F:\Buk\tests\corpus\run\memory-safety\aggregate-edges-h1.buk:11 fields=2
+    11: Span: MutableSpan[u8]
+OWNED struct Spans F:\Buk\tests\corpus\run\memory-safety\argument-literal-loan-after-last-use.buk:9 fields=2
+    9: Left: MutableSpan[Cell]
+    9: Right: MutableSpan[Cell]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\b3-smalllist-add-rejected-value-valid.buk:8 fields=1
+    8: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\b3-smalllist-set-rejected-value-valid.buk:8 fields=1
+    8: S: Span[u8]
+OWNED struct SpanIter F:\Buk\tests\corpus\run\memory-safety\bp-r245-collect-view-iter-copied-items-write.buk:10 fields=2
+    12: S: Span[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\carried-loan-array-element-change-argument-last-use.buk:9 fields=1
+    9: Last: Span[u8]
+OWNED struct Recorder F:\Buk\tests\corpus\run\memory-safety\carried-loan-change-sink-no-store.buk:9 fields=2
+    11: Last: Option[Span[u8]]
+OWNED struct Counter F:\Buk\tests\corpus\run\memory-safety\carried-loan-interface-slot-no-retention.buk:10 fields=2
+    12: Last: Option[Span[u8]]
+OWNED struct Counter F:\Buk\tests\corpus\run\memory-safety\carried-loan-interface-slot-retains-less.buk:8 fields=2
+    8: Last: Option[Span[u8]]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\carried-loan-interface-slot-stated-retention.buk:10 fields=1
+    12: Last: Option[Span[u8]]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\carried-loan-owned-array-field-parameter-backing.buk:8 fields=1
+    8: Values: OwnedArray[Span[u8]]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\carried-loan-owned-array-local-field-parameter-backing.buk:8 fields=1
+    8: Values: OwnedArray[Span[u8]]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\carried-loan-stated-retention-change-source-valid.buk:8 fields=1
+    8: Last: Option[Span[u8]]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\carried-loan-user-field-store-last-use.buk:10 fields=1
+    12: Last: Option[Span[u8]]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\concrete-let-alias-look-container-read.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\concrete-let-alias-look-token-read.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\fr1-b3-user-rejected-failure-value-valid.buk:8 fields=1
+    8: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g10-rr05c-shared-create-method-retained-holder-valid.buk:9 fields=1
+    11: Last: Option[Span[u8]]
+OWNED struct P F:\Buk\tests\corpus\run\memory-safety\g10-selfref-aggregate-move-valid.buk:9 fields=2
+    9: V: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g10-take-param-reassign-moveonly-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g10-take-param-reassign-valid.buk:8 fields=1
+    8: Span: Span[u8]
+OWNED struct H F:\Buk\tests\corpus\run\memory-safety\g11-view-in-struct-later-other-write-valid.buk:6 fields=1
+    6: S: MutableSpan[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\g2a-caller-callback-scalar-store.buk:7 fields=2
+    7: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\g2a-caller-callback-uninvoked.buk:7 fields=2
+    7: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\g2c-flow-copy-capture-valid.buk:7 fields=2
+    7: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\g2c-flow-nested-closure-scalar-valid.buk:7 fields=2
+    7: Saved: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-store-immutable-holder-span-constructor-carries-downgrade.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-store-look-span-read-only-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-store-owned-span-field-assign-then-return-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g4a2-store-take-mutview-local-assign-then-write-valid.buk:7 fields=1
+    7: Slot: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-valid-change-span-return-direct.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-valid-change-span-return-product.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-valid-change-span-take-argument-product.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-valid-owned-span-take-argument-product.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g4a2-valid-take-mutview-return-direct.buk:7 fields=1
+    7: Slot: MutView[P]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g4a2-valid-take-mutview-return-product.buk:7 fields=1
+    7: Slot: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-valid-take-span-return-case.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-valid-take-span-return-direct.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-valid-take-span-return-nested-product.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-valid-take-span-return-product.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-valid-take-span-return-tuple.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4a2-valid-take-span-take-argument-product.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g4a2-w5-look-mutview-param-field-store-valid.buk:7 fields=1
+    7: Slot: MutView[P]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g4a2-w5-take-mutview-param-field-store-valid.buk:7 fields=1
+    7: Slot: MutView[P]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g4a2-w5-take-mutview-param-reassigned-from-take-holder-valid.buk:7 fields=1
+    7: Slot: MutView[P]
+OWNED struct OH F:\Buk\tests\corpus\run\memory-safety\g4b-q5-token-var-field-write.buk:10 fields=1
+    10: O: Option[MutableSpan[u8]]
+OWNED struct OH F:\Buk\tests\corpus\run\memory-safety\g4b-r3-nested-token-var-field.buk:7 fields=1
+    7: O: Option[Option[MutableSpan[u8]]]
+OWNED struct OH F:\Buk\tests\corpus\run\memory-safety\g4b-r8-nested-token-twice-sequential.buk:9 fields=1
+    9: O: Option[Option[MutableSpan[u8]]]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2b3-fail-change-param-aggregate-read-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2c-i1v-pattern-carrier-look-pass-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2c-i1v2-change-param-field-change-pass-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2c-i2v-field-store-source-after-last-use-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2c-i2v-field-store-source-after-last-use-valid.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2c-i2v2-field-store-in-loop-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2c-i2v2-field-store-in-loop-valid.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2c-i2v3-field-store-in-loop-use-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2c-i2v3-field-store-in-loop-use-valid.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2c-i2v4-element-store-after-last-use-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g4b2c-i3v-change-param-field-take-store-valid.buk:7 fields=2
+    7: Span: MutableSpan[u8]
+    7: Other: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2c-i4v2-fresh-aggregate-take-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2c-i4v4-owned-token-local-into-aggregate-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2c-i4v5-return-aggregate-relation-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-branch-field-dead.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-branch-field-dead.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-element-copy-assign-dead.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-element-copy-var-dead.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-element-local-dead.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-element-local-dead.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-field-field-dead.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-field-field-dead.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-field-local-dead.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-field-local-dead.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-field-two-moves-dead.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-field-two-moves-dead.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-consumer-change-owned.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-consumer-change-owned.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-consumer-failure-token-lent.buk:11 fields=1
+    11: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-consumer-failure-token-lent.buk:12 fields=1
+    12: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-consumer-result-direct-dead.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-consumer-take-owned.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-consumer-take-owned.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-held-backedge-continue-break-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-held-backedge-continue-break-valid.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-held-independent-evaluation-dead-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-held-independent-evaluation-dead-valid.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-look-downgrade-read.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-look-downgrade-read.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-loop-backedge-break-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-loop-backedge-break-valid.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-loop-backedge-definite-kill-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-loop-backedge-definite-kill-valid.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-overwrite-field-old-dead.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-overwrite-field-old-dead.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-overwrite-whole-old-dead.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-guard-overwrite-whole-old-dead.buk:9 fields=1
+    9: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-loop-outer-dead.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-loop-outer-dead.buk:8 fields=1
+    8: S: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g4b2d-mutview-chain-dead.buk:6 fields=1
+    6: Slot: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-nested-field-dead.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Inner F:\Buk\tests\corpus\run\memory-safety\g4b2d-nested-field-dead.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-overwrite-source-carrier-dead.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g4b2d-overwrite-source-carrier-dead.buk:8 fields=2
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g4b2d-whole-local-dead.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct OH F:\Buk\tests\corpus\run\memory-safety\g4br-g1v-span-var-holder-is-read.buk:7 fields=1
+    7: O: Option[MutableSpan[u8]]
+OWNED struct ReadHolder F:\Buk\tests\corpus\run\memory-safety\g9-constructor-copy-view-component-keeps-direct-token.buk:7 fields=1
+    7: Slice: Span[u8]
+OWNED struct Mixed F:\Buk\tests\corpus\run\memory-safety\g9-constructor-copy-view-component-keeps-direct-token.buk:8 fields=2
+    8: Slice: Span[u8]
+    8: Write: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9-constructor-direct-token-wrapper-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9-constructor-moves-whole-child-owner-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9-copy-span-holder-projected-change-valid.buk:6 fields=2
+    6: Span: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9-rr01e-change-holder-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g9-rr01f-change-holder-valid.buk:7 fields=1
+    7: Slot: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9-rr01h-change-holder-valid.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Wrap F:\Buk\tests\corpus\run\memory-safety\g9-rr01h-change-holder-valid.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct OH F:\Buk\tests\corpus\run\memory-safety\g9-rr02d-var-option-token-reborrow-valid.buk:7 fields=1
+    7: O: Option[MutableSpan[u8]]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9-rr03a-change-holder-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g9-rr03a-change-holder-valid.buk:11 fields=1
+    11: Slot: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9-rr03b-change-holder-valid.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g9-rr03b-change-holder-valid.buk:11 fields=1
+    11: Slot: MutView[P]
+VIEW struct HA F:\Buk\tests\corpus\run\memory-safety\g9-rr03b-change-holder-valid.buk:13 fields=1
+    13: Slot: MutView[[u8
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9-rr22-mutview-parameter-change-pass-field.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g9-rr22-mutview-parameter-change-pass-field.buk:11 fields=1
+    11: Slot: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9-scalar-field-store-keeps-token-authority.buk:7 fields=2
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-change-field-write-then-return-owned.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-change-span-var-binding-write.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-change-store-owned-field-direct.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-change-store-owned-field-direct.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-let-span-field-store.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-let-span-field-store.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-look-store-then-look-pass-holder.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-look-store-then-look-pass-holder.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-element-store-then-change-pass.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-element-store-then-change-pass.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-mutview-store-then-change-pass.buk:7 fields=1
+    7: Slot: MutView[P]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-mutview-store-then-return.buk:7 fields=1
+    7: Slot: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-branch-reset-then-return.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-branch-reset-then-return.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-return-callee-after-caller.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-then-change-pass.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-then-change-pass.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-then-change-self.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-then-change-self.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct K F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-then-change-self.buk:10 fields=1
+    10: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-then-return-aggregate.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-then-return-aggregate.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-then-return-match.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-then-return-match.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-then-take-pass.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-owned-store-then-take-pass.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\g9b-valid-take-mutview-field-store.buk:7 fields=1
+    7: Slot: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-take-nested-whole-field-store.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-take-nested-whole-field-store.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-take-span-element-store.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-take-span-element-store.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-take-span-field-store-before-loop.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-take-span-local-assign.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-take-span-local-assign.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-take-span-store-nested-destination.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-take-span-store-nested-destination.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g9b-valid-var-span-field-store.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\g9b-valid-var-span-field-store.buk:9 fields=2
+    9: Span: MutableSpan[u8]
+    9: Other: MutableSpan[u8]
+OWNED struct W F:\Buk\tests\corpus\run\memory-safety\generic-callable-result-generic-wrapper-struct.buk:9 fields=2
+    9: S: Span[u8]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\generic-callable-result-mixed-struct.buk:8 fields=2
+    8: B: Span[u8]
+OWNED struct W F:\Buk\tests\corpus\run\memory-safety\generic-callable-result-struct.buk:8 fields=2
+    8: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\generic-let-alias-look-param-unused.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\generic-let-alias-param-writes.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\generic-let-copy-copy-type.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\memory-safety\interface-result-complete-fields.buk:6 fields=2
+    6: Left: Span[u8]
+    6: Right: Span[u8]
+OWNED struct MS F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-aggregate-claim-sibling-token-outer-valid.buk:62 fields=2
+    62: Slot: MutView[Resource]
+    62: Source: MutableSpan[Resource]
+OWNED struct MS F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-aggregate-claim-span-input-outer-valid.buk:62 fields=2
+    62: Slot: MutView[Resource]
+OWNED struct MS F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-aggregate-claim-token-input-outer-valid.buk:62 fields=2
+    62: Slot: MutView[Resource]
+OWNED struct VH F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-aggregate-outer-valid.buk:16 fields=1
+    16: V: MutView[Holder]
+OWNED struct VH F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-aggregate-own-referent-valid.buk:11 fields=2
+    11: V: MutView[Holder]
+OWNED struct VH2 F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-aggregate-self-field-outer-valid.buk:18 fields=2
+    18: V: MutView[Holder]
+OWNED struct VH F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-aggregate-token-allocator-outer-valid.buk:16 fields=1
+    16: V: MutView[Holder]
+OWNED struct VW F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-aggregate-two-tokens-outer-valid.buk:18 fields=2
+    18: V: MutView[Holder]
+    18: W: MutView[Holder]
+OWNED struct VF F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-held-scalar-field-valid.buk:9 fields=2
+    9: V: MutView[H]
+OWNED struct VW2 F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-held-sibling-closure-valid.buk:10 fields=2
+    10: V: MutView[H]
+    10: U: MutView[H]
+OWNED struct VS F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-held-sibling-span-read-valid.buk:10 fields=2
+    10: V: MutView[HS]
+    10: S: Span[i32]
+OWNED struct SS F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-held-token-claim-source-outer-valid.buk:62 fields=2
+    62: Source: MutableSpan[Resource]
+OWNED struct Pair F:\Buk\tests\corpus\run\memory-safety\scratch-claim-container-token-pair-literal-sibling-outer-valid.buk:8 fields=2
+    8: T: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-change-holder-callable.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-change-holder-pass.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-change-holder-split.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-change-holder-var-alias-change-pass.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-change-holder-var-alias-disjoint.buk:7 fields=1
+    7: Span: MutableSpan[P]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-change-mutview-field-write.buk:8 fields=1
+    8: Slot: MutView[P]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-generic-change-container-reader.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-generic-look-container-non-token.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-is-binding-read.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-let-alias-read.buk:6 fields=1
+    6: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-look-holder-reads.buk:6 fields=1
+    6: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-read-alias-checked.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-read-alias-shared-view.buk:8 fields=1
+    8: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-read-closure-shared-view.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-read-field-checked.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-take-holder-pass.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-var-holder-local.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-var-holder-match-join.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-var-holder-var-alias-change-pass.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+VIEW struct HV F:\Buk\tests\corpus\run\memory-safety\shared-downgrade-var-mutview-carrier-store.buk:8 fields=1
+    8: Slot: MutView[P]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\small1-arm-change-mutspan-field-call-argument.buk:6 fields=2
+    6: A: MutableSpan[i32]
+VIEW struct H F:\Buk\tests\corpus\run\memory-safety\small1-arm-change-view-struct-token-call-argument.buk:6 fields=1
+    6: Span: MutableSpan[i32]
+OWNED struct Two F:\Buk\tests\corpus\run\memory-safety\small1-arm-owned-mutspan-field-call-argument.buk:6 fields=2
+    6: A: MutableSpan[i32]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\small1-arm-owned-single-field-mutspan-call-argument.buk:6 fields=1
+    6: S: MutableSpan[i32]
+OWNED struct W F:\Buk\tests\corpus\run\memory-safety\take-transfer-nested-wrappers.buk:7 fields=1
+    7: S: MutableSpan[u8]
+VIEW struct VW F:\Buk\tests\corpus\run\memory-safety\tv16-nested-exchange-generic.buk:9 fields=2
+    9: B: MutView[Holder]
+    9: D: MutView[Holder]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-change-replace.buk:9 fields=1
+    9: Slot: MutView[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-change-set.buk:9 fields=1
+    9: Slot: MutView[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-look-forward.buk:10 fields=1
+    10: Slot: MutView[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-look-get.buk:9 fields=1
+    9: Slot: MutView[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-owned-get.buk:9 fields=1
+    9: Slot: MutView[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-owned-set-replace.buk:9 fields=1
+    9: Slot: MutView[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-reborrow-sequential.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-span-change-forward.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-span-change.buk:7 fields=1
+    7: Span: MutableSpan[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-span-mutview-holder.buk:9 fields=1
+    9: Span: MutableSpan[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-span-owned.buk:6 fields=1
+    6: Span: MutableSpan[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-span-take.buk:6 fields=1
+    6: Span: MutableSpan[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety\view-write-field-take-set.buk:9 fields=1
+    9: Slot: MutView[u8]
+OWNED struct H F:\Buk\tests\corpus\run\memory-safety\write-token-forward-closure-change-container-token.buk:6 fields=1
+    6: M: MutableSpan[u8]
+OWNED struct H F:\Buk\tests\corpus\run\memory-safety\g11b\callable-final-control.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct H F:\Buk\tests\corpus\run\memory-safety\g11b\checked-single-evaluation.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct H F:\Buk\tests\corpus\run\memory-safety\g11b\nested-checked-final-control.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-holder-take-last-call-control.buk:7 fields=1
+    7: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-holder-take-last-call-control.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-lh-control.buk:7 fields=1
+    7: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-lh-control.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-lo-control.buk:7 fields=1
+    7: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-lo-control.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-lt-control.buk:7 fields=1
+    7: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-lt-control.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-lv-control.buk:7 fields=1
+    7: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-lv-control.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-option-take-last-call-control.buk:7 fields=1
+    7: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-option-take-last-call-control.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-span-take-last-call-control.buk:7 fields=1
+    7: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-span-take-last-call-control.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-th-control.buk:7 fields=1
+    7: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-th-control.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-to-control.buk:7 fields=1
+    7: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-to-control.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-tt-control.buk:7 fields=1
+    7: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-tt-control.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-tv-control.buk:7 fields=1
+    7: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\carrier-tv-control.buk:8 fields=1
+    8: S: MutableSpan[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety\g11c\excl-callable-result-control.buk:19 fields=1
+    19: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\excl-catch-result-control.buk:16 fields=1
+    16: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\excl-catch-subslice-control.buk:16 fields=1
+    16: S: MutableSpan[u8]
+VIEW struct VH F:\Buk\tests\corpus\run\memory-safety\g11c\excl-interface-result-control.buk:16 fields=1
+    16: S: MutableSpan[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety-003\nested-held-token.buk:5 fields=1
+    5: Slot: MutView[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\memory-safety-003\owned-option-field-token.buk:6 fields=1
+    6: Slot: Option[MutView[u8]]
+VIEW struct H F:\Buk\tests\corpus\run\memory-safety-003\vt02b-match-select-look-field-token.buk:5 fields=1
+    5: Span: MutableSpan[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\memory-safety-003\vt03-mutview-field-of-view-match.buk:6 fields=1
+    6: Slot: MutView[P]
+VIEW struct Pair F:\Buk\tests\corpus\run\modules-joins-opaque-mixed\src\api.buk:4 fields=2
+    4: A: Span[u8]
+    4: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\opaque-admission\mixed-generic-producer.buk:8 fields=2
+    8: A: Span[u8]
+    8: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\opaque-admission\mixed-nested-producer.buk:8 fields=2
+    8: A: Span[u8]
+    8: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\opaque-admission\mixed-opaque-valid.buk:8 fields=2
+    8: A: Span[u8]
+    8: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\opaque-admission\opaque-exclusive.buk:8 fields=2
+    8: A: MutableSpan[u8]
+    8: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\opaque-admission\opaque-shared.buk:8 fields=2
+    8: A: Span[u8]
+    8: B: Span[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\opaque-admission\parameter-callable-contract.buk:8 fields=2
+    8: A: Span[u8]
+    8: B: MutableSpan[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\opaque-admission\visible-pair.buk:8 fields=2
+    8: A: Span[u8]
+    8: B: MutableSpan[u8]
+OWNED struct Resource F:\Buk\tests\corpus\run\patterns\alternative-guard-armed-cleanup.buk:4 fields=1
+    6: Counter: MutableSpan[i32]
+OWNED struct Resource F:\Buk\tests\corpus\run\patterns\alternative-residuals.buk:4 fields=1
+    6: Counter: MutableSpan[i32]
+OWNED struct Borrowed F:\Buk\tests\corpus\run\qualification\borrowed-iterator-storage.buk:7 fields=2
+    9: Values: Span[i32]
+OWNED struct Node F:\Buk\tests\corpus\run\recursive-storage\nested-box-view-valid.buk:6 fields=2
+    6: S: Span[u8]
+OWNED struct Node F:\Buk\tests\corpus\run\recursive-storage\popped-node-view-built-loop-valid.buk:6 fields=2
+    6: S: Span[u8]
+OWNED struct Node F:\Buk\tests\corpus\run\recursive-storage\popped-node-view-deep-loop-valid.buk:6 fields=2
+    6: S: Span[u8]
+OWNED struct Node F:\Buk\tests\corpus\run\recursive-storage\popped-node-view-loop-valid.buk:7 fields=2
+    7: S: Span[u8]
+OWNED struct Node F:\Buk\tests\corpus\run\recursive-storage\view-carrier-node.buk:7 fields=2
+    7: Name: StringView
+OWNED struct Holder F:\Buk\tests\corpus\run\relation-completion\generic-method-wrap-take-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\relation-completion\generic-nested-option-wrap-take-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\relation-completion\generic-option-wrap-take-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\relation-completion\generic-struct-wrap-take-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\relation-completion\generic-tuple-wrap-take-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\relation-completion\generic-union-wrap-take-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\relation-completion\generic-wrap-take-loop-valid.buk:7 fields=1
+    7: S: Span[u8]
+VIEW struct H F:\Buk\tests\corpus\run\relation-completion\get-last-use.buk:5 fields=1
+    5: S: Span[u8]
+VIEW struct H F:\Buk\tests\corpus\run\relation-completion\pick-both-sources.buk:5 fields=1
+    5: S: Span[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\relation-completion\project-reassigned-valid.buk:5 fields=2
+    5: X: Span[u8]
+    5: Y: Span[u8]
+VIEW struct H F:\Buk\tests\corpus\run\relation-completion\recursive-copy.buk:5 fields=1
+    5: S: Span[u8]
+VIEW struct H F:\Buk\tests\corpus\run\relation-completion\rr14-viewstruct-get-valid.buk:6 fields=1
+    6: S: Span[u8]
+VIEW struct H F:\Buk\tests\corpus\run\relation-completion\rr15a-viewstruct-swap-valid.buk:6 fields=1
+    6: S: Span[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\relations\el1-composite-copy-take-reads.buk:9 fields=2
+    9: W: MutableSpan[u8]
+    9: R: Span[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\relations\el1-composite-paths.buk:9 fields=2
+    9: W: MutableSpan[u8]
+    9: R: Span[u8]
+VIEW struct Pair F:\Buk\tests\corpus\run\relations\el1-slot-partial-facts.buk:7 fields=2
+    7: Left: Span[u8]
+    7: Right: Span[u8]
+OWNED struct E F:\Buk\tests\corpus\run\relations\fr1-try-propagated-struct-valid.buk:7 fields=1
+    7: V: Span[u8]
+VIEW struct H F:\Buk\tests\corpus\run\relations\g2a-bl-i24-var-retained-returned-by-field.buk:5 fields=1
+    5: View: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\g2a-callback-store-local-caller-valid.buk:8 fields=2
+    8: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\g2a-caller-callback-local-independent-valid.buk:7 fields=2
+    7: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\g2a-change-param-own-field-roundtrip.buk:8 fields=2
+    8: Saved: Span[u8]
+VIEW struct Stats F:\Buk\tests\corpus\run\relations\g2a-cl-g1-closure-scalar-field-valid.buk:9 fields=2
+    9: Name: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\g2a-ie17-local-reassigned-return-field-valid.buk:8 fields=1
+    8: A: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\relations\g2a-ie17-take-param-reassigned-return-field-valid.buk:8 fields=1
+    8: Span: Span[u8]
+VIEW struct H F:\Buk\tests\corpus\run\relations\g2a-rr10l-capture-view-struct-valid.buk:9 fields=1
+    9: V: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\g2a-wc15-copy-after-change-pass-valid.buk:8 fields=1
+    8: X: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\g2a-wc15-n01-change-pass-permutes-fields-shared-valid.buk:7 fields=2
+    7: A: Span[u8]
+    7: B: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\g2a-wc15-n03-change-pass-param-permutes-fields-valid.buk:7 fields=2
+    7: A: Span[u8]
+    7: B: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\g2a-wc15-n04-closure-permutes-fields-valid.buk:7 fields=2
+    7: A: Span[u8]
+    7: B: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\g2a-wc15-n05-inbody-permute-then-return-field-valid.buk:7 fields=2
+    7: A: Span[u8]
+    7: B: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\g2a-wc15-o01-change-pass-copies-field-valid.buk:7 fields=2
+    7: A: Span[u8]
+    7: B: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\g2a-wc15-o02-defer-permutes-fields-valid.buk:7 fields=2
+    7: A: Span[u8]
+    7: B: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\g2a-wc15-o03-nested-field-change-pass-valid.buk:7 fields=2
+    7: A: Span[u8]
+    7: B: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\g2a-wc15-o04-method-receiver-shift-valid.buk:7 fields=1
+    9: A: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\g2a-wc15-q25-getter-after-change-pass-valid.buk:8 fields=1
+    8: X: Span[u8]
+OWNED struct Cursor F:\Buk\tests\corpus\run\relations\iterator-forwarded-relation.buk:10 fields=2
+    12: Items: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\narrow-view-struct-field-in-place.buk:7 fields=1
+    7: S: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\never-returns-change-only-generic-result-valid.buk:6 fields=2
+    6: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\never-returns-change-only-result-valid.buk:7 fields=2
+    7: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\never-returns-mixed-generic-failure-valid.buk:6 fields=2
+    6: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\never-returns-mixed-generic-method-valid.buk:6 fields=2
+    6: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\never-returns-mixed-generic-open-result-valid.buk:6 fields=2
+    6: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\never-returns-mixed-generic-valid.buk:7 fields=2
+    7: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\never-returns-mixed-generic-view-struct-result-valid.buk:6 fields=2
+    6: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\never-returns-mixed-retention-failure-valid.buk:6 fields=2
+    6: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\never-returns-mixed-retention-method-valid.buk:5 fields=2
+    5: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\never-returns-mixed-retention-valid.buk:7 fields=2
+    7: Saved: Span[u8]
+VIEW struct Holder F:\Buk\tests\corpus\run\relations\never-returns-mixed-view-struct-result-valid.buk:6 fields=2
+    6: Saved: Span[u8]
+VIEW struct H F:\Buk\tests\corpus\run\relations\retained-var-returned-by-field.buk:7 fields=1
+    7: View: Span[u8]
+VIEW struct W F:\Buk\tests\corpus\run\relations\view-struct-returned-whole.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct Message F:\Buk\tests\corpus\run\text\literal-constants.buk:12 fields=1
+    12: Text: StringView
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\box-into-inner-token-match-set-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct RN F:\Buk\tests\corpus\run\view-write-landing\box-into-inner-token-match-set-valid.buk:8 fields=2
+    8: V: MutView[Holder]
+OWNED struct NN F:\Buk\tests\corpus\run\view-write-landing\box-into-inner-token-match-set-valid.buk:9 fields=2
+    9: V: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\box-into-inner-token-set-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct NN F:\Buk\tests\corpus\run\view-write-landing\box-into-inner-token-set-valid.buk:8 fields=2
+    8: V: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\fixed-array-token-for-take-set-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\fixed-array-token-for-take-set-valid.buk:7 fields=1
+    7: V: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\fixed-array-token-struct-for-take-set-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\fixed-array-token-struct-for-take-set-valid.buk:7 fields=1
+    7: V: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\generic-container-token-take-set-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\generic-container-token-take-value-set-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\list-token-for-take-set-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\list-token-for-take-set-valid.buk:8 fields=1
+    8: V: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\nested-option-token-is-set-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct O2 F:\Buk\tests\corpus\run\view-write-landing\nested-option-token-is-set-valid.buk:7 fields=1
+    7: V: Option[Option[MutView[Holder]]]
+OWNED struct O2 F:\Buk\tests\corpus\run\view-write-landing\option-alias-holding-token-valid.buk:11 fields=1
+    11: V: Option[Option[MutView[Cell]]]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\option-field-token-field-store-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\option-field-token-field-store-valid.buk:8 fields=1
+    8: V: MutView[Holder]
+OWNED struct O F:\Buk\tests\corpus\run\view-write-landing\option-field-token-field-store-valid.buk:9 fields=1
+    9: V: Option[MutView[Holder]]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\option-field-token-is-set-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\option-field-token-is-set-valid.buk:8 fields=1
+    8: V: MutView[Holder]
+OWNED struct O F:\Buk\tests\corpus\run\view-write-landing\option-field-token-is-set-valid.buk:9 fields=1
+    9: V: Option[MutView[Holder]]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\option-field-token-match-set-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\option-field-token-match-set-valid.buk:8 fields=1
+    8: V: MutView[Holder]
+OWNED struct O F:\Buk\tests\corpus\run\view-write-landing\option-field-token-match-set-valid.buk:9 fields=1
+    9: V: Option[MutView[Holder]]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\option-payload-view-set-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\option-tuple-token-is-set-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\option-tuple-token-is-set-valid.buk:8 fields=1
+    8: V: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\reassigned-view-field-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\reassigned-view-field-valid.buk:7 fields=1
+    7: V: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\reassigned-view-local-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\recursive-node-token-pop-loop-set-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct RN F:\Buk\tests\corpus\run\view-write-landing\recursive-node-token-pop-loop-set-valid.buk:8 fields=2
+    8: V: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\recursive-node-token-pop-set-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct RN F:\Buk\tests\corpus\run\view-write-landing\recursive-node-token-pop-set-valid.buk:8 fields=2
+    8: V: MutView[Holder]
+OWNED struct NN F:\Buk\tests\corpus\run\view-write-landing\recursive-node-token-pop-set-valid.buk:9 fields=2
+    9: V: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\smalllist-token-add-for-take-set-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\smalllist-token-add-for-take-set-valid.buk:8 fields=1
+    8: V: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\smalllist-token-set-for-take-set-valid.buk:8 fields=1
+    8: S: Span[u8]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\smalllist-token-set-for-take-set-valid.buk:9 fields=1
+    9: V: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\struct-field-span-index-store-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct MH F:\Buk\tests\corpus\run\view-write-landing\struct-field-span-index-store-valid.buk:7 fields=1
+    7: M: MutableSpan[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\struct-field-view-replace-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\struct-field-view-replace-valid.buk:7 fields=1
+    7: V: MutView[Holder]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\struct-field-view-set-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\struct-field-view-set-valid.buk:8 fields=1
+    8: V: MutView[Holder]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\take-aggregate-token-closure-valid.buk:9 fields=1
+    9: V: MutView[H]
+OWNED struct VC F:\Buk\tests\corpus\run\view-write-landing\take-aggregate-token-replace-valid.buk:8 fields=1
+    8: V: MutView[Cell]
+OWNED struct VC F:\Buk\tests\corpus\run\view-write-landing\take-box-token-into-inner-writes-valid.buk:9 fields=1
+    9: V: MutView[Cell]
+OWNED struct VH F:\Buk\tests\corpus\run\view-write-landing\take-option-field-token-closure-valid.buk:9 fields=1
+    9: V: Option[MutView[H]]
+OWNED struct O F:\Buk\tests\corpus\run\view-write-landing\take-option-field-token-writes-valid.buk:9 fields=1
+    9: V: Option[MutView[Cell]]
+OWNED struct VC F:\Buk\tests\corpus\run\view-write-landing\take-parameter-token-writes-valid.buk:9 fields=1
+    9: V: MutView[Cell]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\tuple-element-view-set-valid.buk:6 fields=1
+    6: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\view-repointed-by-call-valid.buk:7 fields=1
+    7: S: Span[u8]
+OWNED struct Holder F:\Buk\tests\corpus\run\view-write-landing\view-repointed-by-closure-valid.buk:6 fields=1
+    6: S: Span[u8]
+{
+ "lib": {
+  "decls": 124,
+  "structs": 103,
+  "enums": 21,
+  "view_decls": 7,
+  "with_view_fields": 9,
+  "with_view_fields_view": 6,
+  "with_view_fields_owned": 3
+ },
+ "dogfood": {
+  "decls": 13,
+  "structs": 10,
+  "enums": 3,
+  "view_decls": 0,
+  "with_view_fields": 0,
+  "with_view_fields_view": 0,
+  "with_view_fields_owned": 0
+ },
+ "showcase": {
+  "decls": 24,
+  "structs": 21,
+  "enums": 3,
+  "view_decls": 0,
+  "with_view_fields": 3,
+  "with_view_fields_view": 0,
+  "with_view_fields_owned": 3
+ },
+ "corpus-run": {
+  "decls": 2898,
+  "structs": 2656,
+  "enums": 242,
+  "view_decls": 217,
+  "with_view_fields": 657,
+  "with_view_fields_view": 182,
+  "with_view_fields_owned": 475
+ }
+}

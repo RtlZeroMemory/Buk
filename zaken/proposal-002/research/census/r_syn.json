@@ -1,0 +1,858 @@
+{
+ "summary": {
+  "label": "syn",
+  "loc": 51753,
+  "structs": 225,
+  "enums": 45,
+  "unions": 0,
+  "with_lt": 33,
+  "lt1": 32,
+  "lt2p": 1,
+  "struct_with_lt": 33,
+  "enum_with_lt": 0,
+  "lt_phantom": 3,
+  "lt_struct_mixed": 4,
+  "lt_struct_generic_only": 0,
+  "lt_struct_pure": 29,
+  "mixed_by_role": {
+   "builder/formatter/adapter": 1,
+   "guard": 1,
+   "iterator/cursor": 2
+  },
+  "struct_by_role": {
+   "builder/formatter/adapter": 11,
+   "parser/lexer/view-over-input": 3,
+   "iterator/cursor": 17,
+   "ir-node/record-over-input": 1,
+   "guard": 1
+  },
+  "lt2p_bounded": 0,
+  "lt2p_mixed": 0,
+  "lt_with_mut_ref": 3,
+  "roles": {
+   "builder/formatter/adapter": 11,
+   "parser/lexer/view-over-input": 3,
+   "iterator/cursor": 17,
+   "ir-node/record-over-input": 1,
+   "guard": 1
+  },
+  "roles_2p": {
+   "iterator/cursor": 1
+  },
+  "static_str_fields": 1,
+  "static_slice_fields": 1,
+  "static_other_fields": 0,
+  "static_typearg_fields": 0,
+  "tuple_multi_lt": 0,
+  "structs_with_static_ref": 2,
+  "rc_shared": 1,
+  "weak": 0,
+  "rawptr_owned": 0,
+  "nonnull_owned": 0,
+  "dynfn_owned": 0,
+  "dynfn_borrowing": 0,
+  "rawptr_in_lt": 2,
+  "selfref": {},
+  "fns": 3094,
+  "fns_ret_borrow": 78,
+  "methods_ret_borrow": 51,
+  "methods_ret_from_other": 0,
+  "free_ret_borrow": 27,
+  "free_ret_noref_input": 14,
+  "free_ret_one_ref": 12,
+  "elide_fail_union": 0,
+  "elide_fail_single": 1,
+  "elide_fail_other": 0
+ },
+ "examples": {
+  "lt2p": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\parse.rs",
+    336,
+    "StepCursor",
+    "<'c, 'a>",
+    "iterator/cursor"
+   ]
+  ],
+  "lt1_sample": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\attr.rs",
+    767,
+    "DisplayAttrStyle",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\attr.rs",
+    778,
+    "DisplayPath",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\buffer.rs",
+    99,
+    "Cursor",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\data.rs",
+    238,
+    "Members",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\error.rs",
+    532,
+    "Iter",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    186,
+    "Lifetimes",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    200,
+    "LifetimesMut",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    214,
+    "TypeParams",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    228,
+    "TypeParamsMut",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    242,
+    "ConstParams",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    256,
+    "ConstParamsMut",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    271,
+    "ImplGenerics",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    279,
+    "TypeGenerics",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    287,
+    "Turbofish",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    8,
+    "Parens",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    17,
+    "Braces",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    26,
+    "Brackets",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    35,
+    "Group",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\lookahead.rs",
+    65,
+    "Lookahead1",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\lookahead.rs",
+    152,
+    "CommaSeparated",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\meta.rs",
+    163,
+    "ParseNestedMeta",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\parse.rs",
+    247,
+    "ParseBuffer",
+    "<'a>",
+    "guard"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\path.rs",
+    960,
+    "QSelfDelimiters",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\print.rs",
+    4,
+    "TokensOrDefault",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    578,
+    "Pairs",
+    "<'a, T: 'a, P: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    628,
+    "PairsMut",
+    "<'a, T: 'a, P: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    765,
+    "Iter",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    773,
+    "PrivateIter",
+    "<'a, T: 'a, P: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    879,
+    "IterMut",
+    "<'a, T: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    888,
+    "PrivateIterMut",
+    "<'a, T: 'a, P: 'a>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\tt.rs",
+    5,
+    "TokenTreeHelper",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\tt.rs",
+    66,
+    "TokenStreamHelper",
+    "<'a>",
+    "parser/lexer/view-over-input"
+   ]
+  ],
+  "mixed": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\lookahead.rs",
+    65,
+    "Lookahead1",
+    1,
+    "builder/formatter/adapter",
+    [
+     "RefCell<Vec<&'static str>>"
+    ]
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\parse.rs",
+    247,
+    "ParseBuffer",
+    1,
+    "guard",
+    [
+     "Cell<Option<Rc<Cell<Unexpected>>>>"
+    ]
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    765,
+    "Iter",
+    1,
+    "iterator/cursor",
+    [
+     "Box<NoDrop<dyn IterTrait<'a, T> + 'a>>"
+    ]
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    879,
+    "IterMut",
+    1,
+    "iterator/cursor",
+    [
+     "Box<NoDrop<dyn IterMutTrait<'a, T, Item = &'a mut T> + 'a>>"
+    ]
+   ]
+  ],
+  "allt": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\attr.rs",
+    767,
+    "DisplayAttrStyle",
+    1,
+    "builder/formatter/adapter",
+    [
+     "pub &'a AttrStyle"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\attr.rs",
+    778,
+    "DisplayPath",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "pub &'a Path"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\buffer.rs",
+    99,
+    "Cursor",
+    1,
+    "iterator/cursor",
+    [
+     "*const Entry",
+     "*const Entry",
+     "PhantomData<&'a Entry>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\data.rs",
+    238,
+    "Members",
+    1,
+    "iterator/cursor",
+    [
+     "punctuated::Iter<'a, Field>",
+     "u32"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\error.rs",
+    532,
+    "Iter",
+    1,
+    "iterator/cursor",
+    [
+     "slice::Iter<'a, ErrorMessage>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    186,
+    "Lifetimes",
+    1,
+    "iterator/cursor",
+    [
+     "Iter<'a, GenericParam>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    200,
+    "LifetimesMut",
+    1,
+    "iterator/cursor",
+    [
+     "IterMut<'a, GenericParam>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    214,
+    "TypeParams",
+    1,
+    "iterator/cursor",
+    [
+     "Iter<'a, GenericParam>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    228,
+    "TypeParamsMut",
+    1,
+    "iterator/cursor",
+    [
+     "IterMut<'a, GenericParam>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    242,
+    "ConstParams",
+    1,
+    "iterator/cursor",
+    [
+     "Iter<'a, GenericParam>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    256,
+    "ConstParamsMut",
+    1,
+    "iterator/cursor",
+    [
+     "IterMut<'a, GenericParam>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    271,
+    "ImplGenerics",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a Generics"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    279,
+    "TypeGenerics",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a Generics"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\generics.rs",
+    287,
+    "Turbofish",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a Generics"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    8,
+    "Parens",
+    1,
+    "builder/formatter/adapter",
+    [
+     "token::Paren",
+     "ParseBuffer<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    17,
+    "Braces",
+    1,
+    "builder/formatter/adapter",
+    [
+     "token::Brace",
+     "ParseBuffer<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    26,
+    "Brackets",
+    1,
+    "builder/formatter/adapter",
+    [
+     "token::Bracket",
+     "ParseBuffer<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    35,
+    "Group",
+    1,
+    "builder/formatter/adapter",
+    [
+     "token::Group",
+     "ParseBuffer<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\lookahead.rs",
+    65,
+    "Lookahead1",
+    1,
+    "builder/formatter/adapter",
+    [
+     "Span",
+     "Cursor<'a>",
+     "RefCell<Vec<&'static str>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\lookahead.rs",
+    152,
+    "CommaSeparated",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a [&'a str]"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\meta.rs",
+    163,
+    "ParseNestedMeta",
+    1,
+    "ir-node/record-over-input",
+    [
+     "Path",
+     "ParseStream<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\parse.rs",
+    247,
+    "ParseBuffer",
+    1,
+    "guard",
+    [
+     "Span",
+     "Cell<Cursor<'static>>",
+     "PhantomData<Cursor<'a>>",
+     "Cell<Option<Rc<Cell<Unexpected>>>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\parse.rs",
+    336,
+    "StepCursor",
+    2,
+    "iterator/cursor",
+    [
+     "Span",
+     "Cursor<'c>",
+     "PhantomData<fn(Cursor<'c>) -> Cursor<'a>>,"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\path.rs",
+    960,
+    "QSelfDelimiters",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a QSelf"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\print.rs",
+    4,
+    "TokensOrDefault",
+    1,
+    "iterator/cursor",
+    [
+     "pub &'a Option<T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    578,
+    "Pairs",
+    1,
+    "iterator/cursor",
+    [
+     "slice::Iter<'a, (T, P)>",
+     "option::IntoIter<&'a T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    628,
+    "PairsMut",
+    1,
+    "iterator/cursor",
+    [
+     "slice::IterMut<'a, (T, P)>",
+     "option::IntoIter<&'a mut T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    765,
+    "Iter",
+    1,
+    "iterator/cursor",
+    [
+     "Box<NoDrop<dyn IterTrait<'a, T> + 'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    773,
+    "PrivateIter",
+    1,
+    "iterator/cursor",
+    [
+     "slice::Iter<'a, (T, P)>",
+     "option::IntoIter<&'a T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    879,
+    "IterMut",
+    1,
+    "iterator/cursor",
+    [
+     "Box<NoDrop<dyn IterMutTrait<'a, T, Item = &'a mut T> + 'a>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\punctuated.rs",
+    888,
+    "PrivateIterMut",
+    1,
+    "iterator/cursor",
+    [
+     "slice::IterMut<'a, (T, P)>",
+     "option::IntoIter<&'a mut T>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\tt.rs",
+    5,
+    "TokenTreeHelper",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "pub &'a TokenTree"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\tt.rs",
+    66,
+    "TokenStreamHelper",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "pub &'a TokenStream"
+    ],
+    "struct"
+   ]
+  ],
+  "copy_names": [],
+  "one_ref": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\classify.rs",
+    105,
+    "last_type_in_path",
+    "path: &Path",
+    "ControlFlow<bool, &Type>"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\classify.rs",
+    116,
+    "last_type_in_bounds",
+    "bounds: &Punctuated<TypeParamBound, Token![+]>,",
+    "ControlFlow<bool, &Type>"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\classify.rs",
+    279,
+    "last_type_in_path",
+    "path: &Path",
+    "Option<&Type>"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\classify.rs",
+    289,
+    "last_type_in_bounds",
+    "bounds: &Punctuated<TypeParamBound, Token![+]>,",
+    "ControlFlow<bool, &Type>"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    46,
+    "parse_parens",
+    "input: &ParseBuffer<'a>",
+    "Result<Parens<'a>>"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    55,
+    "parse_braces",
+    "input: &ParseBuffer<'a>",
+    "Result<Braces<'a>>"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    64,
+    "parse_brackets",
+    "input: &ParseBuffer<'a>",
+    "Result<Brackets<'a>>"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    72,
+    "parse_group",
+    "input: &ParseBuffer<'a>",
+    "Result<Group<'a>>"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\group.rs",
+    79,
+    "parse_delimited",
+    "input: &ParseBuffer<'a>, delimiter: Delimiter,",
+    "Result<(DelimSpan, ParseBuffer<'a>)>"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\lit.rs",
+    1354,
+    "backslash_x",
+    "s: &S",
+    "Option<(u8, &S)>"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\lit.rs",
+    1377,
+    "backslash_u",
+    "mut s: &S",
+    "Option<(char, &S)>"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\whitespace.rs",
+    1,
+    "skip",
+    "mut s: &str",
+    "&str"
+   ]
+  ],
+  "static": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\scan_expr.rs",
+    9,
+    "Input",
+    "Keyword(&'static str), Punct(&'static str), ConsumeAny, ConsumeBinOp, ConsumeBrace, ConsumeDelimiter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\scan_expr.rs",
+    28,
+    "Action",
+    "SetState(&'static [(Input, Action)]), IncDepth, DecDepth, Finish,"
+   ]
+  ],
+  "static_typearg": [],
+  "tuple_multi_lt": [],
+  "rc": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\parse.rs",
+    400,
+    "Unexpected",
+    "None, Some(Span, Delimiter), Chain(Rc<Cell<Unexpected>>),"
+   ]
+  ],
+  "weak": [],
+  "rawptr": [],
+  "dynfn_owned": [],
+  "dynfn_borrowing": [],
+  "selfref": [],
+  "m_ret_from_other": [],
+  "elide_union": [],
+  "elide_single": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.3/src\\parse.rs",
+    377,
+    "advance_step_cursor",
+    "proof: StepCursor<'c, 'a>, to: Cursor<'c>",
+    "Cursor<'a>"
+   ]
+  ],
+  "elide_other": []
+ }
+}

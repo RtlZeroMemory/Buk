@@ -274,8 +274,10 @@ func Erase(change buf: u8[]): mem.AnyAlloc {
   1. through `Main`'s untyped `in` slot, which receives `mem.Heap`;
   2. by explicit construction over the page allocator: `mem.Heap.Over(page)`, `mem.FallibleHeap.Over(page)` or
      `mem.GeneralPurpose.Over(page)`;
-  3. in compile-time evaluation, whose `in` slot receives `mem.Heap` over the interpreter's emulated heap
-     ([08-interp-meta](08-interp-meta.md) §7.3).
+  3. not at all in compile-time evaluation, which allocates through `meta.Arena`, an allocator value of the
+     compile-time-only type `meta.EvalArena` (D-170), passed with `in:` like any allocator. Its class is static (a
+     zero-size handle naming the running evaluation's arena), and its `Failure` is `Never`: exhaustion is the
+     evaluation budget's error. Its memory is interned into the result or discarded when the evaluation ends.
 - `mem.Page.Os(): mem.Page` is the one root constructor. It exists only on hosted targets (a target file of
   `std/mem`), and compile-time evaluation refuses it (ZK0620).
 - **Two `Main` signatures** are admitted:
@@ -573,7 +575,7 @@ Formatting and text without allocation:
 | INV-MEM-6 | **Borrowed handles never escape.** A container built from a borrowed handle is a view kind and holds the `in` argument's loan | BCK corpus `mem/borrowed-escape/` (R1, R4, R7) |
 | INV-MEM-7 | **`@noalloc` and `@no_panic` are checked, never inferred.** A body with the fact contains no call or operation outside §3.7's admitted set | TYP corpus `noalloc/`, `nopanic/`; a body edit never changes another item's facts (E2) |
 | INV-MEM-8 | **Every allocating exported Std function survives every allocation failure**: under `test.EachFailure` it either succeeds or reports `OutOfMemory`, and leaks nothing | Std's test suite (TEST-O1 run); `zaken test --doc std` coverage report |
-| INV-MEM-9 | **The interpreter sees every block.** In compile-time evaluation `Heap` and `Page` allocate per call from the emulated heap, so provenance holds per block; bump allocators carve inside chunks and are checked at chunk granularity | Oracle corpus `oracle/mem/` ([13-testing](13-testing.md) TEST-O1) |
+| INV-MEM-9 | **The interpreter sees every block.** In compile-time evaluation, `meta.EvalArena` (and `Heap` reached in oracle runs of Std tests) allocates per call from the emulated heap, so provenance holds per block; bump allocators carve inside chunks and are checked at chunk granularity | Oracle corpus `oracle/mem/` ([13-testing](13-testing.md) TEST-O1) |
 | INV-MEM-10 | **Every allocation site names its allocator.** `zaken query alloc-sites` lists every site of every instance with its allocator type, including closure boxing (D-222), channel buffers and runtime internals | Completeness test: every `HeapOp` and `Page` call in the M4 runtime appears in the report |
 
 ## 6. Requirements
@@ -640,7 +642,8 @@ func Emit(arena: view mem.Arena, n: int): f32 {
    the arena state, so LLVM keeps `cursor` in a register across the loop (request to 09 §7.x, R9-8's
    fresh-allocation row).
 
-The expected release IR of the loop body (a golden test, written jointly with 09's worked examples):
+The expected release IR of the loop body (a golden test). [09-codegen](09-codegen.md) §7.9 owns the companion
+example, `Squares` pushing into a `List[int]` over `mem.Bump`:
 
 ```text
 loop:                                            ; %cur in a register; %end loop-invariant

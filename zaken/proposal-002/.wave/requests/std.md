@@ -206,7 +206,7 @@ Each request names the target file and section, the exact change, and why. The n
   estimate: 31 reflection queries in §7.9's surface table, plus target, option, `embed` and collector queries) until
   you do.
 - **RQ-std-37. design/08 §7.3.**
-  - Compile-time evaluation's `in` slot receives `mem.Heap` over the emulated heap (D-214).
+  - Compile-time evaluation allocates through `meta.Arena` (`meta.EvalArena`, D-170; superseded wording, see RQ-std-44).
   - `HeapOp` allocates per call there, so provenance holds per block (INV-MEM-9).
   - `Page.Os()` is refused (ZK0620).
 
@@ -221,9 +221,9 @@ Each request names the target file and section, the exact change, and why. The n
 - **RQ-std-39. 02-philosophy.md:132, the budget row.**
   - "Compiler intrinsics | ≤ 25, each with an irreducible reason | 72 unary MIR operators plus spelling dispatch" is
     not in like units.
-  - Replace the row: "Compiler intrinsics | ≤ 25 identities (129 operation selectors, counted as in 12-std §3.5) |
+  - Replace the row: "Compiler intrinsics | ≤ 25 identities (142 operation selectors, counted as in 12-std §3.5) |
     72 unary MIR operators, each one operation, plus spelling dispatch; in like units Buk's count is 72 operations
-    against Zaken's 129, and the difference is SIMD, atomics and reflection, which Buk did not have".
+    against Zaken's 142, and the difference is SIMD, atomics and reflection, which Buk did not have".
   - Alternatively delete the comparison column for this row.
 - **RQ-std-40. 03-language.md:350.** "Code that must survive it calls explicit `Try…` APIs that fail with
   `AllocError`" becomes "code that must survive it uses an allocator whose `Failure` is `mem.OutOfMemory`
@@ -232,3 +232,21 @@ Each request names the target file and section, the exact change, and why. The n
 - **RQ-std-41. README.md.** Link [design/16-memory-control](design/16-memory-control.md) in the design-document list,
   as "Memory control (MEM): allocators, the `in` slot, stack-first containers, zero-heap audit".
 - **RQ-std-42. 17-open-questions.md §17.5.** Merge D-210–D-223 from `.wave/decisions/std.md`.
+
+## Added after the other writers finished
+
+- **RQ-std-43. To `compiler`, design/09 §7.9 (answers C-12).**
+  - Yes: a `view S` of a zero-size allocator is passed as no argument (MEM §6.2).
+  - `mem.Bump`'s constructors are `Bump.Over(change buf: u8[])` (also freestanding) and `Bump.Reserve(bytes, page)`
+    (hosted).
+  - `Bump.Failure` is `mem.OutOfMemory`, so `Squares`'s untyped slot instantiates at
+    `S = mem.Aborting[mem.Borrowed[mem.Bump]]` (IN-3, one never-taken branch). Either write that instance in the
+    prose, or give `Squares` the typed slot `[A: mem.Allocator](n: int, in alloc: A): List[int] fails A.Failure`
+    with `try out.Push(i * i)`.
+- **RQ-std-44. To `meta`, design/08 §7.3 and D-170 (answers RQ-meta-7).**
+  - `meta.EvalArena` is a static-class allocator (D-104): a zero-size handle naming the evaluation's arena, with
+    `Failure = Never`, where exhaustion is the evaluation budget's error.
+  - D-214's "compile-time evaluation receives `mem.Heap`" is withdrawn in favour of D-170.
+  - The skip attributes live in `std/core/eq` (`eq.Skip`) and `std/core/debug` (`debug.Skip`), as you spelled them.
+  - I23 is counted at 51 selectors (**E**). Please publish the generated op table count so 12 §3.3 can drop the E
+    label.

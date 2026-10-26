@@ -82,11 +82,11 @@ Non-goals:
 pub fn check_function(cx: &BorrowCx<'_>) -> BorrowOutput;
 
 pub struct BorrowCx<'a> {
-    pub body: &'a mir::Body,                // after drop elaboration
+    pub body: &'a MirBody,                // after drop elaboration
     pub catalog: &'a catalog::Catalog,      // OpRow per operation
     pub moves: &'a MoveFacts,               // ANL: init, moves, drop points
-    pub sigs: &'a dyn SigLookup,            // callee Signature by DeclId or instance
-    pub props: &'a dyn PropsLookup,         // TypeProps / InstanceProps
+    pub sigs: &'a dyn SigReader,            // callee Signature by DeclId or instance
+    pub props: &'a dyn PropsReader,         // TypeProps / InstanceProps
     pub budget: &'a zaken_base::Budget,
     pub counters: &'a zaken_base::Counters, // "bck.functions", "bck.tier2", "bck.loans"
 }
@@ -102,7 +102,7 @@ pub struct LoanFacts {
 }
 
 /// Tool query (`zaken query loans-at`): re-runs tier 2 on one function. Same producer.
-pub fn loans_at(cx: &BorrowCx<'_>, at: mir::Location) -> Vec<LiveLoanReport>;
+pub fn loans_at(cx: &BorrowCx<'_>, at: Location) -> Vec<LiveLoanReport>;
 ```
 
 **Facts read** (00 §5):
@@ -113,7 +113,7 @@ pub fn loans_at(cx: &BorrowCx<'_>, at: mir::Location) -> Vec<LiveLoanReport>;
 | `TypeProps`, `InstanceProps` | S3 `sig::props`; `zaken_sema::props::instance_props` (cached by S8 `mono`) | kind, Copy, `has_user_drop`, `drop_uses_loans` (R23), `may_dangle`, `interior` (R13), `local`, the allocator handle class (R26) |
 | `OpRow` | catalog | operand reads, writes, moves, the loans an operation creates and their kind |
 | `MoveFacts` | S6 `moves` | maybe-initialized locals at drops; drop points; partial-move state |
-| `mir::Body` | S5 `lower` | places, scopes and source scopes, call argument modes, lambdas, `spawn` and scope markers |
+| `MirBody` | S5 `lower` | places, scopes and source scopes, call argument modes, lambdas, `spawn` and scope markers |
 
 The signature-side contract, produced by RES and consumed here. It states the
 rules of §4.1 exactly; design/03 restates it (request to the `types` writer,
@@ -239,15 +239,15 @@ pub struct HolderId(u32);       // a MIR local that can carry loans
 pub struct PointId(u32);        // a statement index in reverse postorder (RPO) numbering
 pub struct TrieNodeId(u32);
 
-pub enum LoanKind { Shared, Exclusive, Source, Region }
+pub enum LoanClass { Shared, Exclusive, Source, Region }   // 05-mir owns LoanKind { Shared, Exclusive }
 // Source: the synthetic entry loan Src(p) of a parameter. It never conflicts; return and exit checks use it.
 // Region: the scope token's own loan, held by Task, Scope and spawn-containing lambda values (R27).
 
 pub struct Loan {
     pub place: mir::PlaceId,     // MIR-interned place: base local plus a projection list
-    pub kind: LoanKind,
+    pub class: LoanClass,
     pub origin: LoanOrigin,
-    pub at: mir::Location,
+    pub at: Location,
     pub two_phase: bool,         // a change argument reserved until its call (R14)
 }
 
@@ -255,7 +255,7 @@ pub enum LoanOrigin {
     Borrow,                                    // `look`/`change` access, slicing, `change p`
     CallDep { callee: CalleeRef, param: ParamIdx, via: DepVia },   // R5–R9 (a borrowed `in`: via BorrowedAlloc)
     WriteBack { callee: CalleeRef, into: ParamIdx, from: ParamIdx }, // R12 (named or function-value call)
-    Capture { lambda: mir::LambdaId, index: u16 },                  // R24
+    Capture { lambda: LambdaId, index: u16 },                  // R24
     Spawn { scope: mir::ScopeId },                                   // R27
     Param(ParamIdx),                                                 // Src(p)
     ScopeToken(mir::ScopeId),                                        // R27
@@ -278,8 +278,8 @@ grant. Locals of scalar or owned non-generic types are not holders; they are
 only places.
 
 **Places.** MIR interns places as `(base: Local, proj: ProjListId)`, with
-projections `Field(FieldIdx)`, `Variant(VariantIdx)`, `Deref`, `Index` and
-`Subslice` (owned by 05-mir). BCK adds a **place trie** per function:
+projections `Field(FieldIdx)`, `Variant(CaseIdx)`, `Deref`, `Index` and
+`Range` (owned by 05-mir). BCK adds a **place trie** per function:
 
 ```rust
 struct TrieNode {
@@ -292,7 +292,7 @@ struct TrieNode {
 }
 ```
 
-`Index` and `Subslice` share the key `AnyIndex`, so all index projections
+`Index` and `Range` share the key `AnyIndex`, so all index projections
 overlap (R18). The query `overlapping(q)` returns the loans at every ancestor
 of `q`'s node, which are prefixes, plus every loan in `q`'s subtree. Siblings
 with different `Field` or `Variant` keys are disjoint. The query costs
@@ -329,7 +329,7 @@ storage ends right after the join.
 | INV-BCK-8 | Every program BCK accepts, in the corpus and the lattice, runs with the verdict `Clean`, or its expected `Abort`, under the oracle ([08](08-interp-meta.md) §7.4; the oracle's sensitivity is INV-INT-3). | The oracle harness (TEST) |
 | INV-BCK-9 | For an accepted function, the `ComputedDeps` of its returns and `change`-parameter exits are covered by its `DepSpec` and `WriteBack`. | Debug mode over the corpus |
 | INV-BCK-10 | The `from(...)` fix-it is exact and verified: re-checking the function with it applied removes ZK0114 or ZK0125 and adds no diagnostic in that function. Applying it twice changes nothing. | The fix-it harness (AF-C3) |
-| INV-BCK-11 | BCK never reads a kind or property it computed itself. Every type property comes from `PropsLookup`. | Architecture test (INV-X-3) |
+| INV-BCK-11 | BCK never reads a kind or property it computed itself. Every type property comes from `PropsReader`. | Architecture test (INV-X-3) |
 | INV-BCK-12 | BCK output is a function of (MIR hash, the signature `api` hashes read, the property hashes read, the catalog version). | Key-completeness test (INV-X-2) |
 
 ## 6. Requirements
@@ -462,7 +462,7 @@ value whose type gives the modes and the W1 flows:
      `holds[aᵢ]`, by R15.
    - `Inherit` makes the result hold `holds[aᵢ]`.
    - A dependency on an `in` parameter is kept only when the argument's
-     allocator type has the borrowed class (`PropsLookup`). It is then a
+     allocator type has the borrowed class (`PropsReader`). It is then a
      shared `CallDep` loan on the allocator place the argument names (R5,
      D-292).
    - For a call through a function value `f` (R8), the result holds the R9

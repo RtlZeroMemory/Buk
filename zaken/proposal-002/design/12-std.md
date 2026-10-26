@@ -6,7 +6,7 @@ performance or size figure is labelled **D** (derived), **E** (estimated) or **U
 
 This document owns:
 - the architecture and layers of Std;
-- **the complete intrinsic list** (25 of the budget of 25, with 129 selectors) and **the complete lang-item list**
+- **the complete intrinsic list** (25 of the budget of 25, with 142 selectors) and **the complete lang-item list**
   (20 of the budget of 20, with 59 members), each with its reason and its counting unit (§3.2–§3.5);
 - the layer-1 API outline, as Zaken signatures;
 - the layer-2 and layer-3 module lists, the 1.0 scope and its size (§4.4, §9);
@@ -143,11 +143,14 @@ of the 25 intrinsic functions.
   `Allocator` with `Stored`, `Failure` and `Aborting` (MEM §3.1).
 - **Language-defined things are not lang items.**
   - Builtin types: scalars, `str`, `T[]`, `T[N]`, `T[*]`, `view T`, `change T`, `*T`, tuples, function types,
-    `Range[T]` built by `..`/`..=`, and the compile-time handles `meta.Type`, `meta.Decl` and `meta.Code`.
+    `Range[T]` built by `..`/`..=`, and the compile-time-only types of D-170: `meta.Type`, `meta.Decl`, `meta.Code`,
+    `meta.Expr[T]`, `meta.TypeOf[B]`, `meta.FieldOf[B]`, `meta.Name`, `meta.Entry[R]`, `meta.Site`, `meta.Self` and
+    `meta.EvalArena`.
   - Builtin bounds: `Owned`, `Shareable`, `NoDrop`.
   - Predeclared functions: `panic`, `assert`, `embed`.
   - Language attributes: `@must_finish`, `@local`, `@shareable`, `@interior`, `@may_dangle`, `@derive`, `@deriver`,
-    `@repr` (all forms of §3.1), `@align`, `@c_layout`, `@link_name`, `@oracle_shim`, `@budget`, `@cancellation`,
+    `@repr` (all forms of §3.1), `@align`, `@c_layout`, `@link_name`, `@oracle_shim`, `@register`, `@deriver(F, skip:
+    A)`, `@budget`, `@cancellation`,
     `@intrinsic`, `@lang`, `@bench`, `@noalloc`, `@no_panic` (D-215) and `@trusted` (D-212).
 
   These are owned by the language reference. Std may add methods to builtin types (`extend int { … }`,
@@ -193,7 +196,7 @@ signatures, the selector counts and the reasons. The "05 row" column maps each e
 | I20 | 1 | `StackSwitch(from: *Context, to: *Context)` | 20 | Saves and restores callee-saved registers, the stack pointer and, on Windows, the TEB stack bounds | the scheduler only |
 | I21 | 5 | `ThreadSlot(const op: SlotOp, v: *u8): *u8`; GetWorker, SetWorker, FfiCounter, GetTraceRing, SetTraceRing | 21, extended | Native TLS models are linker and ABI features (initial-exec TLS on ELF and Mach-O, the TLS directory on PE). `FfiCounter` returns the address of the calling thread's FFI counter word, which CG increments around every extern call; the trace-ring word is where CG writes error-return trace entries ([10-runtime](10-runtime.md) §3.3, C2, C3, C9) | the scheduler, the blocked-worker monitor, error-return traces, `GeneralPurpose`'s per-worker caches |
 | I22 | 1 | `CpuHas(const feature: CpuFeature): bool` | 23 | `CPUID` has no source spelling; at compile time it answers from the target's baseline feature set (05 §4.8.4) | `simd` runtime dispatch, `crypto` |
-| I23 | 38 | `MetaQuery(const op: MetaOp, handle: meta.Decl, args: meta.Value[]): meta.Value` (08's `meta_query`); the count is **E**: 31 reflection queries of 08 §7.9's surface table, plus target, option, `embed` and collector queries, until INT publishes the generated op table (request) | 24, renamed | Reflection, target and option queries (`build.Target`, `build.Options`, including the target's stack-probe interval) and `embed` answer from the compiler's tables; compile-time only | `std/meta`, `std/build`, derivers, `embed`, the runtime's guard size |
+| I23 | 51 | `MetaQuery(const op: MetaOp, handle: meta.Decl, args: meta.Value[]): meta.Value` (08's `meta_query`). The count is **E**: the 31 reflection queries of 08 §7.9, the target, option and `embed` queries (6), and D-170–D-183's `Shape`, `FieldType`, `Layout`, `Props`, `Attrs`, `Conf`, `As`, `AsFunc`, `Apply`, `ModDecls`, `Collect`, `Log`, `Freeze` and `Site` (14). It is fixed when INT publishes the generated op table | 24, renamed | Each op is a pure read of S3 facts, the target, options, declared inputs or `collect` sections, or one of the evaluation-local operations `Log`, `Freeze` and `Site`; compile-time only | `std/meta`, `std/build`, derivers, `embed`, the runtime's guard size |
 | I24 | 1 | `MetaEmit(code: meta.Code): meta.Code` (08's `meta_emit`) | new (D-58) | Materializes `quote` fragments into typed declarations; only the compiler can produce them | the quote materializer only |
 | I25 | 1 | `BuildDeclare(action: build.Action): build.ActionOutput` (08's `build_declare`) | new (D-58) | Appends an action to the build graph; available only in `Mode::Build` | `std/build` |
 
@@ -216,7 +219,7 @@ signatures, the selector counts and the reasons. The "05 row" column maps each e
 - **Backtraces on panic** use the platform's unwinder-free APIs through `extern` calls (`RtlCaptureStackBackTrace`,
   frame-pointer walking on ELF and Mach-O, where CG keeps frame pointers). No register intrinsic is needed.
 - **OS pages** (`mem.Page`) are `extern` calls (`mmap`, `VirtualAlloc`) on hosted targets. Compile-time evaluation
-  does not need them, because its `in` slot receives `mem.Heap` over the emulated heap (D-214).
+  does not need them; it allocates through `meta.Arena` (`meta.EvalArena`, D-170, MEM §3.6).
 
 **The budget is full.** Adding an intrinsic needs a design amendment that retires or merges one (§7.6 rule 6), except
 for D-74's pre-approved `MulWide`.
@@ -255,7 +258,12 @@ signature-reached type (§3.2), and must retire one.
 - In this list, `Range` is a builtin type, `Display` and `Task` are reached through signatures, and `List` is reached
   through `ListLiteral`. The error-return trace is a CG write through the `ThreadSlot` trace-ring word (I21) instead
   of a call.
-- 04 §4 and 05 §4.8.5 have adopted this list (formerly open items O-1 and O-2).
+- 04 §4 and 05 §4.8.5 have adopted this list (formerly open items O-1 and O-2). MIR and codegen reference eight
+  lang items: REQ-MIR-10's seven plus `Allocator`, for boxed closure environments (D-201, D-222).
+- **Compiler contracts in Std declarations:**
+  - the case order of `PanicKind` (L17) is fixed, because codegen emits the case index;
+  - every conforming `Allocate` and `Remap` returns a fresh block (MEM §3.1 contract item 1), which 09's
+    return-`noalias` row (B7) relies on.
 
 **Freestanding mode** (D-223):
 - Available: `std/core` and `std/fmt` (D-215: no function obtains memory except through a declared `in` slot), `std/mem` without `Page`, `Heap`, `FallibleHeap`
@@ -273,13 +281,13 @@ The repository check recounts these from the `Sel.` and `Mem.` columns above (re
 | Budget | Identities | Limit | Selectors or members |
 | --- | --- | --- | --- |
 | intrinsic identities | 25 | 25 | — |
-| intrinsic selectors | — | — | 129 |
+| intrinsic selectors | — | — | 142 |
 | lang-item identities | 20 | 20 | — |
 | lang-item members | — | — | 59 |
 
 In like units, Buk's compiler knew 72 MIR operators, each one operation, and dispatched further methods by spelling
-(10 §10.1). Zaken's 129 operation selectors are larger because they include SIMD (35), atomics (13) and reflection
-(38, **E**), none of which Buk had. The containers' share, which Buk carried in its compiler, is zero in Zaken.
+(10 §10.1). Zaken's 142 operation selectors are larger because they include SIMD (35), atomics (13) and reflection
+(51, **E**), none of which Buk had. The containers' share, which Buk carried in its compiler, is zero in Zaken.
 
 ## 4. Data structures: architecture and APIs
 
@@ -759,7 +767,7 @@ export func Main(args: str[], in alloc): int                     // called by th
 | 2 | `std/cli` | `@derive(cli.Args)` argument parsing, help text | M5 |
 | 2 | `std/encoding/json` | `json.Serialize`/`json.Deserialize` derivers, a streaming `Reader` over a caller buffer (`@noalloc`) and `Writer`, `json.Value[A]`, `json.Parse[A]` (MEM §7.9) | M5 |
 | 2 | `std/hash` | foldhash, SipHash-1-3, CRC32 (needed by `Map` and `compress`) | foldhash M4 (inside `collections`), module M5 |
-| 2 | `std/meta`, `std/build` | reflection types' methods, `quote` helpers, derive helpers, the build graph, `CImport` front | M5 (INT owns semantics) |
+| 2 | `std/meta`, `std/build` | The frozen 1.0 list of 08 §9.1 (D-182): the handles of §3.2, the queries, `meta.Arena` (the evaluation's `meta.EvalArena`, D-170), `meta.Freeze`, `meta.AllOf`/`AnyOf`, `meta.Collect`, `meta.Log`, `meta.Apply`, `meta.SizeOf`/`AlignOf`/`OffsetOf`; `quote` helpers; the build graph, `CImport` front | M4 subset (D-57), M5 (INT owns semantics) |
 | 3 | `std/net/http` | HTTP/1.1 client and server, `url` (no HTTP/2 and no TLS in 1.0, D-218) | M6 |
 | 3 | `std/crypto` | SHA-2, SHA-3, BLAKE3, HMAC, HKDF, ChaCha20-Poly1305, Ed25519, secure random, constant-time helpers; SHA-256 hardware kernels (§7.9). AES-GCM and X25519 move to the post-1.0 `tls` package | M6 |
 | 3 | `std/compress` | deflate and gzip (both directions), zstd decoding | M6 |
@@ -1091,7 +1099,7 @@ reason Rust's `sha2` asm feature exists.
 | DEL-STD-M4-2 | M4 | Std precompiled and shipped in the toolchain cache | T14 ≤ 20 ms; REQ-STD-5 |
 | DEL-STD-M4-3 | M4 | Flagship 1: bsum and wordfreq ported, with `FRICTION.md` | Output identical to Buk's bsum goldens; REQ-STD-26 and REQ-STD-30 measured and reported |
 | DEL-STD-M4-4 | M4 | The public `std/task` surface needed by layer 1 (`scope` support, `Mutex`, `Blocking`, `Check`, `Shield`, `Scratch`) over the runtime of [10-runtime](10-runtime.md)'s M4 deliverables | Concurrency corpus family green natively |
-| DEL-STD-M4-5 | M4 | The derivers for `Eq`, `Hash`, `Copy` and `Debug` in Std, over INT's M4 reflection and `quote` subset (D-57) | `derive/` corpus family green; layer-1 types use `@derive` only after it is |
+| DEL-STD-M4-5 | M4 | The derivers for `Eq`, `Hash`, `Ordered`, `Copy`, `Debug` and `Default` in Std, over INT's M4 reflection and `quote` subset (D-57, D-182). `Eq`, `Hash` and `Ordered` share the skip attribute `eq.Skip` (D-173); `Debug` uses `debug.Skip`. Both live in `std/core/eq` and `std/core/debug` | `derive/` corpus family green; layer-1 types use `@derive` only after it is |
 | DEL-STD-M4-6 | M4 | The graph flagship: a dependency-graph solver over 10⁶ nodes on `Pool`/`Handle` and `Arena` views, under load, with `FRICTION.md` (D-219) | Runs on four hosts; `Pool` stale-handle and arena-reset lattice cells green; REQ-MEM-20 reported |
 | DEL-STD-M4-7 | M4 | The zero-heap and freestanding flagships (DEL-MEM-M4-3) | REQ-MEM-3, REQ-MEM-4 |
 | DEL-STD-M5-1 | M5 | Layer 2: `task` (channels, `Select`, `RwLock`, `WaitGroup`, `Within`), `time` (Instant, Duration, clocks, dates), `net` (TCP, UDP, DNS, IP), `log`, `cli`, `encoding/json` | Flagship 2 serves 10K concurrent connections; JSON round trip through derive; the R11-9 acceptance programs (REQ-MEM-2) |

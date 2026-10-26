@@ -1,0 +1,179 @@
+| Codebase | lt structs | fits view struct | generic field | container of views | needs split (owns data) | split % | of which heap owner | of which other owned only |
+|---|---|---|---|---|---|---|---|---|
+| core | 91 | 86 | 3 | 0 | 2 | 2.2% | 0 | 2 |
+| alloc | 57 | 48 | 2 | 2 | 5 | 8.8% | 0 | 5 |
+| std | 107 | 94 | 0 | 3 | 10 | 9.3% | 5 | 5 |
+| syn | 33 | 23 | 0 | 4 | 6 | 18.2% | 1 | 5 |
+| clap | 13 | 11 | 1 | 0 | 1 | 7.7% | 0 | 1 |
+| ripgrep | 26 | 16 | 2 | 0 | 8 | 30.8% | 1 | 7 |
+| axum | 15 | 13 | 0 | 0 | 2 | 13.3% | 0 | 2 |
+| typst | 113 | 48 | 2 | 16 | 47 | 41.6% | 32 | 15 |
+| bevy | 325 | 245 | 7 | 11 | 62 | 19.1% | 22 | 40 |
+| total | 780 | 584 | 17 | 36 | 143 | 18.3% | 61 | 82 |
+
+| Role | lt structs | fits | generic | container of views | needs split | split % |
+|---|---|---|---|---|---|---|
+| iterator/cursor | 208 | 172 | 11 | 7 | 18 | 9% |
+| guard | 106 | 86 | 0 | 2 | 18 | 17% |
+| builder/formatter/adapter | 106 | 78 | 0 | 2 | 26 | 25% |
+| ecs-accessor | 84 | 74 | 0 | 1 | 9 | 11% |
+| context/state | 71 | 33 | 1 | 7 | 30 | 42% |
+| parser/lexer/view-over-input | 70 | 47 | 2 | 4 | 17 | 24% |
+| ir-node/record-over-input | 52 | 29 | 0 | 7 | 16 | 31% |
+| other | 33 | 27 | 1 | 1 | 4 | 12% |
+| raw-pointer/phantom-view | 19 | 18 | 0 | 0 | 1 | 5% |
+| event/result-record | 14 | 9 | 0 | 3 | 2 | 14% |
+| entry/handle-into-container | 12 | 8 | 1 | 2 | 1 | 8% |
+| error-with-borrow | 5 | 3 | 1 | 0 | 1 | 20% |
+== core 2
+   ('TaggedOption', 1, 'raw-pointer/phantom-view', ['pub Option<I::Reified>'])
+   ('DebugMap', 2, 'builder/formatter/adapter', ['PadAdapterState'])
+== alloc 5
+   ('Iter', 1, 'iterator/cursor', ['Option<NonNull<Node<T>>>', 'Option<NonNull<Node<T>>>'])
+   ('IterMut', 1, 'iterator/cursor', ['Option<NonNull<Node<T>>>', 'Option<NonNull<Node<T>>>'])
+   ('Cursor', 1, 'iterator/cursor', ['Option<NonNull<Node<T>>>'])
+   ('CursorMut', 1, 'iterator/cursor', ['Option<NonNull<Node<T>>>'])
+   ('SplitResult', 1, 'iterator/cursor', ['NodeRef<marker::Owned, K, V, NodeType>'])
+== std 10
+   ('Adapter', 1, 'builder/formatter/adapter', ['Result<()>'])
+   ('ProcThreadAttributeList', 1, 'guard', ['Box<[MaybeUninit<u8>]>'])
+   ('ProcThreadAttributeListBuilder', 1, 'builder/formatter/adapter', ['alloc::collections::BTreeMap<usize, ProcThreadAttributeValue>'])
+   ('AsyncPipe', 1, 'guard', ['Handle', 'Handle', 'Box<c::OVERLAPPED>'])
+   ('PrefixParser', 1, 'parser/lexer/view-over-input', ['[u8; LEN]'])
+   ('CompletionGuard', 1, 'guard', ['Primitive'])
+   ('WaiterQueue', 1, 'guard', ['StateAndQueue'])
+   ('Packet', 1, 'guard', ['Option<Arc<ScopeData>>', 'UnsafeCell<Option<Result<T>>>'])
+   ('JoinInner', 1, 'other', ['imp::Thread', 'Thread'])
+   ('Scope', 2, 'context/state', ['Arc<ScopeData>'])
+== syn 6
+   ('Parens', 1, 'builder/formatter/adapter', ['token::Paren'])
+   ('Braces', 1, 'builder/formatter/adapter', ['token::Brace'])
+   ('Brackets', 1, 'builder/formatter/adapter', ['token::Bracket'])
+   ('Group', 1, 'builder/formatter/adapter', ['token::Group'])
+   ('ParseNestedMeta', 1, 'ir-node/record-over-input', ['Path'])
+   ('ParseBuffer', 1, 'guard', ["Cell<Cursor<'static>>", 'Cell<Option<Rc<Cell<Unexpected>>>>'])
+== clap 1
+   ('Validator', 1, 'context/state', ['ChildGraph<Id>'])
+== ripgrep 8
+   ('Parser', 1, 'parser/lexer/view-over-input', ['Vec<usize>', 'Vec<Tokens>'])
+   ('JSONSink', 2, 'builder/formatter/adapter', ['Replacer<M>', 'Stats'])
+   ('End', 1, 'event/result-record', ['crate::stats::Stats'])
+   ('StandardSink', 2, 'builder/formatter/adapter', ['Replacer<M>', 'hyperlink::Interpolator', 'Option<Stats>'])
+   ('SummarySink', 2, 'builder/formatter/adapter', ['hyperlink::Interpolator', 'Option<Stats>'])
+   ('PrinterPath', 1, 'parser/lexer/view-over-input', ['OnceCell<Option<HyperlinkPath>>'])
+   ('LineIter', 1, 'iterator/cursor', ['LineStep'])
+   ('SinkContext', 1, 'builder/formatter/adapter', ['SinkContextKind'])
+== axum 2
+   ('Field', 1, 'ir-node/record-over-input', ["multer::Field<'static>"])
+   ('IncomingStream', 1, 'parser/lexer/view-over-input', ['L::Addr'])
+== typst 47
+   ('Vm', 1, 'context/state', ['Option<FlowEvent>'])
+   ('Writer', 1, 'builder/formatter/adapter', ['String'])
+   ('MathContext', 2, 'context/state', ['Vec<Content>', 'Option<EmbellishmentContext>'])
+   ('CssWriter', 1, 'builder/formatter/adapter', ['EcoString'])
+   ('CompletionContext', 1, 'context/state', ['Vec<Completion>', 'FxHashSet<u128>'])
+   ('WorldFiles', 1, 'ecs-accessor', ['HashMap<FileId, Source>'])
+   ('ProgressReader', 1, 'parser/lexer/view-over-input', ['Box<dyn Read>', 'Progress'])
+   ('CurveBuilder', 1, 'builder/formatter/adapter', ['Curve'])
+   ('StackLayouter', 1, 'context/state', ['Vec<StackItem>', 'Vec<Frame>'])
+   ('SingleChild', 1, 'ir-node/record-over-input', ['CachedCell<SourceResult<Frame>>'])
+   ('MultiChild', 1, 'ir-node/record-over-input', ['CachedCell<SourceResult<Fragment>>'])
+   ('MultiSpill', 2, 'ir-node/record-over-input', ['Vec<Abs>'])
+   ('PlacedChild', 1, 'ir-node/record-over-input', ['CachedCell<SourceResult<Frame>>'])
+   ('Composer', 4, 'context/state', ['Option<std::vec::IntoIter<Frame>>', 'Vec<Packed<FootnoteElem>>'])
+   ('Insertions', 2, 'ir-node/record-over-input', ['Vec<Frame>', 'Option<Frame>', 'Vec<Location>'])
+   ('Work', 2, 'context/state', ['EcoVec<Packed<FootnoteElem>>', 'Option<std::vec::IntoIter<Frame>>', 'Rc<FxHashSet<Location>>'])
+   ('Config', 1, 'context/state', ['ColumnConfig', 'FootnoteConfig', 'Option<LineNumberConfig>'])
+   ('GridLayouter', 1, 'context/state', ['Vec<Abs>', 'Vec<Vec<RowPiece>>', 'Vec<Rowspan>'])
+   ('CellMeasurementData', 1, 'parser/lexer/view-over-input', ['Vec<Abs>'])
+   ('Collector', 1, 'context/state', ['String', 'SpanMapper'])
+   ('Entry', 1, 'entry/handle-into-container', ['Cost'])
+   ('Preparation', 1, 'context/state', ['Vec<usize>', 'SpanMapper'])
+   ('ShapingContext', 1, 'context/state', ['Vec<ShapedGlyph>', 'Vec<FontInstance>', 'Vec<rustybuzz::Feature>'])
+   ('MathContext', 2, 'context/state', ['Vec<FontInstance>', 'MathRun'])
+   ('ShapingContext', 2, 'context/state', ['Vec<FontInstance>', 'Language', 'Vec<Glyph>'])
+   ('Scopes', 1, 'context/state', ['Scope', 'Vec<Scope>'])
+   ('SplitLocator', 1, 'iterator/cursor', ['FxHashMap<u128, usize>'])
+   ('LocatorLink', 1, 'context/state', ['OnceLock<Resolved>'])
+   ('TableItem', 1, 'ir-node/record-over-input', ['Option<Augment<Abs>>', 'LeftRightAlternator'])
+   ('CancelItem', 1, 'ir-node/record-over-input', ['FixedStroke', 'LooselySpanned<Smart<CancelAngle>>'])
+   ('TextItem', 1, 'parser/lexer/view-over-input', ['EcoString'])
+   ('AnchorGenerator', 1, 'builder/formatter/adapter', ['FxHashMap<Label, usize>'])
+   ('ThemedHighlighter', 1, 'builder/formatter/adapter', ['Vec<syntect::parsing::Scope>', 'Vec<Content>'])
+   ('GlyphPainter', 1, 'builder/formatter/adapter', ['ttf_parser::Transform', 'ttf_parser::Transform', 'Vec<ttf_parser::Transform>'])
+   ('FontResolver', 1, 'context/state', ['FxHashMap<usize, Option<fontdb::ID>>', 'FxHashMap<fontdb::ID, Font>', 'SipHasher13'])
+   ('ImageResolver', 1, 'context/state', ['Option<LoadError>'])
+   ('GlobalContext', 1, 'context/state', ['FxHashMap<FontInstance, krilla::text::Font>', 'FxHashMap<krilla::text::Font, FontInstance>', 'FxHashMap<krilla::image::Image, Span>'])
+   ('Resolver', 1, 'context/state', ['Option<NonZeroU16>', 'EcoVec<SourceDiagnostic>'])
+   ('TreeBuilder', 1, 'builder/formatter/adapter', ['Vec<GroupId>', 'Vec<Break>', 'Vec<Unfinished>'])
+   ('Verdict', 1, 'event/result-record', ['Styles'])
+   ('RegexMatch', 1, 'other', ['EcoString'])
+   ('State', 1, 'context/state', ['sk::Transform', 'sk::Transform'])
+   ('GradientSampler', 1, 'builder/formatter/adapter', ['sk::Transform'])
+   ('TilingSampler', 1, 'builder/formatter/adapter', ['sk::Transform'])
+   ('SVGRenderer', 1, 'builder/formatter/adapter', ['Deduplicator<Option<RenderedGlyph>>', 'Deduplicator<EcoString>', 'Deduplicator<(Gradient, Ratio)>'])
+   ('Lexer', 1, 'parser/lexer/view-over-input', ['Option<(EcoString, EcoVec<EcoString>)>'])
+   ('LinkedNode', 1, 'parser/lexer/view-over-input', ['Option<Rc<Self>>'])
+== bevy 62
+   ('AssetMutChangeNotifier', 1, 'guard', ['AssetId<A>'])
+   ('LoadContext', 1, 'context/state', ["AssetPath<'static>", 'HashSet<ErasedAssetIndex>', "HashMap<AssetPath<'static>, AssetHash>"])
+   ('NestedLoadBuilder', 2, 'builder/formatter/adapter', ['Option<MetaTransform>'])
+   ('LabeledSavedAsset', 1, 'other', ['UntypedHandle'])
+   ('SavedAssetBuilder', 1, 'builder/formatter/adapter', ['HashMap<UntypedAssetId, usize>', "AssetPath<'static>", 'AssetServer'])
+   ('TransactionLockedReader', 1, 'guard', ['RwLockReadGuardArc<()>'])
+   ('GuardedFile', 1, 'guard', ['File'])
+   ('LoadBuilder', 1, 'builder/formatter/adapter', ['Option<MetaTransform>', "Option<Box<dyn Send + Sync + 'static>>"])
+   ('SpannedToken', 1, 'parser/lexer/view-over-input', ['Token'])
+   ('ComponentTrace', 1, 'ir-node/record-over-input', ['HashMap<ComponentId, usize>', 'Vec<ComponentData>'])
+   ('BundleInserter', 1, 'ecs-accessor', ['ConstNonNull<BundleInfo>', 'ConstNonNull<ArchetypeAfterBundleInsert>', 'ArchetypeMoveType'])
+   ('BundleRemover', 1, 'ecs-accessor', ['ConstNonNull<BundleInfo>'])
+   ('BundleSpawner', 1, 'ecs-accessor', ['ConstNonNull<BundleInfo>'])
+   ('ComponentsRegistrator', 1, 'ecs-accessor', ['Vec<ComponentId>'])
+   ('DropGuard', 1, 'guard', ['RequiredComponents'])
+   ('BundleScratchSpace', 1, 'ir-node/record-over-input', ['Vec<ComponentId>'])
+   ('EntityClonerBuilder', 1, 'ecs-accessor', ['EntityClonerState'])
+   ('AllocEntitiesIterator', 1, 'iterator/cursor', ['AllocUniqueEntityIndexIterator'])
+   ('MessageParIter', 1, 'iterator/cursor', ['BatchingStrategy'])
+   ('MessageMutParIter', 1, 'iterator/cursor', ['BatchingStrategy'])
+   ('QueryBuilder', 1, 'ecs-accessor', ['FilteredAccess'])
+   ('QueryParIter', 2, 'iterator/cursor', ['BatchingStrategy'])
+   ('QueryContiguousParIter', 2, 'iterator/cursor', ['BatchingStrategy'])
+   ('QueryParManyIter', 2, 'iterator/cursor', ['Vec<E>', 'BatchingStrategy'])
+   ('QueryParManyUniqueIter', 2, 'iterator/cursor', ['UniqueEntityEquivalentVec<E>', 'BatchingStrategy'])
+   ('DescendantIter', 2, 'iterator/cursor', ['VecDeque<Entity>'])
+   ('DescendantDepthFirstIter', 2, 'iterator/cursor', ['SmallVec<[Entity; 8]>'])
+   ('Context', 3, 'context/state', ['ErrorHandler'])
+   ('TarjanScc', 1, 'iterator/cursor', ['Vec<NodeData<N, Neighbors>>', 'Vec<N>', 'Vec<(N, bool)>'])
+   ('QueryLens', 1, 'ecs-accessor', ['QueryState<Q, F>'])
+   ('ParamSet', 2, 'ecs-accessor', ['SystemMeta'])
+   ('DynSystemParam', 2, 'context/state', ['SystemMeta'])
+   ('GridBuilder3d', 1, 'guard', ['UVec3'])
+   ('RoundedRectBuilder', 1, 'guard', ['RoundedBoxConfig'])
+   ('RoundedCuboidBuilder', 1, 'guard', ['RoundedBoxConfig'])
+   ('TextureAtlasBuilder', 1, 'parser/lexer/view-over-input', ['TextureFormat'])
+   ('Walk', 1, 'iterator/cursor', ['Vec<FieldEntry>'])
+   ('MikktspaceGeometryHelper', 1, 'builder/formatter/adapter', ['Vec<[f32; 4]>'])
+   ('RenderMeshQueueData', 1, 'parser/lexer/view-over-input', ['Option<RenderLayers>'])
+   ('ReflectMeta', 1, 'ir-node/record-over-input', ['ContainerAttributes', 'Path', 'crate::documentation::Documentation'])
+   ('ReflectStruct', 1, 'ir-node/record-over-input', ['Option<SerializationDataDef>'])
+   ('StructField', 1, 'ir-node/record-over-input', ['FieldAttributes', 'crate::documentation::Documentation'])
+   ('EnumVariant', 1, 'ir-node/record-over-input', ['FieldAttributes', 'crate::documentation::Documentation'])
+   ('RemoteAssertionData', 1, 'parser/lexer/view-over-input', ['Member'])
+   ('WhereClauseOptions', 2, 'context/state', ['IndexSet<Type>'])
+   ('AccessError', 1, 'error-with-borrow', ['AccessErrorKind'])
+   ('SchemaField', 1, 'ir-node/record-over-input', ['Option<SchemaAnnotations>'])
+   ('AllocationStage', 1, 'guard', ['HashMap<SlabId<I>, SlabToReallocate>', 'HashSet<SlabId<I>>'])
+   ('PassSpanGuard', 1, 'guard', ["Cow<'static, str>"])
+   ('RenderContext', 2, 'context/state', ['SystemName'])
+   ('TrackedRenderPass', 1, 'other', ['DrawState'])
+   ('BufferSlice', 1, 'parser/lexer/view-over-input', ['BufferId'])
+   ('BsnCodegenCtx', 1, 'context/state', ['ExprTuple', 'Vec<syn::Error>', 'Vec<TokenStream>'])
+   ('SweepLine', 1, 'parser/lexer/view-over-input', ['BTreeMap<Segment, SegmentOrder>'])
+   ('ThreadExecutor', 1, 'context/state', ['ThreadId'])
+   ('DelayedCommands', 2, 'guard', ['HashMap<Duration, CommandQueue>'])
+   ('MeasureArgs', 1, 'parser/lexer/view-over-input', ['AvailableSpace', 'AvailableSpace'])
+   ('UiLayoutTree', 3, 'context/state', ['ViewportLayoutState', 'Vec<NodeId>'])
+   ('BufferedReceiver', 1, 'parser/lexer/view-over-input', ['Receiver<Vec<T>>'])
+   ('RecycledVec', 1, 'guard', ['Option<Vec<T>>'])
+   ('BufferedSender', 1, 'guard', ['Option<Vec<T>>', 'Sender<Vec<T>>'])
+   ('DynamicWorldBuilder', 1, 'builder/formatter/adapter', ['BTreeMap<ComponentId, Box<dyn PartialReflect>>', 'BTreeMap<Entity, DynamicEntity>', 'WorldFilter'])

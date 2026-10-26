@@ -1,0 +1,449 @@
+{
+ "summary": {
+  "label": "clap",
+  "loc": 31426,
+  "structs": 72,
+  "enums": 22,
+  "unions": 0,
+  "with_lt": 14,
+  "lt1": 12,
+  "lt2p": 2,
+  "struct_with_lt": 13,
+  "enum_with_lt": 1,
+  "lt_phantom": 0,
+  "lt_struct_mixed": 0,
+  "lt_struct_generic_only": 1,
+  "lt_struct_pure": 12,
+  "mixed_by_role": {},
+  "struct_by_role": {
+   "builder/formatter/adapter": 3,
+   "parser/lexer/view-over-input": 3,
+   "context/state": 1,
+   "entry/handle-into-container": 2,
+   "iterator/cursor": 4
+  },
+  "lt2p_bounded": 0,
+  "lt2p_mixed": 0,
+  "lt_with_mut_ref": 3,
+  "roles": {
+   "builder/formatter/adapter": 3,
+   "parser/lexer/view-over-input": 3,
+   "context/state": 1,
+   "entry/handle-into-container": 3,
+   "iterator/cursor": 4
+  },
+  "roles_2p": {
+   "builder/formatter/adapter": 1,
+   "iterator/cursor": 1
+  },
+  "static_str_fields": 3,
+  "static_slice_fields": 0,
+  "static_other_fields": 2,
+  "static_typearg_fields": 1,
+  "tuple_multi_lt": 0,
+  "structs_with_static_ref": 5,
+  "rc_shared": 0,
+  "weak": 0,
+  "rawptr_owned": 0,
+  "nonnull_owned": 0,
+  "dynfn_owned": 0,
+  "dynfn_borrowing": 0,
+  "rawptr_in_lt": 0,
+  "selfref": {},
+  "fns": 1134,
+  "fns_ret_borrow": 200,
+  "methods_ret_borrow": 193,
+  "methods_ret_from_other": 1,
+  "free_ret_borrow": 7,
+  "free_ret_noref_input": 4,
+  "free_ret_one_ref": 3,
+  "elide_fail_union": 0,
+  "elide_fail_single": 0,
+  "elide_fail_other": 0
+ },
+ "examples": {
+  "lt2p": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\output\\help_template.rs",
+    26,
+    "AutoHelp",
+    "<'cmd, 'writer>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_lex-1.1.0/src\\ext.rs",
+    247,
+    "Split",
+    "<'s, 'n>",
+    "iterator/cursor"
+   ]
+  ],
+  "lt1_sample": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\output\\usage.rs",
+    19,
+    "Usage",
+    "<'cmd>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\output\\textwrap\\wrap_algorithms.rs",
+    3,
+    "LineWrapper",
+    "<'w>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\parser\\parser.rs",
+    23,
+    "Parser",
+    "<'cmd>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\parser\\validator.rs",
+    13,
+    "Validator",
+    "<'cmd>",
+    "context/state"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\escape.rs",
+    4,
+    "Escape",
+    "<'s>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\flat_map.rs",
+    150,
+    "Entry",
+    "<'a, K, V>",
+    "entry/handle-into-container"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\flat_map.rs",
+    179,
+    "VacantEntry",
+    "<'a, K, V>",
+    "entry/handle-into-container"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\flat_map.rs",
+    184,
+    "OccupiedEntry",
+    "<'a, K, V>",
+    "entry/handle-into-container"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\flat_map.rs",
+    189,
+    "Iter",
+    "<'a, K, V>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\flat_map.rs",
+    225,
+    "IterMut",
+    "<'a, K, V>",
+    "iterator/cursor"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_lex-1.1.0/src\\lib.rs",
+    287,
+    "ParsedArg",
+    "<'s>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_lex-1.1.0/src\\lib.rs",
+    398,
+    "ShortFlags",
+    "<'s>",
+    "iterator/cursor"
+   ]
+  ],
+  "mixed": [],
+  "allt": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\output\\help_template.rs",
+    26,
+    "AutoHelp",
+    2,
+    "builder/formatter/adapter",
+    [
+     "HelpTemplate<'cmd, 'writer>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\output\\usage.rs",
+    19,
+    "Usage",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'cmd Command",
+     "&'cmd Styles",
+     "Option<&'cmd ChildGraph<Id>>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\output\\textwrap\\wrap_algorithms.rs",
+    3,
+    "LineWrapper",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "usize",
+     "usize",
+     "Option<&'w str>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\parser\\parser.rs",
+    23,
+    "Parser",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "&'cmd mut Command",
+     "Cell<usize>",
+     "Option<usize>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\parser\\validator.rs",
+    13,
+    "Validator",
+    1,
+    "context/state",
+    [
+     "&'cmd Command",
+     "ChildGraph<Id>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\escape.rs",
+    4,
+    "Escape",
+    1,
+    "builder/formatter/adapter",
+    [
+     "pub(crate) &'s str"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\flat_map.rs",
+    150,
+    "Entry",
+    1,
+    "entry/handle-into-container",
+    [
+     "Vacant(VacantEntry<'a, K, V>), Occupied(OccupiedEntry<'a, K, V>),"
+    ],
+    "enum"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\flat_map.rs",
+    179,
+    "VacantEntry",
+    1,
+    "entry/handle-into-container",
+    [
+     "&'a mut FlatMap<K, V>",
+     "K"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\flat_map.rs",
+    184,
+    "OccupiedEntry",
+    1,
+    "entry/handle-into-container",
+    [
+     "&'a mut FlatMap<K, V>",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\flat_map.rs",
+    189,
+    "Iter",
+    1,
+    "iterator/cursor",
+    [
+     "std::slice::Iter<'a, K>",
+     "std::slice::Iter<'a, V>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\flat_map.rs",
+    225,
+    "IterMut",
+    1,
+    "iterator/cursor",
+    [
+     "std::slice::IterMut<'a, K>",
+     "std::slice::IterMut<'a, V>"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_lex-1.1.0/src\\ext.rs",
+    247,
+    "Split",
+    2,
+    "iterator/cursor",
+    [
+     "Option<&'s OsStr>",
+     "&'n str"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_lex-1.1.0/src\\lib.rs",
+    287,
+    "ParsedArg",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "&'s OsStr"
+    ],
+    "struct"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_lex-1.1.0/src\\lib.rs",
+    398,
+    "ShortFlags",
+    1,
+    "iterator/cursor",
+    [
+     "&'s OsStr",
+     "std::str::CharIndices<'s>",
+     "Option<&'s OsStr>"
+    ],
+    "struct"
+   ]
+  ],
+  "copy_names": [
+   "AnyValueId",
+   "AppFlags",
+   "AppSettings",
+   "ArgFlags",
+   "ArgSettings",
+   "BoolValueParser",
+   "BoolishValueParser",
+   "ColorChoice",
+   "ContextKind",
+   "ErrorKind",
+   "FalseyValueParser",
+   "Identifier",
+   "MaxTermWidth",
+   "NonEmptyStringValueParser",
+   "OsStringValueParser",
+   "PathBufValueParser",
+   "RangedI64ValueParser",
+   "RangedU64ValueParser",
+   "Resettable",
+   "Stream",
+   "StringValueParser",
+   "TermWidth",
+   "ValueHint",
+   "ValueRange",
+   "ValueSource"
+  ],
+  "one_ref": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\output\\textwrap\\word_separators.rs",
+    1,
+    "find_words_ascii_space",
+    "line: &str",
+    "impl Iterator<Item = &'_ str> + '_"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_lex-1.1.0/src\\ext.rs",
+    275,
+    "split_at",
+    "os: &OsStr, index: usize",
+    "(&OsStr, &OsStr)"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_lex-1.1.0/src\\lib.rs",
+    479,
+    "split_nonutf8_once",
+    "b: &OsStr",
+    "(&str, Option<&OsStr>)"
+   ]
+  ],
+  "static": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\builder\\str.rs",
+    239,
+    "Inner",
+    "Static(&'static str), Owned(Box<str>),"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\builder\\str.rs",
+    276,
+    "Inner",
+    "pub(crate) &'static str"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\util\\any_value.rs",
+    41,
+    "AnyValueId",
+    "&'static str"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\builder\\os_str.rs",
+    257,
+    "Inner",
+    "Static(&'static std::ffi::OsStr), Owned(Box<std::ffi::OsStr>),"
+   ],
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\builder\\os_str.rs",
+    291,
+    "Inner",
+    "&'static std::ffi::OsStr"
+   ]
+  ],
+  "static_typearg": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\error\\mod.rs",
+    65,
+    "ErrorInner",
+    "Option<Cow<'static, str>>"
+   ]
+  ],
+  "tuple_multi_lt": [],
+  "rc": [],
+  "weak": [],
+  "rawptr": [],
+  "dynfn_owned": [],
+  "dynfn_borrowing": [],
+  "selfref": [],
+  "m_ret_from_other": [
+   [
+    "C:/Users/k3nig/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.6/src\\output\\textwrap\\wrap_algorithms.rs",
+    24,
+    "wrap",
+    "&mut self, mut words: Vec<&'w str>",
+    "Vec<&'w str>"
+   ]
+  ],
+  "elide_union": [],
+  "elide_single": [],
+  "elide_other": []
+ }
+}

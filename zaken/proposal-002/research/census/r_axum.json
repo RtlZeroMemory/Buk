@@ -1,0 +1,553 @@
+{
+ "summary": {
+  "label": "axum",
+  "loc": 35053,
+  "structs": 201,
+  "enums": 46,
+  "unions": 0,
+  "with_lt": 16,
+  "lt1": 16,
+  "lt2p": 0,
+  "struct_with_lt": 15,
+  "enum_with_lt": 1,
+  "lt_phantom": 0,
+  "lt_struct_mixed": 1,
+  "lt_struct_generic_only": 0,
+  "lt_struct_pure": 14,
+  "mixed_by_role": {
+   "iterator/cursor": 1
+  },
+  "struct_by_role": {
+   "ir-node/record-over-input": 1,
+   "parser/lexer/view-over-input": 3,
+   "builder/formatter/adapter": 8,
+   "iterator/cursor": 3
+  },
+  "lt2p_bounded": 0,
+  "lt2p_mixed": 0,
+  "lt_with_mut_ref": 2,
+  "roles": {
+   "ir-node/record-over-input": 1,
+   "parser/lexer/view-over-input": 3,
+   "builder/formatter/adapter": 8,
+   "other": 1,
+   "iterator/cursor": 3
+  },
+  "roles_2p": {},
+  "static_str_fields": 1,
+  "static_slice_fields": 0,
+  "static_other_fields": 1,
+  "static_typearg_fields": 9,
+  "tuple_multi_lt": 0,
+  "structs_with_static_ref": 2,
+  "rc_shared": 2,
+  "weak": 0,
+  "rawptr_owned": 1,
+  "nonnull_owned": 0,
+  "dynfn_owned": 0,
+  "dynfn_borrowing": 0,
+  "rawptr_in_lt": 0,
+  "selfref": {},
+  "fns": 950,
+  "fns_ret_borrow": 71,
+  "methods_ret_borrow": 64,
+  "methods_ret_from_other": 0,
+  "free_ret_borrow": 7,
+  "free_ret_noref_input": 1,
+  "free_ret_one_ref": 6,
+  "elide_fail_union": 0,
+  "elide_fail_single": 0,
+  "elide_fail_other": 0
+ },
+ "examples": {
+  "lt2p": [],
+  "lt1_sample": [
+   [
+    "src/axum\\axum\\src\\extract\\multipart.rs",
+    127,
+    "Field",
+    "<'a>",
+    "ir-node/record-over-input"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    45,
+    "PathDeserializer",
+    "<'de>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    232,
+    "MapDeserializer",
+    "<'de>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    270,
+    "KeyDeserializer",
+    "<'de>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    339,
+    "ValueDeserializer",
+    "<'de>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    441,
+    "PairDeserializer",
+    "<'de>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    546,
+    "EnumDeserializer",
+    "<'de>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    606,
+    "SeqDeserializer",
+    "<'de>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    633,
+    "KeyOrIdx",
+    "<'de>",
+    "other"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\mod.rs",
+    543,
+    "RawPathParamsIter",
+    "<'a>",
+    "iterator/cursor"
+   ],
+   [
+    "src/axum\\axum\\src\\response\\sse.rs",
+    332,
+    "JsonWriter",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/axum\\axum\\src\\serve\\mod.rs",
+    901,
+    "IncomingStream",
+    "<'a, L>",
+    "parser/lexer/view-over-input"
+   ],
+   [
+    "src/axum\\axum\\src\\test_helpers\\tracing_helpers.rs",
+    113,
+    "Writer",
+    "<'a>",
+    "builder/formatter/adapter"
+   ],
+   [
+    "src/axum\\axum-extra\\src\\extract\\cookie\\private.rs",
+    288,
+    "PrivateCookieJarIter",
+    "<'a, K>",
+    "iterator/cursor"
+   ],
+   [
+    "src/axum\\axum-extra\\src\\extract\\cookie\\signed.rs",
+    306,
+    "SignedCookieJarIter",
+    "<'a, K>",
+    "iterator/cursor"
+   ],
+   [
+    "src/axum\\axum-extra\\src\\response\\content_disposition.rs",
+    8,
+    "EscapedQuotedString",
+    "<'a>",
+    "builder/formatter/adapter"
+   ]
+  ],
+  "mixed": [
+   [
+    "src/axum\\axum\\src\\extract\\path\\mod.rs",
+    543,
+    "RawPathParamsIter",
+    1,
+    "iterator/cursor",
+    [
+     "std::slice::Iter<'a, (Arc<str>, PercentDecodedStr)>"
+    ]
+   ]
+  ],
+  "allt": [
+   [
+    "src/axum\\axum\\src\\extract\\multipart.rs",
+    127,
+    "Field",
+    1,
+    "ir-node/record-over-input",
+    [
+     "multer::Field<'static>",
+     "&'a mut Multipart"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    45,
+    "PathDeserializer",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "&'de [(Arc<str>, PercentDecodedStr)]"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    232,
+    "MapDeserializer",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'de [(Arc<str>, PercentDecodedStr)]",
+     "Option<KeyOrIdx<'de>>",
+     "Option<&'de PercentDecodedStr>"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    270,
+    "KeyDeserializer",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'de str"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    339,
+    "ValueDeserializer",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "Option<KeyOrIdx<'de>>",
+     "&'de PercentDecodedStr"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    441,
+    "PairDeserializer",
+    1,
+    "builder/formatter/adapter",
+    [
+     "Option<KeyOrIdx<'de>>",
+     "Option<&'de PercentDecodedStr>"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    546,
+    "EnumDeserializer",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'de str"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    606,
+    "SeqDeserializer",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'de [(Arc<str>, PercentDecodedStr)]",
+     "usize"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\de.rs",
+    633,
+    "KeyOrIdx",
+    1,
+    "other",
+    [
+     "Key(&'de str), Idx { idx: usize, key: &'de str },"
+    ],
+    "enum"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\mod.rs",
+    543,
+    "RawPathParamsIter",
+    1,
+    "iterator/cursor",
+    [
+     "std::slice::Iter<'a, (Arc<str>, PercentDecodedStr)>"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum\\src\\response\\sse.rs",
+    332,
+    "JsonWriter",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a mut EventDataWriter"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum\\src\\serve\\mod.rs",
+    901,
+    "IncomingStream",
+    1,
+    "parser/lexer/view-over-input",
+    [
+     "&'a TokioIo<L::Io>",
+     "L::Addr"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum\\src\\test_helpers\\tracing_helpers.rs",
+    113,
+    "Writer",
+    1,
+    "builder/formatter/adapter",
+    [
+     "&'a TestMakeWriter"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum-extra\\src\\extract\\cookie\\private.rs",
+    288,
+    "PrivateCookieJarIter",
+    1,
+    "iterator/cursor",
+    [
+     "&'a PrivateCookieJar<K>",
+     "cookie::Iter<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum-extra\\src\\extract\\cookie\\signed.rs",
+    306,
+    "SignedCookieJarIter",
+    1,
+    "iterator/cursor",
+    [
+     "&'a SignedCookieJar<K>",
+     "cookie::Iter<'a>"
+    ],
+    "struct"
+   ],
+   [
+    "src/axum\\axum-extra\\src\\response\\content_disposition.rs",
+    8,
+    "EscapedQuotedString",
+    1,
+    "builder/formatter/adapter",
+    [
+     "pub &'a str"
+    ],
+    "struct"
+   ]
+  ],
+  "copy_names": [
+   "AddExtension",
+   "AppendHeaders",
+   "ConnectInfo",
+   "DefaultBodyLimit",
+   "DefaultBodyLimitKind",
+   "DefaultBodyLimitService",
+   "EventFlags",
+   "Extension",
+   "ForceStatusCode",
+   "Form",
+   "Html",
+   "IntoResponseFailed",
+   "Json",
+   "MethodFilter",
+   "MockConnectInfo",
+   "NoContent",
+   "NotFound",
+   "OptionalQuery",
+   "Position",
+   "Protobuf",
+   "Query",
+   "RouteId",
+   "State",
+   "Trait",
+   "TypedHeader",
+   "ViaParts",
+   "ViaRequest",
+   "WithQueryParams"
+  ],
+  "one_ref": [
+   [
+    "src/axum\\axum\\src\\extract\\multipart.rs",
+    336,
+    "content_type_str",
+    "headers: &HeaderMap",
+    "Option<&str>"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\inner_path.rs",
+    179,
+    "get_inner_params",
+    "parts: &Parts",
+    "Result<&[(Arc<str>, PercentDecodedStr)], InnerPathRejection>"
+   ],
+   [
+    "src/axum\\axum\\src\\extract\\path\\mod.rs",
+    596,
+    "get_params",
+    "parts: &Parts",
+    "Result<&[(Arc<str>, PercentDecodedStr)], PathRejection>"
+   ],
+   [
+    "src/axum\\axum\\src\\routing\\strip_prefix.rs",
+    133,
+    "segments",
+    "s: &str",
+    "impl Iterator<Item = &str>"
+   ],
+   [
+    "src/axum\\axum\\src\\routing\\strip_prefix.rs",
+    171,
+    "capture_prefix_suffix",
+    "segment: &str",
+    "Option<(&str, &str)>"
+   ],
+   [
+    "src/axum\\axum-extra\\src\\extract\\cookie\\mod.rs",
+    115,
+    "cookies_from_request",
+    "headers: &HeaderMap",
+    "impl Iterator<Item = Cookie<'static>> + '_"
+   ]
+  ],
+  "static": [
+   [
+    "src/axum\\axum\\src\\extract\\path\\mod.rs",
+    267,
+    "ErrorKind",
+    "WrongNumberOfParameters { got: usize, expected: usize, }, ParseErrorAtKey { key: String, value: Stri"
+   ],
+   [
+    "src/axum\\axum-extra\\src\\typed_header.rs",
+    133,
+    "TypedHeaderRejection",
+    "&'static http::header::HeaderName"
+   ]
+  ],
+  "static_typearg": [
+   [
+    "src/axum\\axum\\src\\extract\\multipart.rs",
+    62,
+    "Multipart",
+    "multer::Multipart<'static>"
+   ],
+   [
+    "src/axum\\axum\\src\\middleware\\from_extractor.rs",
+    249,
+    "State",
+    "Extracting { future: BoxFuture<'static, (Request<B>, Result<E, E::Rejection>)>, }, Call { #[pin] fut"
+   ],
+   [
+    "src/axum\\axum\\src\\middleware\\from_fn.rs",
+    367,
+    "ResponseFuture",
+    "BoxFuture<'static, Response>"
+   ],
+   [
+    "src/axum\\axum\\src\\middleware\\map_request.rs",
+    337,
+    "ResponseFuture",
+    "BoxFuture<'static, Response>"
+   ],
+   [
+    "src/axum\\axum\\src\\middleware\\map_response.rs",
+    325,
+    "ResponseFuture",
+    "BoxFuture<'static, Response>"
+   ],
+   [
+    "src/axum\\axum\\src\\serve\\mod.rs",
+    933,
+    "ServeFuture",
+    "pub(super) futures_core::future::BoxFuture<'static, T>"
+   ],
+   [
+    "src/axum\\axum-extra\\src\\json_lines.rs",
+    69,
+    "Inner",
+    "Response { #[pin] stream: S, }, Extractor { #[pin] stream: BoxStream<'static, Result<S, axum_core::E"
+   ],
+   [
+    "src/axum\\axum-extra\\src\\extract\\multipart.rs",
+    88,
+    "Multipart",
+    "multer::Multipart<'static>"
+   ],
+   [
+    "src/axum\\axum-extra\\src\\extract\\multipart.rs",
+    134,
+    "Field",
+    "multer::Field<'static>"
+   ]
+  ],
+  "tuple_multi_lt": [],
+  "rc": [
+   [
+    "src/axum\\axum\\src\\test_helpers\\tracing_helpers.rs",
+    88,
+    "TestMakeWriter",
+    "Arc<Mutex<Option<Vec<u8>>>>"
+   ],
+   [
+    "src/axum\\axum\\src\\test_helpers\\tracing_helpers.rs",
+    132,
+    "Handle",
+    "Arc<Mutex<Option<Vec<u8>>>>"
+   ]
+  ],
+  "weak": [],
+  "rawptr": [
+   [
+    "src/axum\\axum\\src\\test_helpers\\mod.rs",
+    19,
+    "NotSendSync",
+    "*const ()"
+   ]
+  ],
+  "dynfn_owned": [],
+  "dynfn_borrowing": [],
+  "selfref": [],
+  "m_ret_from_other": [],
+  "elide_union": [],
+  "elide_single": [],
+  "elide_other": []
+ }
+}
