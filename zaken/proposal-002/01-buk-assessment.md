@@ -89,7 +89,7 @@ The full inventory is `research/01-buk-language.md` §1.2.
 | **One Iterator protocol** with `for` and `try for` | One loop story; failure composes as sets | `lib/Std.Kernel/src/kernel.buk:191-247` |
 | **Name-first declarations, word operators, value `if`, exhaustive `match`** | Regular and readable, and already implemented | ledger rows `lang.name-first-declarations`, `lang.value-control` |
 | **Reasoned `unsafe "reason" { }`** | Machine-readable justification at every unsafe site | 300 run files use it |
-| **The `.bki` idea**: one content-addressed interface with separate identities (contract, body, codegen, tooling) | Early cutoff took a Kernel edit followed by a bsum build from 9.94 s to 0.82 s (host) | `roadmap/assessments/perf-parallel-001/gate.md:129-130` |
+| **The `.bki` idea**: one content-addressed interface with separate identities (contract, body, codegen, tooling) | With early cutoff, a Kernel edit followed by a bsum build went from 9.94 s to 2.77 s on the CLI, and to 0.82 s through the compile host | `roadmap/assessments/perf-parallel-001/gate.md:129-130` |
 | **Structured JSON diagnostics** with stable IDs, spans and machine-applicable fixes | The right foundation for agents | `src/Buk.Compiler/Program.fs:72-196` |
 | **Engineering practice**: phase-typed sealed IRs, the header-driven corpus format, fail-closed budgets, the greenfield rule, structural fingerprints, the partition object cache, honest measured gates | Each paid for itself | research/02 §9 |
 
@@ -168,7 +168,7 @@ Each example is quoted or measured; the interpretation is labelled.
      default reading with an exception and a "rule 3" refusal (`borrowing.md:202-227`),
      and four TEMPLATE rules (`:147-164`).
    - Four atoms are produced by nothing; `generation_bound` is "accepted vacuously"
-     (audit `10-diagnosis.md:148-149`).
+     (audit `10-diagnosis.md:156`).
    - It grew by five atoms or readings in four weeks (`:160-163`).
    - Std writes four fact lists in total.
 3. **Five dispositions for every fallible Take.** Returned, Transferred,
@@ -180,10 +180,13 @@ Each example is quoted or measured; the interpretation is labelled.
    a compiler-synthesized `@default_noop` witness, a lexical `using`
    insertion and value-specific proofs for `must_drop` callables (`:218-268`).
    It is threaded through generic Std code (`kernel.buk:240`).
-5. **Type-parameter explosion in the iterator library.** `MapIterator[I, Item,
-   CallbackError, Error]` carries four type parameters and two `From`
-   constraints (`kernel.buk:274-279`, September analysis §2.8). Typed failure
-   composes through `From` edges rather than through inference.
+5. **Type-parameter explosion in the iterator library (historical).** The
+   September analysis (§2.8) recorded `MapIterator[I, Item, CallbackError,
+   Error]` with four type parameters and two `From` bounds: typed failure
+   composed through `From` edges. ERROR-COMPOSE-001 has since reduced it to
+   `MapIterator[I, Item, CallbackError]` with `type Error = I.Error |
+   CallbackError` (`lib/Std.Kernel/src/kernel.buk:249`). That structural
+   failure set is the form Zaken keeps.
 6. **Advanced type features came before basic ones.**
    - Higher-kinded types (`F[_]`) and specialization are "validated" in the
      ledger (`status/language-capabilities.json:28-29`). Two run files use `[_]`.
@@ -204,7 +207,7 @@ Each example is quoted or measured; the interpretation is labelled.
      Shared, Weak, Range and Process (`src/Buk.Mir/MirModel.fs:32-110`).
    - `GetDisjointMut` is special-cased in 136 places across 40 files.
    - Methods are still dispatched by spelling in places
-     (`ForeignExpressionBinding.fs:246-263`, `BodyBinding.fs:5139,5848,7064`).
+     (`ForeignExpressionBinding.fs:246-263`, `Binding/BodyBinding.fs:5139,5848,7064`).
    - Adding one intrinsic touches 11–19 files (`roadmap/stdlib-rewrite-plan.md:56-64`).
 10. **Verification became a second implementation.**
     - HIR is checked at ≈4.9 lines per production line.
@@ -217,7 +220,7 @@ Each example is quoted or measured; the interpretation is labelled.
     - Normative text cites decision IDs (EL1, BA11, RE1, FN3, CONFREF1,
       TEMPLATE-*, FAIL-EXIT1, NORETURN-CEIL1) within 200 lines of `borrowing.md`.
     - No sentence in `language/*.md` states the soundness promise
-      (`10-diagnosis.md:147-151`).
+      (`10-diagnosis.md:154`).
     - The pre-`try` rule survives in four documents, including `AI.md:75`, though
       the compiler now rejects code written that way (SEM416).
 12. **Evidence outgrew the code.**
@@ -243,7 +246,7 @@ attack it at the right level.
 | 9 | Slow inner loop: 95.6 s compiler self-build, S3 24 min, full suite 37–38 min, ≈1.3 s .NET startup and JIT per compile | implementation language and tooling | A natively compiled compiler; loop budgets enforced as gates |
 | 10 | Std inside the compiler and written against a moving language | sequencing and architecture | A fixed budget of compiler intrinsics; Std written against frozen milestones |
 | 11 | Deterministic work-budget replay as a caching invariant | self-imposed architecture | Budgets bound input size; caches need not replay work |
-| 12 | Monolithic files (`BodyBinding.fs` 13,340 lines) plus F# file order plus agent context limits | implementation language and process | Size limits without allowlists; a language without file-order constraints |
+| 12 | Monolithic files (`Binding/BodyBinding.fs` 13,340 lines) plus F# file order plus agent context limits | implementation language and process | Size limits without allowlists; a language without file-order constraints |
 
 Two findings cut against the easy reading, and the proposal respects both:
 - **The core semantics were judged correct twice.** The boundary algebra and the
@@ -251,7 +254,7 @@ Two findings cut against the easy reading, and the proposal respects both:
   were wrong. They were too many, too inferred and too entangled.
 - **Reviews were costly but were the only effective defect finder.** Reviewers
   found 11 of the 22 defects, writers the other 11, and test layers found none
-  (audit `10-diagnosis.md:101-102`). Zaken does not remove review; it adds the
+  (audit `10-diagnosis.md:107`). Zaken does not remove review; it adds the
   generators that would have found those defects first.
 
 ## 1.5 Where Buk took too much from Rust
@@ -262,11 +265,11 @@ It inherited Rust's *ambitions*, and with them Rust's hardest problems:
 | Rust idea | Buk's version | Cost in Buk | Zaken |
 | --- | --- | --- | --- |
 | Lifetimes as first-class, fully general borrows | Lifetime-free, but every view anywhere, with inferred relations at every boundary | The 12-atom algebra; 33.5K lines of borrow code; 22 wrong-code defects | Views are restricted: declared at boundaries, one dependency per view value ([04-memory](04-memory.md)) |
-| `Send`/`Sync` auto traits | Six crossing facts (Send, Share, Sync, ThreadLocal, NoSuspend, NoSend) | Partial after months (`language/concurrency.md:15-30`) | One inferred type property, `local` ([07-concurrency](07-concurrency.md)) |
+| `Send`/`Sync` auto traits | Six crossing facts (Send, Share, Sync, ThreadLocal, NoSuspend, NoSend) | Partial after months (`language/concurrency.md:15-30`) | One type property, `local`, declared on exported types ([07-concurrency](07-concurrency.md)) |
 | `impl Trait for`, coherence, `where` clauses | `conform … to`, `requires`, HKT, specialization | Validated features with almost no users | Interfaces with explicit conformance, no HKT, no specialization ([06-types](06-types.md)) |
 | `Drop` plus linear types (Austral, Vale) | MustDrop, `@cleanup`, Finish, five dispositions, Discharge | Rows 3, 4, 6 and 9 of the interaction table | Destructors on every exit plus `@must_finish` types, with no per-edge proof vocabulary ([04-memory](04-memory.md) §4.2) |
 | `async fn` with zero-cost futures | Inferred execution classes, explicit `await`, Operation, DrainSet, Select, Supervisor | Eight-sprint runtime plan; cancellation rules inside ownership | Stackful tasks, structured scopes, no `await` ([07-concurrency](07-concurrency.md)) |
-| `match` arms with `=>`, `\|x\|` closures, `[T; N]` arrays | Same | Syntax that reads like Rust | Zaken syntax drawn from Go, Zig and C#, with `(x) => …` lambdas ([03-language](03-language.md)) |
+| `\|x\|` closures, `[T; N]` arrays | Same | Syntax that reads like Rust | Zaken syntax drawn from Go, Zig and C#, with `(x) => …` lambdas and `[N]T` arrays. Zaken keeps `match … { .X => … }`, which C# switch expressions share ([03-language](03-language.md) §3.12) |
 | Procedural macros and token streams (rejected) replaced by semantic Meta | A typed meta system with four authority profiles and Eras 2–4 | Designed for months, mostly unbuilt | One compile-time language with typed reflection, delivered early ([08-metaprogramming](08-metaprogramming.md)) |
 
 Some Rust influence was good and stays: exhaustive sum types, `Option`-style
@@ -297,7 +300,7 @@ the Zaken section.
 | `scratch` bounded storage | **M** | 10 | Becomes a Std stack arena |
 | Inferred Direct / Suspending / Selectable, `await` | **X** | 07 | No colour and no `await`; structured `scope`; a stackful first runtime, subject to the Phase 1 measurements ([07-concurrency](07-concurrency.md)) |
 | Scope, ChildSet, Supervisor, Select, Operation, DrainSet | **M** | 07, 10 | One `scope` construct plus a small Std surface |
-| Six crossing facts | **X** | 07 | One inferred `local` type property |
+| Six crossing facts | **X** | 07 | One `local` type property, declared on exported types |
 | Effect ceilings, capability declarations, authority grants | **D** (grants: **X**) | 09, 13 | Unsafe and FFI permissions become manifest facts checked in lock diffs |
 | Nominal interfaces, `conform`, `requires` | **R**, smaller | 06 | Checked generics are needed for build speed and error quality |
 | HKT, specialization, generative domains, open sums | **D** | 06 | No users; large cost |

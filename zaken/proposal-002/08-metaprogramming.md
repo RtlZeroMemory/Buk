@@ -6,7 +6,7 @@ interpreter. Programs use it through four parts:
 - **Typed reflection** over declarations.
 - **Typed code values**: `quote` produces them and `$( )` splices them in.
 - **Two declared generation points.** `@derive(...)` on a type, and a top-level
-  `$Generator(...)` splice in a module.
+  `$(…)` splice in a module, such as `$(sql.Query(Schema, "GetUser", "..."))`.
 - **A build program** written in Zaken, which can also generate modules, such as
   C bindings.
 
@@ -21,8 +21,11 @@ budgets and `expand`.
 
 Status: Zaken proposal. Buk's own metaprogramming is about 1,400 lines of
 design of which scalar `const` and four compiler-known derives run
-([01-buk-assessment](01-buk-assessment.md) §1.4). Zaken schedules
-metaprogramming in the second phase of its roadmap, not the last.
+([01-buk-assessment](01-buk-assessment.md) §1.4). Zaken's metaprogramming
+arrives in steps ([16-roadmap](16-roadmap.md)): Phase 2a brings scalar `const`,
+`const` parameters and `requires`; Phase 3 brings derived `Eq`, `Hash`, `Copy`
+and `Debug`; Phase 4 brings reflection, `quote`, splices, the JSON deriver and
+the build program.
 
 ## 8.1 Comparison
 
@@ -63,11 +66,22 @@ const assert(meta.SizeOf[Packet]() <= 64, "Packet must fit one cache line")
 ```
 
 - **What runs.** Any function whose inputs are known at compile time can be
-  evaluated by `const`. It may not:
-  - call `extern` functions;
-  - use `unsafe`;
+  evaluated by `const`. User compile-time code may not:
+  - contain `unsafe` blocks or call `extern` functions;
   - read clocks, the environment or the network;
   - spawn tasks.
+
+  Std's trusted `unsafe` code (containers, allocators) does run at compile
+  time. It runs on the interpreter's emulated, provenance-tracking heap, the
+  same heap the dynamic borrow oracle uses, so a `List` built at compile time
+  behaves as it does at run time.
+- **Upstream only.** A function evaluated to produce a signature, a field type,
+  a constant used in a type or a `requires` predicate, and every generator,
+  deriver or type function a module uses, must be declared in an *upstream*
+  module, never in the module that uses it. This is Rust's rule that procedural
+  macros live in another crate. It keeps a module's own signatures computable
+  without checking that module's bodies first. The rule does not cover
+  `CrcTable` above, whose value is not used in a type.
 
   `embed(path)` reads files, but only under input roots declared in the
   manifest, and the bytes become part of the cache key.
@@ -93,7 +107,6 @@ const assert(meta.SizeOf[Packet]() <= 64, "Packet must fit one cache line")
 // Zaken proposal
 export func Dot[const N: int](a: [N]f32, b: [N]f32): f32 { … }
 
-export func Print[const fmt: str](args: …)            // see §8.6, case 2
 const Lanes = build.Target.SimdLanes(f32)             // 4, 8 or 16
 
 export func Sum(xs: []f32): f32 {
@@ -111,7 +124,13 @@ export func Sum(xs: []f32): f32 {
 - Inside a generic body, `const if` may test only facts known from the
   signature: bounds, `const` parameters, target and build options. It may not
   reflect on the shape of `T`. That restriction is what keeps generics checked
-  once.
+  once. The ban on reflection applies to generic *function* bodies; type
+  functions (§8.4) run per type argument when a generic *type* is instantiated.
+- **Target-tainted values.** A value computed from `build.Target` or
+  `build.Options` is tainted. A tainted value in an exported signature,
+  constant or layout is an error outside a platform-named module, so a
+  package's public interface does not change with the build target by
+  accident.
 
 ## 8.4 Type functions
 
@@ -127,10 +146,12 @@ export interface Storage[T] {
     func Len(self): int
 }
 
-func StorageFor(T: meta.Type): meta.Type requires Storage[T] {
+// in an upstream module (§8.2), exported to List's module
+export func StorageFor(T: meta.Type): meta.Type requires result: Storage[T] {
     return if T == bool { BitStorage } else { DenseStorage[T] }
 }
 
+// in List's module
 export struct List[T] {
     store: $(StorageFor(T))          // List's methods use only Storage[T]: checked once
 }
@@ -138,8 +159,12 @@ export struct List[T] {
 
 This replaces C++'s `vector<bool>` specialization and Rust's unstable
 `specialization`. The choice is closed: it lives in the owning package, so no
-other package can override it and coherence holds. The result is cached per
-`(StorageFor, T)`.
+other package can override it and coherence holds. A type function is
+evaluated per type argument when a generic *type* is instantiated (`List[bool]`),
+never inside a generic function body, and its result is cached per
+`(StorageFor, T)`. The bound on the result is spelled `requires result:
+Storage[T]`. Like every function that shapes a type, `StorageFor` lives in an
+upstream module (§8.2).
 
 ## 8.5 Generators: `@derive` and module splices
 
@@ -148,7 +173,12 @@ other package can override it and coherence holds. The result is cached per
 - queries such as `t.Fields()`, `t.Cases()`, `f.Name()`, `f.Type()`,
   `f.Attribute[json.Name]()`, `t.Implements(Eq)`, `meta.SizeOf[T]()`.
 
-Function bodies are not inspectable in 1.0.
+Function bodies are not inspectable in 1.0. `meta.Module().Decls()` sees the
+module's source-written and derived declarations, never the outputs of
+splices, so no splice can observe another.
+
+Every generator, deriver and type function is declared in an upstream module
+(§8.2). A module never runs code it is still compiling.
 
 **Code values.** `quote { declarations }` and `quote(expression)` build typed
 code fragments. `$(expr)` splices a compile-time value inside a quote: a type, a
@@ -198,13 +228,13 @@ the generic declaration. It emits `extend[T: Eq] Box[T]: Eq`, where the bound
 comes from a fixed fieldwise rule. The output is an ordinary checked generic
 conformance.
 
-**Generation point 2: module splices.** A top-level `$Generator(args)` in a
+**Generation point 2: module splices.** A top-level `$(Generator(args))` in a
 module emits declarations once at that site:
 
 ```zaken
 // Zaken proposal
 const Schema = sql.Parse(embed("db/schema.sql"))
-$sql.Query(Schema, "GetUser", "select id, name from users where id = ?")
+$(sql.Query(Schema, "GetUser", "select id, name from users where id = ?"))
 // emits: export func GetUser(change conn: sql.Conn, id: u64): ?UserRow fails sql.Error { … }
 ```
 
@@ -219,48 +249,58 @@ module's declarations. That removes Buk's generation-order law.
 | # | Case | How Zaken does it |
 | --- | --- | --- |
 | 1 | Derive Eq, Hash, Debug, serialization | `@derive(...)`; generators in Std (§8.5) |
-| 2 | Format string checked at compile time | `io.Print[const fmt: str](args: Args) requires fmt.Check(fmt, Args)`. The format is a `const` parameter, `fmt.Check` is an ordinary function, and a mismatch is an error at the call site: "2 holes, 3 arguments". `$"…"` interpolation is sugar for it. |
+| 2 | Format string checked at compile time | `$"…"` interpolation. The compiler checks every hole and format spec at compile time and lowers the value to one non-generic call (§8.6a) |
 | 3 | Lookup table | `const CrcTable = MakeCrcTable()` |
 | 4 | Embedded file | `const Logo = embed("assets/logo.png")`; the root is declared in the manifest |
-| 5 | SIMD width by target | `const Lanes = build.Target.SimdLanes(f32)`; `Simd[f32, Lanes]` |
+| 5 | SIMD width by target | `const Lanes = build.Target.SimdLanes(f32)`; `simd.Vec[f32, Lanes]` |
 | 6 | Specialized container representation | A type function (§8.4) |
 | 7 | C bindings from a header | The build program calls `b.CImport("vendor/sdl.h")`, which writes a real `sdl.zk` module under `.zaken/gen/` (§8.7) |
 | 8 | Regex validated at compile time | `const Email = regex.Compile("^[a-z0-9.]+@[a-z0-9.]+$")`, using the runtime parser at compile time; its tables are frozen into static data |
 | 9 | SQL checked against a schema | A module splice (§8.5) |
 | 10 | Custom compile-time diagnostic | `const assert(cond, "message")`, or a generator failing with `meta.Error.At(field, "…")`, which points at the field |
 | 11 | Build configuration in code | `build.Mode`, `build.Target.Os`, `build.Options.Tracing` are typed constants; reading one records a dependency |
-| 12 | Registries (tests, commands, plugins) | `test "name" { … }` blocks are collected by the compiler. Other registries use a module splice that queries `meta.Module().Decls().WithAttribute[cli.Command]()` |
+| 12 | Registries (tests, commands, plugins) | `test "name" { … }` blocks are collected by the compiler. Other registries use a module splice that queries `meta.Module().Decls().WithAttribute[cli.Command]()`; it sees source-written and derived declarations, and its result is keyed by their names and attributes |
 | 13 | Agent inspection of generated code | `.zaken/gen/<hash>/…zk` files with origin headers; `zaken expand User --json` (§8.8) |
 
 ## 8.6a Format checking in full
 
-Generic compile-time code meets ordinary code most visibly in formatted
-output, so here is the complete case:
+Formatted output is the compile-time check programs meet most often. Zaken
+does it without a `const` generic parameter or a variadic generic:
 
 ```zaken
-// Zaken proposal (Std)
-export func Print[const f: str, Args: Tuple](args: Args) fails IoError
-    requires fmt.Check(f, Args)          // a const predicate: an obligation on the signature
-{
-    const plan = fmt.Plan(f)             // parsed once per distinct format string
-    …                                    // writes each part; Args elements are bounded by Display
-}
-
-io.Print["{} has {} items\n"]((name, count))
-io.Print($"{name} has {count} items\n")      // the same call, written as interpolation
+// Zaken proposal
+io.Print($"{name} has {count} items\n")          // holes are expressions
+io.Print($"{total,7} {ratio:.2}\n")              // width 7; two decimals
+let line: fmt.Text = $"{user.id}: {user.name}"   // a value; nothing allocated yet
+let owned = String.From(line)                    // allocates here, with the forwarded allocator
 ```
 
-```
-error[ZK0610]: format string expects 2 arguments, 3 given
-  --> src/report.zk:14:5
-14 |     io.Print["{} has {} items\n"]((name, count, extra))
-   |              ^^^^^^^^^^^^^^^^^^^^  ----------------------- 3 arguments
-   = note: checked by fmt.Check (std/fmt/check.zk:22)
-```
+- `$"…"` is a value of type `fmt.Text`: a lazy formatter that holds a static
+  plan and views of its arguments. It allocates nothing until something asks
+  for a `String`.
+- A hole is `{expr}`, with an optional alignment (`{expr,7}`) or format spec
+  (`{x:.2}`). Each hole's type must conform to `Display`, and its spec must be
+  valid for that type.
+- The compiler parses the literal and checks every hole and spec at compile
+  time. It lowers the value to one call of a single non-generic Std function
+  that takes the static plan and a slice of `any Display`. There is no
+  instance per format string, and no `const` generic parameter is involved.
+- `io.Print` and `io.PrintErr` take a `fmt.Text` (or a `str`), write it to
+  stdout or stderr, and panic if the write fails. `io.Out.Write…` is the
+  fallible form for programs that handle a closed pipe.
 
-A variadic parameter (`Args: Tuple`) is the one feature this case needs beyond
-the rest of the type system. [17-open-questions](17-open-questions.md) Q12
-chooses between a tuple bound and a parameter pack.
+```
+error[ZK0610]: invalid format spec `.2x` for `f64`
+  --> src/report.zk:14:24
+14 |     io.Print($"{a} {b:.2x}\n")
+   |                       ^^^^ `f64` accepts `.N`, `e` and `%`
+   = fix (machine-applicable): {b:.2}
+
+error[ZK0610]: unknown name `cuont` in format hole
+  --> src/report.zk:15:31
+15 |     io.Print($"{name} has {cuont} items\n")
+   |                            ^^^^^ did you mean `count`?
+```
 
 ## 8.7 The build program
 
@@ -339,6 +379,7 @@ names the census that would show otherwise.
 | The body of a generator changed | The generator, once per annotated declaration, in parallel. Outputs that come out identical stop invalidation there. |
 | An embedded file changed | The `const` that read it, then whatever depends on that value |
 | A build option toggled | Only the declarations that read it, because reads are recorded |
+| The body of an ordinary function used at compile time | Only the evaluations that called it. Such a function always lives upstream of its users (§8.2), so editing it never forces its own module's signatures to be recomputed before that module's bodies are checked. |
 
 Cache keys contain:
 - the generator's MIR body hash and those of its callees;
@@ -357,7 +398,7 @@ system and Roslyn's incremental generators
 
 | Component | Size estimate | Notes |
 | --- | --- | --- |
-| MIR interpreter | ≈6–10K lines | Shared with the dynamic borrow oracle; needs a compact value representation and a step counter |
+| MIR interpreter | ≈15–25K lines (a Miri-class subset) | Shared with the dynamic borrow oracle; an emulated, provenance-tracking heap so Std's trusted `unsafe` code can run; a compact value representation and a step counter |
 | Reflection tables | ≈2K lines | Read-only views of the resolved declarations |
 | `quote` and splice | ≈3–4K lines | Produces typed AST fragments that enter type checking like source |
 | Derive and module-splice drivers | ≈1–2K lines | Run per declaration, in parallel |

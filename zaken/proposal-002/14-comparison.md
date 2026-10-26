@@ -21,7 +21,7 @@ this chapter says so.
 | Metaprogramming | One compile-time language; derive and module splices | Scalar `const`, four derives | Proc macros, `const fn` | `comptime`, reflection | `go generate`, reflection | Source generators, reflection | Preprocessor |
 | Module unit | Directory | File | Crate plus `mod` tree | File | Directory | Assembly and namespace | File |
 | Build speed (design intent) | One-function edit ≤ 100 ms (daemon) | 10.7 s for a 50K-line private edit | Slow; 55% wait more than 10 s | Fast and improving | Fast | Fast | Fast, but headers blow up |
-| Keywords | 35 | 58 | ≈38 | ≈49 | 25 | ≈100+ | 32–44 |
+| Keywords | 36 (40 counted like Buk's lexer) | 58 | ≈38 | ≈49 | 25 | ≈100+ | 32–44 |
 | Maturity | none | experimental | high | pre-1.0 | high | high | very high |
 
 ## 14.2 Where Zaken should be better, where it trades, where it is weaker
@@ -35,7 +35,7 @@ this chapter says so.
   - No `async` colour.
   - Builds that are fast by design: per-item interfaces, no crate-wide
     compilation unit, no proc-macro crates and no feature unification.
-  - A simpler surface: 35 keywords, no trait-solver puzzles beyond one orphan
+  - A simpler surface: 36 keywords, no trait-solver puzzles beyond one orphan
     rule.
 - **Than Go.**
   - Data-race freedom.
@@ -52,7 +52,7 @@ this chapter says so.
   - Every fact is declared, so body edits are local.
   - The runtime is buildable.
   - Metaprogramming that is scheduled early.
-  - One-quarter of the vocabulary.
+  - About two-thirds of Buk's reserved words and none of its ≈25 fact spellings.
 
 **Deliberate trades:**
 - **Against Rust.** Fewer reference patterns are expressible: no references in
@@ -92,9 +92,9 @@ export enum ConfigError {
     BadPort(text: String)
 }
 
-export func Load(path: str, in alloc): Config fails ConfigError | fs.IoError {
+export func Load(path: str, in alloc): Config fails ConfigError | io.IoError {
     let text = try fs.ReadText(path)
-    let doc = try toml.Parse(text) catch e => fail .Missing(key: e.Key())
+    let doc = toml.Parse(text) catch e => fail .Missing(key: e.Key())
     let portText = doc.Get("port") ?? fail .Missing(key: "port")
     let port = u16.Parse(portText) catch _ => fail .BadPort(text: String.From(portText))
     return Config{port: port}
@@ -149,14 +149,14 @@ pub fn load(alloc: std.mem.Allocator, path: []const u8) !Config {
 - Zaken and Zig mark every exit with `try`, and Go marks every exit with `if err != nil`.
 - Rust's `?` is compact but needs a conversion layer.
 - Only Zaken and Rust keep typed payloads without allocating.
-- Zaken's error set `ConfigError | fs.IoError` needs no wrapper variant for the
+- Zaken's error set `ConfigError | io.IoError` needs no wrapper variant for the
   I/O error.
 
 ### B. A parser that holds a view of its input
 
 ```zaken
 // Zaken proposal — no lifetime syntax; the view struct cannot outlive `src`
-view struct Lexer {
+export view struct Lexer {
     src: str
     pos: int
     export func Next(change self): ?Token { … }
@@ -174,7 +174,7 @@ pub fn lex(src: &str) -> Lexer<'_> { Lexer { src, pos: 0 } }
 ```
 
 ```buk
-// Buk — compiles today (tests/corpus/run/borrow-closeout/generic-closure-instance-whole-result.buk:10)
+// Buk — compiles today (tests/corpus/run/borrow-closeout/generic-closure-instance-whole-result.buk:11)
 view struct Two[T] { A: Span[u8]; B: Option[T]; }
 ```
 
@@ -259,9 +259,9 @@ public sealed class User {
 
 ```zaken
 // Zaken proposal — forgetting Finish on the success path is a compile error (ZK0420)
-func Save(path: str, data: []byte, in alloc) fails IoError {
+func Save(path: str, data: []byte, in alloc) fails io.IoError {
     var w = try fs.CreateBuffered(path)    // @must_finish
-    try w.Write(data)
+    try w.WriteAll(data)
     try w.Finish()                          // flush + sync + close, fallible
 }
 ```
@@ -299,14 +299,14 @@ and Buk.
 | Buk (today or cemented design) | Zaken |
 | --- | --- |
 | `func Collect[D](change self, using discharge: D, in storage: Allocator): List[Self.Item] fails Self.Error \| AllocError suspends [backed_by(result, storage, self)] requires D: Discharge[Self.Item]` (`kernel.buk:238-243`) | `func ToList(take self, in alloc): List[Item] fails Error`. The list's elements carry whatever they view; heap growth aborts; no discharge policy; no suspension class; no fact list. |
-| `@move_only export struct MapIterator[I, Item, CallbackError, Error] requires I: Iterator` (`kernel.buk:274-279`) | `struct MapIter[I: Iterator, U, E]` with `type Error = I.Error \| E`, a structural set in place of two `From` bounds |
+| `@move_only export struct MapIterator[I, Item, CallbackError] requires I: Iterator`, conforming with `type Error = I.Error \| CallbackError` (`kernel.buk:249`; the September analysis recorded a fourth `Error` parameter with two `From` bounds, which ERROR-COMPOSE-001 removed) | `struct MapIter[I: Iterator, U, E]` with `type Error = I.Error \| E`: the same structural failure set, which Zaken keeps |
 | `let values = await filtered.Collect(in: storage);` in purely synchronous code (September analysis §2.7, SEM230) | `let values = filtered.ToList()` — no colour |
 | `func ViewGeneration(self): Span[u8] [relation result = .SharedFrom(self), generation_bound(result, self)];` (`language/source-ergonomics.md:305-309`) | `func ViewGeneration(self): []u8`. The view of `self` is the E1 default. A generation check, if needed, is a `Handle`. |
 | Five failure dispositions per fallible Take (`language/ownership.md:173-194`) | Drops run on every exit; nothing to prove |
-| `use file = File.OpenWrite(path); …; file.Finish();` plus an `@cleanup` method with a `Released` flag (`lib/Std.Platform/src/windows.buk:576-601`) | `var w = try fs.CreateBuffered(path); …; try w.Finish()`, with `Drop` for abandonment and no flag |
-| 58 keywords, 13 attributes, about 25 fact spellings | 35 keywords, a few attributes, two dependency spellings (`from`, `like`) |
+| `use file = File.OpenWrite(path); …; file.Finish();` on a `@must_drop` type with an `Abandon()` cleanup and a `Released` flag (`lib/Std.Platform/src/windows.buk:576-601`) | `var w = try fs.CreateBuffered(path); …; try w.Finish()`, with `Drop` for abandonment and no flag |
+| 58 keywords, 13 attributes, about 25 fact spellings | 36 keywords (40 counted like Buk's lexer, which also reserves `true`, `false`, `as` and `view`), a few attributes, two dependency spellings (`from`, `like`) |
 
-## 14.6 Relation to the other Zaken proposal (PR #87)
+## 14.5 Relation to the other Zaken proposal (PR #87)
 
 PR #87 (ZAKEN-PROPOSAL-001) is another Zaken proposal, opened earlier the same
 day. This proposal was written without reading it. The comparison below was

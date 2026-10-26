@@ -21,10 +21,9 @@ import std/fs
 import std/io
 import std/text
 
-export func Main(args: []str, in alloc): int fails fs.IoError {
+export func Main(args: []str, in alloc): int fails io.IoError {
     if args.Len() != 2 {
-        io.Err.Print("usage: wordfreq FILE
-")
+        io.PrintErr("usage: wordfreq FILE\n")
         return 2
     }
     let content = try fs.ReadText(args[1])            // String, owned, uses alloc
@@ -32,11 +31,10 @@ export func Main(args: []str, in alloc): int fails fs.IoError {
     for word in text.Words(content) {                 // each word is a view into content
         counts.Update(text.Lower(word), 0, (n) => n + 1)
     }
-    var top = counts.Entries().ToList()
+    var top = counts.Items().ToList()
     top.SortBy((e) => -e.value)
     for e in top.Take(10) {
-        io.Out.Print($"{e.value,7} {e.key}
-")
+        io.Print($"{e.value,7} {e.key}\n")            // io.Print panics if stdout fails
     }
     return 0
 }
@@ -49,7 +47,8 @@ What the reader already knows from this example:
   `Main` early.
 - Borrowing is invisible. Each `word` is a view into `content`, and the
   compiler checks that `content` outlives it.
-- Error sets are structural: `Main` fails with `fs.IoError` directly, with no
+- Error sets are structural: `Main` fails with `io.IoError` (the one I/O error
+  type, owned by `std/io` and reused by `fs` and `net`) directly, with no
   wrapper enum.
 - There are no lifetime annotations, no `await`, no semicolons and no `&`.
 - Lambdas use `(n) => n + 1`, as in C#.
@@ -58,12 +57,28 @@ What the reader already knows from this example:
 
 - Source files are UTF-8 and end in `.zk`.
 - Comments: `//` to end of line, and `///` for documentation. There are no block comments.
-- **No semicolons.** A newline ends a statement when the line ends in an identifier, a literal, `)`, `]`, `}`, `return`, `break` or `continue` (the Go rule). An opening brace must therefore stay on the line of its statement. The formatter enforces one style ([03 §3.12](#312-why-the-syntax-looks-like-this)).
+- **No semicolons.** A newline ends a statement when the line ends in an
+  identifier, a literal (including the closing quote of a string or rune
+  literal), `)`, `]`, `}`, postfix `!`, `return`, `break` or `continue` (the Go
+  rule). An opening brace must therefore stay on the line of its statement. The
+  formatter enforces one style ([03 §3.12](#312-why-the-syntax-looks-like-this)).
+- **Continuation.** A line that ends in a binary operator, `,`, `(`, `[`, `{`,
+  `.`, `=` or `=>` continues on the next line. A line that **begins** with `.`
+  continues the previous line, so method chains break before the dot, as in
+  Swift and Kotlin. Leading binary operators are not allowed: the operator ends
+  the previous line instead.
+- **Enum-case shorthand** `.Case` is valid only where an expected type is
+  known: in patterns, and after `=`, `==`, `!=`, `(`, `,`, `return`, `fail`, `=>` and `??`.
+  Inside the braces of a `match` or `catch`, each line starts a new arm, so an
+  arm that begins with `.Case` is an arm, not a continuation.
+- **String literals** cannot contain raw line breaks; `\n` is the escape.
+  Multi-line text uses `"""…"""` raw strings.
 - An explicit `;` separates two statements, fields or enum cases on one line. The formatter rewrites it as a newline.
-- **Reserved keywords (35):** `import export func struct enum interface extend type const let var if else match for in break continue return defer try catch fail fails change take unsafe extern scope spawn is and or not`.
-- **Contextual words**, reserved only where they appear: `view` (before `struct`, and in the single-value view type `view T`), `from` and `like` (after a result type), `requires` (after a signature, for compile-time predicates), `any` (in types), `test` (at top level), `as` (in imports).
-- **Predeclared names**, not keywords: `true false none self Self void int` and the scalar type names.
-- **Naming convention**, enforced by the formatter's lint:
+- **Reserved keywords (36):** `import export func struct enum interface extend type const let var if else match for in break continue return defer try catch fail fails attempt change take unsafe extern scope spawn is and or not quote`.
+- **Contextual words**, reserved only where they appear: `view` (before `struct` and `enum`, and in the single-value view type `view T`), `from` and `like` (after a result type), `requires` (after a signature, for compile-time predicates), `any` (in types), `test` (at top level), `as` (in imports), `static` (before `func` in an interface) and `captures` (after an `extern` signature, such as `captures errno`).
+- **Predeclared names**, not keywords: `true false none self Self void int Never` and the scalar type names.
+- **Naming convention**, enforced by `zaken check` as an error with a
+  machine-applicable rename (there are no warnings):
   - `PascalCase` for types, functions, methods, constants and enum cases;
   - `camelCase` for locals, parameters and fields.
 
@@ -120,14 +135,14 @@ export func Area(s: Shape): f64 {
 
 | Kind | Types | Notes |
 | --- | --- | --- |
-| Integers | `i8 i16 i32 i64 u8 u16 u32 u64`, `int` (= `i64`), `byte` (= `u8`) | Lengths and indices are `int`. Arithmetic traps on overflow in every build; `+%` wraps, `+\|` saturates. |
+| Integers | `i8 i16 i32 i64 u8 u16 u32 u64`, `int` (= `i64`), `byte` (= `u8`), `usize isize` (for FFI) | Lengths and indices are `int`. Arithmetic traps on overflow in every build; `+%` wraps, `+\|` saturates. |
 | Floats | `f32 f64` | IEEE 754 |
 | Other scalars | `bool`, `rune` | `rune` is a Unicode scalar value |
 | Fixed arrays | `[N]T` | Value type; `[4]u8{1, 2, 3, 4}`, `[4096]u8{}` (zeroed) |
-| Views | `[]T`, `str`, `view T`, `change T` | Non-owning: a slice, text, one value read-only, one value exclusive; see §3.6 |
+| Views | `[]T`, `str`, `view T`, `change T`, `change []T` | Non-owning: a read-only slice, text, one value read-only, one value exclusive, an exclusive slice; see §3.6. `change T` and `change []T` appear as types only in fields and results; a parameter uses the mode form `change buf: []T`, and the formatter rewrites `buf: change []T` in a parameter to it. |
 | Optional | `?T` | Sugar for `Option[T]`; `none`; `a ?? b`; `a?.b`; `a!` unwraps or panics |
 | Tuples | `(A, B)` | Structural |
-| Functions | `(A, B) => R`, `(A) => R fails E` | One spelling for every function value |
+| Functions | `(A, B) => R`, `(A) => R fails E`, `take (A) => R` | One spelling for every function value. A fallible function type in result or field position is parenthesized: `func Make(): ((int) => int fails ParseError)`. |
 | Structs, enums | nominal | Enums carry payloads; `match` is exhaustive |
 | Interfaces | `any I` for a dynamically dispatched value | Explicit cost, explicit spelling |
 | Text | `str` (UTF-8 view), `String` (owned, Std) | String literals are `str` with static storage |
@@ -178,7 +193,7 @@ generic types that hold any of these (such as `List[str]`). These types are the
 `?change T`.
 
 ```zaken
-view struct Tokens {                 // a view struct holds views and Copy data only
+export view struct Tokens {          // a view struct holds views and Copy data only
     src: str
     pos: int
 
@@ -211,7 +226,8 @@ The rules (the full model is in [04-memory](04-memory.md)):
 3. **One dependency set per view value.** A view struct has no lifetime
    parameters; all its fields share one source set.
 4. **Views live only in views.** An owned struct cannot contain a view-kind
-   field. A view cannot be stored in a global, returned beyond its source,
+   field. A view cannot be stored in a global (except views of static storage,
+   `from()`, which may live in constants), returned beyond its source,
    captured by an escaping closure or sent to another task outside a `scope`.
 5. **Kind decides meaning.** `from(self)` on a view struct means "whatever
    `self` views". On an owned type it means "borrows `self`". A view-struct
@@ -222,6 +238,14 @@ The rules (the full model is in [04-memory](04-memory.md)):
    sources.
 7. **Look downgrades.** A `change` view reached through a look access is
    read-only.
+8. **Copy-ness.** `str`, `[]T` and `view T` are Copy; `change T`, `change []T`
+   and any view struct that contains one are move-only.
+9. **No moving out through a borrow.** Moving a value out of a place reached
+   through a view is an error; use `Replace`, `Swap` or `Take`.
+10. **Writes into `change` parameters** follow rules W1–W3
+    ([04-memory](04-memory.md) §4.3).
+11. **Generic results inherit through type parameters** (rule G): `Wrap[T](take
+    x: T): Box[T]` with `T = str` is a view that depends on what `x` viewed.
 
 When a structure needs references the rules cannot express (graphs, parent
 links, caches), Std provides `Pool[T]` with generational `Handle[T]`, `Arena`,
@@ -243,11 +267,11 @@ for { … }                              // infinite loop
 match value {
     .Some(v) if v > 10 => Big(v)       // guard
     .Some(v) => Small(v)
-    .None => Nothing()
+    none => Nothing()                  // `none` is the absent pattern
 }
 
 if result is .Ok(v) { Use(v) }         // single-pattern test with binding
-let port = config.Port ?? 8080
+let port = config.port ?? 8080
 ```
 
 - `match` is exhaustive. Arms are separated by newlines. A pattern may be a
@@ -267,19 +291,20 @@ export enum ConfigError {
     Invalid(key: String, cause: ParseError)
 }
 
-export func Load(path: str, in alloc): Config fails ConfigError | fs.IoError {
-    let text = try fs.ReadText(path)                   // propagates fs.IoError
+export func Load(path: str, in alloc): Config fails ConfigError | io.IoError {
+    let text = try fs.ReadText(path)                   // propagates io.IoError
     let port = ParsePort(text) catch e => fail .Invalid(key: "port", cause: e)
     return Config{port: port}
 }
 
 let config = Load("app.toml") catch {
     .Missing(key) => Config.Default()
-    e: fs.IoError => { io.Err.Print($"cannot read config: {e}\n"); return 1 }
+    .Cancelled => return 130
+    e: io.IoError => { io.PrintErr($"cannot read config: {e}\n"); return 1 }
     e => fail e                                        // re-fail anything else
 }
 
-let outcome = attempt Load(path)                       // Result[Config, ConfigError | fs.IoError]
+let outcome = attempt Load(path)                       // Result[Config, ConfigError | io.IoError]
 ```
 
 - `fails E` lists every error a function can produce. `E` may be a set `A | B`
@@ -295,11 +320,16 @@ let outcome = attempt Load(path)                       // Result[Config, ConfigE
 - **Panic is for bugs.** Bounds, overflow, `assert` and `panic(msg)` abort the
   process with a message and a stack trace. Nothing catches a panic.
 - **Cancellation** arrives as a `Cancelled` case, which every blocking
-  operation's error type includes (`IoError.Cancelled`). It is level-triggered,
+  operation's error type includes (`io.IoError.Cancelled`). It is level-triggered,
   so a swallowed cancellation fails again at the next blocking call
   ([05-errors](05-errors.md) §5.8).
 - **Out of memory** while a container grows aborts. Code that must survive it
   calls explicit `Try…` APIs that fail with `AllocError`.
+- **Printing.** `io.Print(text)` and `io.PrintErr(text)` write to stdout and
+  stderr and panic if the write fails, like Rust's `println!`. `io.Out.Write…`
+  is the fallible form. `$"…"` is a value of type `fmt.Text`, a lazy formatter
+  that allocates nothing; its holes (`{expr}`, `{expr,7}`, `{x:.2}`) are checked
+  at compile time ([08-metaprogramming](08-metaprogramming.md) §8.6a).
 
 ## 3.9 Functions, closures and generics
 
@@ -309,7 +339,7 @@ let add: (int, int) => int = (a, b) => a + b
 names.SortBy((n) => n.Len())
 let total = orders.Sum((o) => o.price)
 
-func Apply[T, R, E](items: []T, f: (T) => R fails E, in alloc): List[R] fails E {
+func MapEach[T, R, E](items: []T, f: (T) => R fails E, in alloc): List[R] fails E {
     var out = List[R].WithCapacity(items.Len())
     for x in items { out.Push(try f(x)) }
     return out
@@ -326,10 +356,12 @@ export func Max[T: Ordered](a: T, b: T): T { return if a >= b { a } else { b } }
   lambda that borrows anything is a view value.
 - **`take (x) => …` moves every capture into the lambda** (Rust's `move`). Use it to make an owned, storable lambda from captures the body only reads.
 - **Escaping.**
-  - A function-typed **parameter** accepts view lambdas, which may not escape.
-  - Function types in **fields, results and type arguments** are owned, so only
-    lambdas that copy or take their captures fit there.
-  - A parameter that stores a function declares `take f: (T) => R`.
+  - `(A) => R` may hold borrows: it is a view kind, so a function-typed
+    **parameter** accepts view lambdas, which may not escape.
+  - `take (A) => R` is the owned function type. Only lambdas whose captures are
+    all owned fit it.
+  - Storing a callback (in a field, a `List` or a task) needs `take (A) => R`
+    ([04-memory](04-memory.md) §4.5).
 - **Generics** use square brackets: `[T: Bound]` and `[const N: int]`. Bodies
   are checked once against their bounds ([06-types](06-types.md)). There is no
   overloading.
@@ -338,19 +370,19 @@ export func Max[T: Ordered](a: T, b: T): T { return if a >= b { a } else { b } }
 
 ```zaken
 export interface Writer {
-    func Write(change self, bytes: []u8): int fails IoError
-    func WriteAll(change self, bytes: []u8) fails IoError {       // default method
+    func Write(change self, bytes: []u8): int fails io.IoError
+    func WriteAll(change self, bytes: []u8) fails io.IoError {       // default method
         var rest = bytes
         for rest.Len() > 0 { rest = rest[try self.Write(rest)..] }
     }
 }
 
 extend File: Writer {
-    func Write(change self, bytes: []u8): int fails IoError { … }
+    func Write(change self, bytes: []u8): int fails io.IoError { … }
 }
 
-func Report[W: Writer](change out: W, lines: []str) fails IoError { … }   // static dispatch
-func Log(change out: any Writer, line: str) fails IoError { … }           // dynamic dispatch
+func Report[W: Writer](change out: W, lines: []str) fails io.IoError { … }   // static dispatch
+func Log(change out: any Writer, line: str) fails io.IoError { … }           // dynamic dispatch
 
 @derive(Eq, Hash, Debug)
 export struct UserId { value: u64 }
@@ -362,6 +394,8 @@ export struct UserId { value: u64 }
   modules costs nothing).
 - Interfaces may declare methods, associated types (`type Item`), associated
   constants, static functions and default methods.
+- A generic conformance names its bounds on `extend`: `extend[T: Eq] Box[T]: Eq
+  { … }` ([06-types](06-types.md) §6.2).
 
 ## 3.11 Concurrency
 
@@ -374,7 +408,10 @@ let (user, posts) = try scope {               // a scope is an expression
 
 scope s {
     for conn in listener.Accept() {
-        s.Spawn(() => Serve(take conn))       // through a handle: owned captures only
+        s.Spawn(() => Serve(take conn) catch {    // through a handle: owned captures,
+            .Cancelled => {}                      // and errors handled inside the child
+            e => log.Warn($"connection: {e}")
+        })
     }
 }
 ```
@@ -384,18 +421,25 @@ scope s {
 - `spawn` exists only inside a `scope`. A scope does not end until every child
   has finished. The first child failure cancels the other children and becomes
   the scope's failure.
-- A scope handle passed to another function accepts only lambdas that own
-  their captures.
-- Types that are not thread-safe are inferred `local` and cannot cross into
-  another task. Examples are `Cell[T]`, `Shared[T]` and raw pointers
-  ([07-concurrency](07-concurrency.md) §7.6).
+- A child may borrow only places whose owner is declared outside the `scope`
+  expression; everything else is moved in. The join happens before the block's
+  own drops on every exit. A `spawn` inside a lambda refers to the scope that
+  encloses that lambda.
+- A scope handle has type `Scope`. `s.Spawn(f)` accepts only `take` lambdas
+  (the owned type `take () => void`, `fails Never`): every capture is owned,
+  and the child handles its own errors.
+- `Task[T, E]` is a view of its scope and cannot escape it.
+- Types that are not thread-safe are `local` and cannot cross into another
+  task. Examples are `Cell[T]`, `Shared[T]` and raw pointers. Exported types
+  declare `@local`; private types have it computed. Values that cross need
+  `T: Shareable` ([07-concurrency](07-concurrency.md) §7.6).
 - Channels (`Channel[T]`), `Mutex[T]`, `Select` and timeouts are Std types.
 
 ## 3.12 Why the syntax looks like this
 
 | Choice | Reason | Rejected alternative |
 | --- | --- | --- |
-| No semicolons; brace on the statement's line | Go's newline rule needs no grammar tricks and gives one canonical layout. Allman braces would require semicolons or a newline-sensitive grammar, and they cost one line in six of vertical space. | Allman braces with semicolons (Buk) |
+| No semicolons; brace on the statement's line | Go's newline rule needs no grammar tricks and gives one canonical layout. Allman braces would require semicolons or a newline-sensitive grammar, and they cost one line in six of vertical space. Allman input gets a dedicated diagnostic and fix ([13-agent-tooling](13-agent-tooling.md) AF-L7). | Allman braces with semicolons (Buk) |
 | `func Name(x: T): R` | Name-first declarations scan left to right. Shared with Buk, TypeScript, Kotlin and Swift. | C-style `R Name(T x)`; Rust's `fn name(x: T) -> R` |
 | `(x) => e` for every function value and type | One spelling for lambdas and function types, familiar from C# and TypeScript | Rust/Zig/Buk `\|x\| e`; separate `func(...)` type syntax |
 | `export` | A visible, greppable word that leaves naming free | Go's capitalization rule (conflicts with PascalCase methods); Rust's `pub fn` |
@@ -404,6 +448,10 @@ scope s {
 | `$"…{x}…"` interpolation | C# spelling; typed formatting with no allocation until a `String` is requested | `format!` macros |
 | `??` and `?.` | C# spellings for optional values | `if let` chains |
 | PascalCase types and functions, camelCase values | C# convention; separates kinds at a glance | snake_case |
+| `take (x) => …` for an owned lambda | Moves every capture, and matches the owned function type `take (A) => R` it produces, so one word means "owned" in both places | Rust's `move \|x\|`; a separate keyword |
+| `match … { .X => … }` | C# switch expressions also use `=>`, so the arm arrow is the lambda arrow; one arrow in the language | `case X:` blocks; `->` |
+| `..` and `..=` ranges | Half-open by default, with an explicit inclusive form; one spelling each | `...` (ambiguous with variadics); `range(a, b)` |
+| `Drop`, `Box`, `Cell` in Std | Familiar names for familiar concepts; a new name would only add a translation step | Invented names |
 
 ## 3.13 What is deliberately absent
 
@@ -413,3 +461,44 @@ inheritance, higher-kinded types, specialization, user macros over tokens,
 global type inference, private error-set inference, warnings (a diagnostic is an
 error or nothing), and textual includes. Each absence is argued in the chapter
 that owns the topic.
+
+## 3.14 Grammar appendix
+
+Operator precedence, highest first. Binary operators of one row associate
+left to right; comparisons do not chain.
+
+| Level | Operators |
+| --- | --- |
+| 1 | postfix `.` `()` `[]` `!` `?.` |
+| 2 | unary `-` `not` |
+| 3 | `*` `/` `%` |
+| 4 | `+` `-` `+%` `+\|` |
+| 5 | `<<` `>>` |
+| 6 | `&` |
+| 7 | `^` |
+| 8 | `\|` |
+| 9 | `..` `..=` |
+| 10 | `==` `!=` `<` `<=` `>` `>=` |
+| 11 | `and` |
+| 12 | `or` |
+| 13 | `??` |
+
+- **Named arguments.** `name: value` after the positional arguments, as in
+  `b.CompileC(files, flags: ["-O2"])`.
+- **List literals.** `[1, 2, 3]` infers a fixed array (`[3]int`), or is
+  converted where a `List` is expected.
+- **Block values.** A block used as an expression (an `if` or `match` arm, a
+  `scope`) yields its last expression. Function bodies need `return`.
+- **Assignment is a statement.** A lambda body that assigns uses braces:
+  `() => { x = 1 }`.
+- **Literal methods.** An integer literal followed by `.Ident` is a method
+  call: `2.Seconds()`.
+- **FFI types.** `usize` and `isize` exist for foreign signatures; raw pointers
+  are `*T` and are used only in `unsafe` code.
+- **`fails` binds loosest in a function type.** A fallible function type in
+  result or field position is parenthesized:
+  `func Make(): ((int) => int fails ParseError)`.
+- **No struct literal in a header.** As in Go, an unparenthesized struct
+  literal cannot appear in an `if`, `for` or `match` header:
+  `if p == (Point{x: 0, y: 0}) { … }`.
+- **Newlines and `.Case`** follow §3.2.

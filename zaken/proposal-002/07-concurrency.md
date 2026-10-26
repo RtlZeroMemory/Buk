@@ -7,8 +7,8 @@
 - **First runtime: stackful lightweight tasks** on an M:N work-stealing
   scheduler in Std, with an I/O poller underneath.
 
-Cancellation is a typed, level-triggered failure. One inferred type property,
-`local`, replaces Rust's `Send` and `Sync` and Buk's six crossing facts.
+Cancellation is a typed, level-triggered failure. One type property,
+`local` (declared on exported types, computed for private ones), replaces Rust's `Send` and `Sync` and Buk's six crossing facts.
 
 The source language has no colour, so a later compiler can lower provably
 bounded tasks to stackless state machines without changing any program
@@ -57,13 +57,20 @@ let (user, posts) = try scope {
   block. `spawn` is legal only lexically inside a `scope`.
 - **`task.Wait()`** blocks until the child finishes and returns its value, or
   fails with its error (the set includes `Cancelled` cases).
-- **Borrowing.** A child spawned lexically inside a scope may borrow from
-  outside the scope, with `look` or `change` access, because the scope joins
-  before any outer local can die. The borrow checker treats the scope as one
-  region: a `change` borrow given to one child excludes all other access until
-  the scope ends.
-- **Scope handles.** `scope s { Serve(s, listener) }` names the scope. A function
-  that receives `s: Scope` can call `s.Spawn(f)`, but `f` must own its captures.
+- A `spawn` statement whose task value is unused is allowed (no `_ =`, R7): the
+  scope owns the task and joins it.
+- **`Task[T, E]` is a view of its scope.** It cannot escape the scope.
+- **Borrowing.** A child spawned lexically inside a scope may borrow, with
+  `look` or `change` access, only places whose owner is declared outside the
+  `scope` expression; everything else must be moved in. The join happens before
+  the block's own drops on every exit, so no borrowed owner can die first. The
+  borrow checker treats the scope as one region: a `change` borrow given to one
+  child excludes all other access until the scope ends.
+- A `spawn` inside a lambda refers to the scope that encloses that lambda.
+- **Scope handles.** `scope s { Serve(s, listener) }` names the scope; its type
+  is `Scope`. A function that receives `s: Scope` can call `s.Spawn(f)`, but `f`
+  must be a `take` lambda (it owns its captures) that fails with `Never`: the
+  child handles its own errors.
   The helper cannot prove that a local of its own outlives the scope. Rust's
   scoped threads make this precise with two lifetime parameters, and Zaken has
   no lifetime parameters. This is the one place where Zaken is less convenient
@@ -93,21 +100,24 @@ func FetchAll(urls: []Url, in alloc): List[Page] fails net.HttpError {
 }
 
 // 2. Timeout: the child is cancelled and joined; none means "timed out"
-let page: ?Page = task.Within(2.Seconds(), () => http.Get(u))
+let page: ?Page = try task.Within(2.Seconds(), () => http.Get(u))   // fails with Get's errors
 
 // 3. Cancellation of a sibling
 try scope s {
     let crawler = spawn Crawl(site)
     try WaitForStopSignal()
     crawler.Cancel()                  // level-triggered: Crawl's next blocking call fails with .Cancelled
-}
+}                                     // cancelling our own child does not fail the scope; crawler.Wait() would fail with Cancelled
 
 // 4. Server accept loop
-func Serve(listener: net.Listener, in alloc) fails net.IoError {
+func Serve(listener: net.Listener, in alloc) fails io.IoError {
     try scope s {
         for {
             let conn = try listener.Accept()
-            s.Spawn(() => Handle(take conn) catch e => log.Warn($"connection: {e}"))
+            s.Spawn(() => Handle(take conn) catch {
+                .Cancelled => {}
+                e => log.Warn($"connection: {e}")
+            })
         }
     }
 }
@@ -116,7 +126,7 @@ func Serve(listener: net.Listener, in alloc) fails net.IoError {
 let sums = try scope {
     var parts = List[Task[u64, Never]].New()
     for c in data.Chunks(64 * 1024) { parts.Push(spawn Checksum(c)) }
-    parts.Map((t) => try t.Wait()).ToList()
+    try parts.Map((t) => try t.Wait()).ToList()
 }
 
 // 6. Shared state with a mutex (task-aware: a blocked Lock parks the task, not the thread)
@@ -129,7 +139,7 @@ try scope {
 let (tx, rx) = Channel[Line].Bounded(64)
 try scope {
     spawn () => { try for line in file.Lines() { try tx.Send(take line) }; tx.Close() }
-    for line in rx { Print(line) }
+    for line in rx { io.Print($"{line}\n") }
 }
 
 // 8. Blocking FFI call
@@ -176,6 +186,8 @@ use profile = match scope.Spawn(|| GetProfile())
   trace ("+2 failures after the first") and not kept as values.
 - To collect every outcome, wait with `attempt t.Wait()`. That turns each
   child's result into data.
+- Explicitly cancelling a child of your own scope (`crawler.Cancel()`) does not
+  fail the scope. That child's `Wait` fails with `Cancelled`.
 - A child that panics aborts the process ([05-errors](05-errors.md) §5.2).
 
 ## 7.5 Cancellation
@@ -187,7 +199,9 @@ use profile = match scope.Spawn(|| GetProfile())
 - The flag is **level-triggered**: it stays set, so a swallowed cancellation
   fails again at the next blocking call (Trio's design).
 - The failure travels the ordinary error path, so destructors and `defer`
-  blocks run, and the task ends.
+  blocks run, and the task ends. A `defer` expression must have an empty error
+  set (`fails Never`). Drops and defers run in one reverse order with
+  cancellation masked, as inside `task.Shield`.
 - CPU-bound loops call `task.Check()`.
 - `task.Shield(() => …)` defers cancellation until the block ends. It is for
   critical sections such as flushing a journal.
@@ -206,11 +220,15 @@ Two rules give data-race freedom without `Send` and `Sync`:
    `look` borrows across tasks are read-only.
 2. **`local` types never cross a task boundary.** A type is `local` if it
    contains a non-atomic shared-mutable component: `Shared[T]`, `Cell[T]`,
-   `RefCell[T]`, raw pointers, or another `local` type. The property is
-   computed from field types, as Rust computes auto traits, and never from
-   function bodies. `spawn` arguments, captures, `Channel.Send` and
-   `Mutex[T]`'s `T` must not be `local`. `@shareable` asserts the opposite for
-   an `unsafe` wrapper, and the assertion carries a reason.
+   `RefCell[T]`, raw pointers, or another `local` type. The property is never
+   computed from function bodies. **Exported types declare it** (`@local`), and
+   the compiler checks the declaration against the fields; for private types it
+   is computed from field types, as Rust computes auto traits. The declaration
+   is recorded in `.zki` ([09-modules-build](09-modules-build.md) §9.4). The
+   bounds `T: Shareable` (not `local`) and `T: Owned` (not a view kind) name
+   the requirements: `spawn` arguments and captures and `Channel.Send` need
+   `Shareable`; `Mutex[T]` needs `T: Owned + Shareable`. `@shareable` asserts
+   shareability for an `unsafe` wrapper, and the assertion carries a reason.
 
 One property suffices where Rust has two because Zaken never shares a
 reference to a non-thread-safe type across tasks. A look borrow across tasks

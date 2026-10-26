@@ -273,10 +273,10 @@ footer { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 22px;
       them through every abstraction.</p>
       <div class="badges">
         <span class="badge">no lifetimes</span><span class="badge">no await</span>
-        <span class="badge">every exit marked</span><span class="badge">35 keywords</span>
+        <span class="badge">every exit marked</span><span class="badge">37 keywords</span>
         <span class="badge">body edit = one function</span><span class="badge warn">nothing implemented</span>
       </div>
-      <p class="meta">Proposal ZAKEN-PROPOSAL-002 · 26 October 2026 · Claude Opus 5.5 (the "Muse" role) with Claude Fable 5.1 as advisor · eight research agents · three adversarial reviewers. Every number about Zaken is a target, never a measurement.</p>
+      <p class="meta">Proposal ZAKEN-PROPOSAL-002 · 26 October 2026 · Claude Opus 5.5 (the "Muse" role) with Claude Fable 5.1 as advisor · eight research agents · three adversarial reviewers. Every number about Zaken is a target, never a measurement. Three adversarial reviewers blocked the first draft; their findings are fixed and recorded in <code>review-notes.md</code>.</p>
     </div>
     <div class="codecard">
       <span class="label">Zaken proposal · wordfreq</span>
@@ -284,9 +284,9 @@ footer { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 22px;
 import std/io
 import std/text
 
-export func Main(args: []str, in alloc): int fails fs.IoError {
+export func Main(args: []str, in alloc): int fails io.IoError {
     if args.Len() != 2 {
-        io.Err.Print("usage: wordfreq FILE\n")
+        io.PrintErr("usage: wordfreq FILE\n")
         return 2
     }
     let content = try fs.ReadText(args[1])     // the one early exit, marked
@@ -294,10 +294,10 @@ export func Main(args: []str, in alloc): int fails fs.IoError {
     for word in text.Words(content) {          // word is a view into content
         counts.Update(text.Lower(word), 0, (n) =&gt; n + 1)
     }
-    var top = counts.Entries().ToList()
+    var top = counts.Items().ToList()
     top.SortBy((e) =&gt; -e.value)
     for e in top.Take(10) {
-        io.Out.Print($"{e.value,7} {e.key}\n")
+        io.Print($"{e.value,7} {e.key}\n")
     }
     return 0
 }</code></pre>
@@ -432,8 +432,8 @@ export func Area(s: Shape): f64 {
 }
 
 let total = orders.Sum((o) =&gt; o.price)
-let port = config.Port ?? 8080
-let city = user?.Address?.City ?? "unknown"</code></pre></div>
+let port = config.port ?? 8080
+let city = user?.address?.city ?? "unknown"</code></pre></div>
     <div>
       <div class="tablewrap"><table>
         <thead><tr><th>Choice</th><th>Why</th></tr></thead>
@@ -447,7 +447,7 @@ let city = user?.Address?.City ?? "unknown"</code></pre></div>
           <tr><td>Three modes, two markers</td><td>Look is the unmarked default; <code>change</code> and <code>take</code> show authority</td></tr>
         </tbody>
       </table></div>
-      <p class="small muted">35 reserved keywords, plus a few contextual words (<code>view</code>, <code>from</code>, <code>like</code>, <code>requires</code>, <code>any</code>, <code>test</code>, <code>as</code>). Declarations in any order, in any file of the module.</p>
+      <p class="small muted">37 reserved keywords, plus contextual words (<code>view</code>, <code>from</code>, <code>like</code>, <code>requires</code>, <code>any</code>, <code>test</code>, <code>as</code>, <code>static</code>, <code>captures</code>). A line that begins with <code>.</code> continues the previous one, so method chains work. Declarations go in any order, in any file of the module. Allman braces, <code>&amp;&amp;</code>, <code>|x|</code> and other foreign idioms get their own diagnostic and fix.</p>
     </div>
   </div>
   <h3>Before and after: the same Buk function</h3>
@@ -472,7 +472,7 @@ export func Main(in storage: Allocator): i32
         error: AllocError =&gt; OperationalFailure("bsum: out of memory\n"),
     };
 }</code></pre>
-<pre data-tab="Zaken proposal" data-note="Heap exhaustion aborts, so AllocError leaves every signature. The meaning is unchanged."><code data-lang="zaken">func Run(args: []str, in alloc): int fails io.ConsoleError {
+<pre data-tab="Zaken proposal" data-note="Heap exhaustion aborts, so AllocError leaves every signature. A wildcard catch must name the Cancelled case first. The meaning is unchanged."><code data-lang="zaken">func Run(args: []str, in alloc): int fails io.ConsoleError {
     return match Parse(args) {
         .Help =&gt; try Help()
         .Usage(problem) =&gt; try Usage(problem, args)
@@ -481,7 +481,10 @@ export func Main(in storage: Allocator): i32
 }
 
 export func Main(args: []str, in alloc): int {
-    return Run(args) catch _ =&gt; OperationalFailure("bsum: cannot write output\n")
+    return Run(args) catch {
+        .Cancelled =&gt; 130
+        _ =&gt; OperationalFailure("bsum: cannot write output\n")
+    }
 }</code></pre>
   </div>
 </section>
@@ -499,16 +502,16 @@ export func Main(args: []str, in alloc): int {
   </div>
   <div class="grid2">
     <div>
-      <h3>The rules in full</h3>
+      <h3>The rules, after review</h3>
       <ol class="small">
         <li><strong>E1</strong> A method's view result depends on <code>self</code>.</li>
         <li><strong>E2</strong> A changeable view comes from the single <code>change</code> parameter.</li>
         <li><strong>E3</strong> A read-only view comes from the single parameter that can hold storage.</li>
         <li><strong>E4</strong> Otherwise <code>from(…)</code> is required; the compiler offers the exact set.</li>
-        <li><strong>E5</strong> A <code>take</code> parameter is never a dependency.</li>
-        <li>Kind decides meaning: through a view struct, <code>from(self)</code> inherits what it views; through an owned type, it borrows.</li>
-        <li>Views live only in views. Owned structs never hide a borrow.</li>
-        <li>Results of one call are mutually disjoint. A <code>change</code> view reached through a look access is read-only.</li>
+        <li><strong>G</strong> A result whose type mentions <code>T</code> inherits the sources of the arguments whose types mention <code>T</code>; <strong>F</strong> a call through a function value inherits from its arguments and captures.</li>
+        <li><strong>Modes</strong> Inherit applies only to shared views taken from shared sources, and to view-kind <code>take</code> parameters. Everything else borrows. Anything through a <code>change</code> view reborrows, and <code>List[str].Get</code> borrows the list.</li>
+        <li><strong>W1–W3</strong> Views written into a <code>change</code> parameter must come from the parameters, and the caller's argument absorbs them. <code>Cell</code>, <code>Mutex</code> and channels need owned types.</li>
+        <li>Kinds are declared (<code>view struct</code>, <code>view enum</code>). Owned types never hide a borrow. Exclusive views are move-only. A <code>change</code> view reached through a look access is read-only.</li>
       </ol>
     </div>
     <div>
@@ -558,14 +561,14 @@ export func Main(args: []str, in alloc): int {
   </div>
   <div class="tabs" data-tabs>
     <div class="tablist" role="tablist"></div>
-<pre data-tab="Zaken proposal" data-note="Error sets are structural: fs.IoError joins ConfigError without a wrapper variant. Context is a constructor; no allocation."><code data-lang="zaken">export enum ConfigError {
+<pre data-tab="Zaken proposal" data-note="Error sets are structural: io.IoError joins ConfigError without a wrapper variant. Context is a constructor and allocates nothing. A total catch needs no try."><code data-lang="zaken">export enum ConfigError {
     Missing(key: String)
     BadPort(text: String)
 }
 
-export func Load(path: str, in alloc): Config fails ConfigError | fs.IoError {
+export func Load(path: str, in alloc): Config fails ConfigError | io.IoError {
     let text = try fs.ReadText(path)
-    let doc = try toml.Parse(text) catch e =&gt; fail .Missing(key: e.Key())
+    let doc = toml.Parse(text) catch e =&gt; fail .Missing(key: e.Key())
     let portText = doc.Get("port") ?? fail .Missing(key: "port")
     let port = u16.Parse(portText) catch _ =&gt; fail .BadPort(text: String.From(portText))
     return Config{port: port}
@@ -651,7 +654,7 @@ pub fn load(path: &amp;Path) -&gt; Result&lt;Config, ConfigError&gt; {
   <h2>No colour, no <code>await</code>, no detached tasks. Stackful tasks inside structured scopes.</h2>
   <div class="tabs" data-tabs>
     <div class="tablist" role="tablist"></div>
-<pre data-tab="Zaken proposal" data-note="Children may borrow from outside the scope; it joins before any outer local dies. The first failure cancels the rest."><code data-lang="zaken">let (user, posts) = try scope {
+<pre data-tab="Zaken proposal" data-note="Children may borrow places owned outside the scope; the scope joins before the block's own drops. The first failure cancels the rest. Task handles cannot escape the scope."><code data-lang="zaken">let (user, posts) = try scope {
     let u = spawn FetchUser(id)
     let p = spawn FetchPosts(id)
     (try u.Wait(), try p.Wait())
@@ -659,7 +662,7 @@ pub fn load(path: &amp;Path) -&gt; Result&lt;Config, ConfigError&gt; {
 
 scope s {
     for conn in listener.Accept() {
-        s.Spawn(() =&gt; Serve(take conn))     // through a handle: owned captures only
+        s.Spawn(take () =&gt; Serve(take conn))   // through a handle: owned captures, fails Never
     }
 }</code></pre>
 <pre data-tab="Go" data-note="No colour, which is what makes Go easy. No structure and no data-race freedom; errgroup is a library."><code data-lang="go">g, ctx := errgroup.WithContext(ctx)
@@ -794,7 +797,7 @@ embed     = ["assets/**"]</code></pre></div>
   <div class="tablewrap"><table>
     <thead><tr><th>Interface section (<code>.zki</code>)</th><th>Contents</th><th>Who depends on its hash</th></tr></thead>
     <tbody>
-      <tr><td><code>api</code></td><td>Exported signatures: types, modes, <code>from</code> sets, error sets, conformances</td><td>Type checking of importers, per imported item</td></tr>
+      <tr><td><code>api</code></td><td>Exported signatures (types, modes, <code>from</code> sets, error sets). Per type: kind, <code>@local</code>, needs-drop, must-finish. One entry per conformance, present or absent.</td><td>Type checking of importers, keyed by what each body read</td></tr>
       <tr><td><code>layout</code></td><td>Sizes and offsets of exported types with private fields</td><td>Code generation of importers only</td></tr>
       <tr><td><code>inline</code> / <code>comptime</code></td><td>Typed IR of exported generic, inline and compile-time functions</td><td>Importers that use those items</td></tr>
       <tr><td><code>tooling</code></td><td>Docs, spans, parameter names</td><td>The editor; never a build input</td></tr>
@@ -878,16 +881,16 @@ export func Dot(a: []f32, b: []f32): f32 {
   <div class="rowlabel">Buk (as documented)</div>
   <div class="pipe" id="pipeB"></div>
   <p class="small" id="scentext" aria-live="polite"></p>
-  <h3>Targets (8 cores; none measured yet)</h3>
+  <h3>Targets (8 cores; none measured yet; each gated at a named phase)</h3>
   <div class="tablewrap"><table>
     <thead><tr><th>Metric</th><th class="num">Target</th><th>Reference point</th></tr></thead>
     <tbody>
       <tr><td>Front end, 8 cores</td><td class="num">≥ 300K lines/s</td><td>TypeScript in Go ≈ 200K lines/s</td></tr>
       <tr><td><code>zaken check</code>, 100K lines, cold</td><td class="num">≤ 0.5 s</td><td>—</td></tr>
       <tr><td>Cold debug build, 100K lines</td><td class="num">≤ 2 s</td><td>Buk: 23.55 s for 50K</td></tr>
-      <tr><td>Private edit to runnable binary (daemon)</td><td class="num">≤ 100 ms p50</td><td>Zig self-rebuild 228–288 ms; Buk 10.66 s</td></tr>
+      <tr><td>Private edit to runnable binary</td><td class="num">≤ 500 ms p50</td><td>By relinking; ≤ 100 ms only if patching proves out. Buk: 10.66 s</td></tr>
       <tr><td>No-op build</td><td class="num">≤ 50 ms CLI</td><td>Buk host 177.7 ms</td></tr>
-      <tr><td>Work counters per edit scenario</td><td class="num">exact</td><td>The primary gate; wall times are noisy</td></tr>
+      <tr><td>Work-count invariants</td><td class="num">gated from Phase 2</td><td>"A private body edit re-checks 1 body and emits 1 object." Wall-time targets are gated at named phase exits.</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -1013,11 +1016,11 @@ w.flush()?;            // forget this line: data loss, no warning</code></pre>
   <span class="eyebrow">Q · Roadmap</span>
   <h2>Falsify the riskiest decisions first. Then breadth, driven by real programs.</h2>
   <div class="road">
-    <div class="phase"><span class="pn">Phase 0</span><h3>Decide and measure</h3><ul><li>Owner decisions D1–D12</li><li>Rust-versus-Go compiler spike</li><li>Census of borrows in owned structs</li></ul><div class="gate">go or no-go for the memory model and the compiler language</div><span class="est">2–3 weeks</span></div>
+    <div class="phase"><span class="pn">Phase 0</span><h3>Decide and measure</h3><ul><li>Owner decisions D1–D12, including directory modules</li><li>Rust-versus-Go compiler spike</li><li>Censuses: borrows in owned structs; annotations needed in Buk's Std</li></ul><div class="gate">go or no-go for the memory model and the compiler language</div><span class="est">2–3 weeks</span></div>
     <div class="phase"><span class="pn">Phase 1</span><h3>Validate the core</h3><ul><li>Zaken-0 semantics table</li><li>Borrow prototype with lattice and dynamic oracle</li><li>Stackful runtime prototype</li></ul><div class="gate">zero unsound acceptances; runtime criteria met or fallback chosen</div><span class="est">4–6 weeks</span></div>
-    <div class="phase"><span class="pn">Phase 2</span><h3>Front end to interpreter</h3><ul><li>Parser and formatter, <code>.zki</code></li><li>HIR, MIR, analyses, catalog</li><li><code>zaken run --interp</code></li></ul><div class="gate">1,000 corpus cases; check targets met; reference ≤ 35K tokens</div><span class="est">6–8 weeks</span></div>
-    <div class="phase"><span class="pn">Phase 3</span><h3>Native code and Std core</h3><ul><li>Cranelift backend, link</li><li>Task runtime in Std</li><li>bsum and wordfreq ported</li></ul><div class="gate">bsum output identical; edit targets measured</div><span class="est">6–8 weeks</span></div>
-    <div class="phase"><span class="pn">Phase 4</span><h3>Meta, build, services</h3><ul><li>Reflection, <code>quote</code>, derive, splices</li><li><code>build.zk</code>, <code>CImport</code></li><li>A TCP service flagship</li></ul><div class="gate">10K connections; JSON via derive; first ZAB run</div><span class="est">4–6 weeks</span></div>
+    <div class="phase"><span class="pn">Phase 2a + 2b</span><h3>Front end, then analyses</h3><ul><li>Parser and formatter, <code>.zki</code>, HIR, MIR, interpreter, minimal <code>const</code></li><li>Borrow, must-finish and <code>try</code> analyses on real MIR, with lattice and oracle</li></ul><div class="gate">invariants E0–E6; T1–T3 met; zero unsound acceptances on real MIR</div><span class="est">10–14 weeks</span></div>
+    <div class="phase"><span class="pn">Phase 3</span><h3>Native code and Std core</h3><ul><li>Cranelift backend, link</li><li>Task runtime in Std</li><li>bsum and wordfreq ported</li></ul><div class="gate">bsum identical; T4, T7 (relink), T8, T14 met</div><span class="est">6–8 weeks</span></div>
+    <div class="phase"><span class="pn">Phase 4</span><h3>Meta, build, services</h3><ul><li>Reflection, <code>quote</code>, derive, splices</li><li><code>build.zk</code>, <code>CImport</code></li><li>A TCP service flagship</li></ul><div class="gate">10K connections; JSON via derive; T6, T9 met</div><span class="est">4–6 weeks</span></div>
     <div class="phase"><span class="pn">Phase 5–6</span><h3>Release, tools, toward 1.0</h3><ul><li>LLVM, LSP, MCP, <code>api diff</code></li><li>TLS, HTTP, crypto</li><li>Mechanized proof</li></ul><div class="gate">ZAB gates; Std within 10% of baselines; proof done</div><span class="est">6–8 weeks, then open</span></div>
   </div>
   <div class="callout"><strong>Relationship to Buk.</strong> Recommended if Phase 1 passes: land Buk's reviewed Stage 0 soundness fixes, then freeze Buk's borrow-depth work and its Std rewrite. Keep Buk as the semantic reference and bsum as the first port. Buk's next borrow sprint alone is estimated at five to seven weeks; Zaken's Phases 0–1 cost less and answer whether the simpler model holds.</div>
@@ -1121,14 +1124,14 @@ w.flush()?;            // forget this line: data loss, no warning</code></pre>
   var flow = [
     ["1", "Parse: lossless, error-tolerant syntax trees", "per file · parallel"],
     ["2", "Module index: declarations and names", "per module · parallel"],
-    ["3", "Signatures → .zki api and layout", "module-graph waves · cheap"],
+    ["3", "Signatures, type properties → .zki; evaluations call upstream modules only", "module-graph waves"],
     ["4", "Body checking → typed HIR", "per function · parallel"],
     ["5", "Lower to MIR (CFG over places)", "per function · parallel"],
     ["6", "Analyses: moves, drops, loans, must-finish, try", "per function · one producer each"],
     ["7", "Compile-time evaluation (the MIR interpreter)", "per content key"],
     ["8", "Monomorphization, deduplicated build-wide", "per instance"],
     ["9", "Codegen: Cranelift (debug) or LLVM (release)", "per function or partition"],
-    ["10", "Link; the daemon patches debug binaries in place", "program"]
+    ["10", "Link: relink one object; patching is an open question", "program"]
   ];
   var fl = document.getElementById("flow");
   flow.forEach(function (f) {
@@ -1164,12 +1167,12 @@ w.flush()?;            // forget this line: data loss, no warning</code></pre>
   // ---------- invalidation simulator ----------
   var stages = ["Parse", "Signatures", "Check bodies", "MIR + borrow", "Instantiate", "Codegen", "Link"];
   var scen = [
-    { name: "Private body edit", z: [["1 file"], [""], ["1 function"], ["1 function"], [""], ["1 function"], ["patch"]],
+    { name: "Private body edit", z: [["1 file"], [""], ["1 function"], ["1 function"], [""], ["1 function"], ["relink"]],
       b: [1, 1, 1, 2, 2, 1, 1], text: "Zaken: no interface section changes, so dependents do nothing. Buk: contract inference runs over the package's call graph; if an inferred relation, effect or execution fact changes, the public contract changes and dependents rebuild. Measured on a 50K-line program through the host: 10.66 s, 5.6 s of it in MIR." },
     { name: "Exported generic body", z: [["1 file"], [""], ["1 function"], ["1 function"], ["its instances"], ["its instances"], ["relink"]],
       b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: the inline section's hash for that one item changes; importers that instantiate it regenerate those instances. Nobody is re-checked. Buk: generic bodies travel as verified MIR capsules in the interface image, which is bound whole." },
-    { name: "Private field added to exported struct", z: [["1 file"], ["layout only"], [""], [""], [""], ["users of the layout"], ["relink"]],
-      b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: only the layout section changes, so importers re-emit code but are not re-checked. That is the split Swift's .swiftmodule lacks. Buk: version 1 binds every channel of the interface vector, so a dependency is bound by its whole produced image." },
+    { name: "Private field added to exported struct", z: [["1 file"], ["layout (+ api if needs-drop or local flips)"], ["readers if a property flipped"], ["readers if a property flipped"], [""], ["users of the layout"], ["relink"]],
+      b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: usually only the layout section changes, so importers re-emit code but are not re-checked, the split Swift's .swiftmodule lacks. If the field flips needs-drop or local, the type's api entry changes and the bodies that read it are re-checked. Buk: version 1 binds every channel of the interface vector, so a dependency is bound by its whole produced image." },
     { name: "Exported signature changed", z: [["1 file"], ["1 item"], ["callers of it"], ["callers of it"], [""], ["callers of it"], ["relink"]],
       b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: per-item api hashes, so only modules that name that item are re-checked. Buk: signature-edit fan-out at lookup granularity was not delivered (compiler/query-engine.md)." },
     { name: "Generator body changed", z: [["1 file"], ["annotated decls"], ["their output"], ["their output"], [""], ["their output"], ["relink"]],
@@ -1219,7 +1222,15 @@ w.flush()?;            // forget this line: data loss, no warning</code></pre>
     ["H10c", "Line-reader items kept after the next call", "no", "Cursor; ToOwnedList copies"],
     ["H11", "Pointer returned by C", "rt", "Only in unsafe, with from(owner)"],
     ["H13", "change view reached through a look self", "no", "Read-only by the downgrade rule"],
-    ["H15", "List[str] built from a parameter, returned", "ok", "Generic kind inheritance"]
+    ["H15", "List[str] built from a parameter, returned", "ok", "E3 inherit; W1 for the pushes"],
+    ["H16", "change field returned twice through a view struct", "no", "Reborrow: the second call conflicts"],
+    ["H17", "List[str].Get, then Clear", "no", "Get borrows the list"],
+    ["H18", "Stash(change list, tmp.AsStr()), then drop tmp", "no", "W2: list absorbs tmp's sources"],
+    ["H19", "Wrap[T](take x: T) with T = str", "ok", "Rule G: the box inherits x's sources"],
+    ["H20", "Copy receiver returning a view of itself", "ok", "Dependency sources pass by reference"],
+    ["H21", "Child borrowing a local declared inside the scope", "no", "Only places owned outside the scope"],
+    ["H22", "User Drop on a view kind outliving its source", "no", "A user Drop counts as a use"],
+    ["H23", "Arena node graph mutated through Cell fields", "ok", "arena.New returns view T"]
   ];
   var hb = document.getElementById("hcbody"), hf = document.getElementById("hcfilter");
   var labels = { all: "All", ok: "Accepted", no: "Rejected, with a rewrite", rt: "Runtime-checked or unsafe" };

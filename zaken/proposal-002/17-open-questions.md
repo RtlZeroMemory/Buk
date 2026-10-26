@@ -14,7 +14,7 @@ Questions Q1 to Q6 can invalidate a core decision. The rest refine one.
 | --- | --- | --- | --- | --- |
 | Q1 | **Is the view model sound?** Modes, non-escaping views, one dependency set, signature-only defaults, view structs, view lambdas and scopes. | Believed sound. It is a restriction of Rust's model, with Oxide-style body rules (research/04 §4). **Not proven.** | The Phase 1 gate: semantics table, prototype checker, generated lattice, dynamic oracle. Then a mechanized Zaken-0 proof before 1.0. | 1 (gate), 6 (proof) |
 | Q2 | **How often do real programs need a borrow inside an owned struct?** If often, "views live only in views" rejects too much. | Rarely. Buk's whole Std states four boundary fact lists. Rust practice uses indices and handles for long-lived graphs. | Census: count view-typed fields in owned structs in Buk's `lib/` and `dogfood/` and in three Rust codebases (a CLI, a server, a compiler). Count how many need a `view struct`, a handle or an owned copy. If more than 10% of structs would need restructuring, revisit the restriction: M-A′ in research/04 §3.3 is the fallback. | 0 |
-| Q3 | **Directory modules or file modules?** | Directories | Port bsum and one Std package both ways. Measure import lines, interface counts, incremental work after edits, and ZAB family 3. | 2 |
+| Q3 | **Directory modules or file modules?** | Directories | Port bsum and one Std package both ways. Measure import lines, interface counts, incremental work after edits, and ZAB family 3. The owner decides. | 0 |
 | Q4 | **Is a stackful runtime viable on Windows and Linux at the target scale?** | Yes | The runtime prototype ([07](07-concurrency.md) §7.11), with written abandonment criteria: more than 16 KiB committed per idle task, more than 1 µs per switch, or unreliable Windows guard pages. | 1 |
 | Q5 | **Rust or Go for the compiler?** | Rust | The Phase 0 spike: the same 5K-line prototype in both, with criteria in [11](11-compiler.md) §11.1 | 0 |
 | Q6 | **Can agents write good Zaken without training data?** | Yes, if AF-L1 (compact reference) and AF-C (structured diagnostics) hold | ZAB families 1–3 against the Go and Rust controls ([13](13-agent-tooling.md) §13.6) | 4 |
@@ -41,6 +41,9 @@ Questions Q1 to Q6 can invalidate a core decision. The rest refine one.
 | Q22 | When should the compiler self-host? | After 1.0, and only when ZAB family 7 reaches parity on a Zaken-written compiler slice | ZAB | 6 |
 | Q23 | Does `$"…"` interpolation allocate? | No. It produces a lazy formatting value; `String.From(…)` allocates explicitly. | Ergonomics review of flagship code | 3 |
 | Q24 | Are integer types right, with `int` as the default signed 64-bit type for lengths and indices? | Yes | Std and FFI porting experience; `usize` appears only at FFI boundaries | 2 |
+| Q25 | Should debug edits patch binaries in place on PE/COFF and ELF? | No: relink only for 1.0 | A PE/COFF patching prototype with a written abandonment criterion | 5 |
+| Q26 | How many exported Buk Std functions need `from(…)` or other annotations under declared boundaries? This is the decisive build-speed experiment. | Few: Buk's whole Std states four boundary fact lists today | Phase 0 spike 3 ([16-roadmap](16-roadmap.md)): count the exported functions in Buk's Std that would need annotations | 0 |
+| Q27 | Is `take (x) => …` the right spelling for owned lambdas, or is a distinct keyword clearer for agents? | `take (x) => …` | ZAB family 1 | 4 |
 
 ## 17.3 What this proposal does not know
 
@@ -55,4 +58,4 @@ Questions Q1 to Q6 can invalidate a core decision. The rest refine one.
   - Swift's lifetime-dependency formalization.
 - **Jai claims are secondhand.** Jai is a closed beta.
 - **The comparison with the other Zaken proposal** (PR #87) is limited to its
-  committed text at the time of writing ([14-comparison](14-comparison.md) §14.6).
+  committed text at the time of writing ([14-comparison](14-comparison.md) §14.5).

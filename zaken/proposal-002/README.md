@@ -53,8 +53,9 @@ public facts and stop inferring them. That changes the borrow model, the
 execution model, the interface format and the compiler's architecture all at
 once. Making that change in place would mean rewriting most of Buk's compiler
 under a moving specification, which is exactly the situation that made Buk
-tedious. A fresh implementation with Buk as the reference is cheaper. It costs
-less than Buk's own next borrow sprint ([16-roadmap](16-roadmap.md) §16.4).
+tedious. A fresh implementation with Buk as the reference is cheaper. Its
+Phases 0–1, which test the model, cost less than Buk's next borrow sprint
+(BORROW-FOUNDATION-001) ([16-roadmap](16-roadmap.md) §16.4).
 
 **How it differs from Buk.**
 
@@ -71,7 +72,7 @@ less than Buk's own next borrow sprint ([16-roadmap](16-roadmap.md) §16.4).
 | Metaprogramming | Scalar `const` and 4 derives run; Eras 2–4 designed | One compile-time language, derive and module splices, in Phase 4 |
 | Modules | File modules, three visibility levels, cycles within packages | Directory modules, two levels, no cycles between modules |
 | Compiler | F# on .NET, 4 IRs, verifiers re-derive facts, library in the compiler | Rust, 2 IRs, one producer per fact, library in Std |
-| Size | 58 keywords, 892 diagnostic codes, 10.6K-line specification | 35 keywords, ≤ 250 codes at 1.0, ≤ 35K-token reference |
+| Size | 58 keywords, 892 diagnostic codes, 10.6K-line specification | 36 keywords (40 counted like Buk's lexer, which also reserves `true`, `false`, `as` and `view`), ≤ 250 codes at 1.0, ≤ 35K-token reference |
 
 **What makes it simpler.**
 - One rule removes most of Buk's machinery: declared boundaries, inferred
@@ -191,5 +192,5 @@ The chapters follow the sections the brief asked for:
 5. **Independence from PR #87.** Another proposal for Zaken
    (ZAKEN-PROPOSAL-001, PR #87) was opened earlier the same day. This proposal
    was written without reading it, so that the owner gets two independent
-   designs. [14-comparison](14-comparison.md) §14.6 compares the two after the
+   designs. [14-comparison](14-comparison.md) §14.5 compares the two after the
    fact.

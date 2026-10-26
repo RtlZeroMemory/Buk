@@ -33,7 +33,7 @@ rules are carried over here.
 
 Intrinsics are resolved by declared identity in Std (`@intrinsic(.AddChecked)`),
 never by method spelling. Buk dispatched some methods by name
-(`BodyBinding.fs:5139,5848,7064`), which let a user's method named `Nullable`
+(`Binding/BodyBinding.fs:5139,5848,7064`), which let a user's method named `Nullable`
 be hijacked (September analysis §0). Adding a container or a method never
 touches the compiler.
 
@@ -42,7 +42,7 @@ touches the compiler.
 ```
 std/core        no allocation, no OS: Option, Result, Ordering, interfaces (Eq, Hash, Ordered, Display,
                 Iterator, Cursor, Error, Drop, Copy, Clone), integer and float methods, ranges, slices,
-                str (UTF-8 validated views), Simd[T, N], bit operations, panic, assert
+                str (UTF-8 validated views), simd.Vec[T, N], bit operations, panic, assert
 std/mem         Allocator, Heap, Arena, Scratch, Pool[T] + Handle[T], Box[T], Shared[T], Weak[T],
                 Atomic[T], Cell[T], RefCell[T], raw memory helpers (unsafe)
 std/collections List, Map (SwissTable), Set, OrderedMap (B-tree), Deque, PriorityQueue, BitSet,
@@ -145,7 +145,7 @@ independently so the toolchain stays small.
 
 ```zaken
 // Zaken proposal
-import std/core.simd
+import std/core/simd
 
 const Lanes = build.Target.SimdLanes(f32)      // 4 (SSE2), 8 (AVX2) or 16 (AVX-512)
 type F32x = simd.Vec[f32, Lanes]
@@ -186,7 +186,7 @@ export func Sum(xs: []f32): f32 {
 // Zaken proposal
 test "words are counted case-insensitively" {
     let counts = CountWords("A a b")
-    expect.Eq(counts.Get("a"), 2)
+    expect.Eq(counts.Get("a")!, 2)
 }
 
 test "round trip" {
@@ -196,7 +196,7 @@ test "round trip" {
 @bench
 func DotProduct4K(change b: test.Bench) {
     let xs = test.RandomF32(4096)
-    b.Run(() => _ = Dot(xs, xs))
+    b.Run(() => { _ = Dot(xs, xs) })
 }
 ```
 

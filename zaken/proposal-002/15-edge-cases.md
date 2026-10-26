@@ -2,7 +2,7 @@
 
 This chapter collects the cases most likely to break the design, the
 semantic ambiguities found while writing it, and the architectural risks.
-Memory hard cases H1–H15 are in [04-memory](04-memory.md) §4.11, and they are
+Memory hard cases H1–H23 are in [04-memory](04-memory.md) §4.11, and they are
 not repeated here.
 
 ## 15.1 Difficult programs
@@ -47,7 +47,8 @@ view struct Renderer {
 }
 ```
 
-**Verdict: accepted.** Both borrows are in the one dependency set. The cost is
+**Verdict: accepted.** Both borrows are in the one dependency set. Because it
+contains a `change` view, `Renderer` is move-only. The cost is
 precision. While the renderer lives, the frame buffer and the cache are both
 borrowed, even where a caller only cared about one. When that matters, pass
 the cache as a parameter to each `Render` call instead of storing it.
@@ -57,10 +58,10 @@ the cache as a parameter to each `Render` call instead of storing it.
 ```zaken
 // Zaken proposal
 export struct Bus {
-    handlers: List[(Event) => void]          // owned closures only (field position)
+    handlers: List[take (Event) => void]     // owned closures only
 }
 var count = 0
-bus.On((e) => count += 1)                    // ZK0130: the closure borrows `count`
+bus.On((e) => { count += 1 })               // ZK0130: the closure borrows `count`
 let shared = Shared.New(Cell.New(0))
 let mine = shared.Clone()
 bus.On(take (e) => mine.Update((n) => n + 1))   // `take` lambda: owns its captures
@@ -115,16 +116,19 @@ cannot be masked by a warm cache.
 
 | # | Ambiguity | Current resolution | Still open? |
 | --- | --- | --- | --- |
-| S1 | Does `from(self)` mean "borrows self" or "inherits what self views"? | Decided by the declared kind of `self`'s type: a view struct inherits, an owned type borrows. Interfaces spell `like(self)` for inherit-only. | No |
+| S1 | Does `from(self)` mean "borrows self" or "inherits what self views"? | Decided by the declared kind of `self`'s type: a view struct inherits, an owned type borrows. Inheritance applies only to shared views taken from shared fields or parameters; anything reached through `change` is a reborrow of `self`. Interfaces spell `like(self)` for inherit-only. | No |
 | S2 | What is the default dependency when several parameters could back a view? | No default; `from(…)` is required, with an exact fix-it | No |
 | S3 | Does a `change` view reached through a look access allow writes? | No: look downgrades | No |
 | S4 | Are two results of one call in conflict? | No: they are mutually disjoint and conflict only with their sources | No |
-| S5 | How are owned containers of views (`List[str]`) classified? | They are view kinds, inheriting from their type arguments | No |
+| S5 | How are owned containers of views (`List[str]`) classified? | Generic instances that hold views are view kinds, inheriting from their type arguments; their methods borrow like any view kind's | No |
 | S6 | Can a `scope` handle be stored in a struct? | It is a view of the scope, so only in a `view struct` that lives inside the scope | No |
 | S7 | Do `const if` arms that name another target's declarations type-check? | Checked against that target's interface | Detail open (Q11) |
 | S8 | Is `Cancelled` catchable? | Yes, but a wildcard arm that swallows it is an error, and cancellation re-fails at the next blocking call | No |
 | S9 | What happens to a `@must_finish` value captured by a task that is cancelled? | Its `Drop` runs on the failure path, like any other value | No |
 | S10 | Can a closure's error set be inferred? | Yes, inside its enclosing body only. A closure stored in an owned field must have a declared function type, which includes its error set. | No |
+| S11 | What may a callee write into a `change` parameter of a view kind? | Rules W1–W3 ([04-memory](04-memory.md) §4.3) | No |
+| S12 | What region does a `scope` borrow cover? | The whole scope: children may borrow only owners declared outside the `scope` expression, and the join runs before the block's own drops | No |
+| S13 | Can a `Task` handle outlive its scope? | No: `Task[T, E]` is a view of its scope | No |
 
 ## 15.3 Security considerations
 
@@ -167,4 +171,4 @@ cannot be masked by a warm cache.
 | R6 | Agents write worse Zaken than Rust or Go, because of no training data | high at first | medium | Compact reference (AF-L1), structured diagnostics, ZAB gates | ZAB |
 | R7 | Metaprogramming Model B proves too weak, so pressure builds to add staging | low–medium | medium | Census rule: add restricted staging only if more than 2 of about 20 real cases need it (Q13) | The census |
 | R8 | The language grows feature by feature until it is Buk again | medium | very high | Complexity budgets ([02](02-philosophy.md) §2.4) enforced by checks; the ten-question admission test | The budgets fail the build |
-| R9 | Two proposals compete (this one and PR #87), and the owner's decision stalls | — | medium | [14-comparison](14-comparison.md) §14.6 lists the differences that need a decision | — |
+| R9 | Two proposals compete (this one and PR #87), and the owner's decision stalls | — | medium | [14-comparison](14-comparison.md) §14.5 lists the differences that need a decision | — |

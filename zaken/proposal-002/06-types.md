@@ -26,13 +26,14 @@ Status: Zaken proposal.
 | Structs | `struct Point { x: f64; y: f64 }` | Nominal product; fields are private unless marked `export` |
 | View structs | `view struct Cursor { … }` | Hold views and Copy data only ([04-memory](04-memory.md)) |
 | Enums | `enum Shape { Circle(r: f64); Empty }` | Nominal sum with named payloads; exhaustive `match` |
+| View enums | `view enum Token { Ident(name: str); End }` | An enum whose payloads may hold views; a view kind |
 | Tuples | `(int, str)` | Structural; also used to return several values |
 | Fixed arrays | `[N]T` | Values; `N` is a compile-time constant |
-| Views | `[]T`, `str`, `view T`, `change T` | Slice, UTF-8 text, single read-only value, single exclusive value |
+| Views | `[]T`, `str`, `view T`, `change T`, `change []T` | Read-only slice, UTF-8 text, single read-only value, single exclusive value, exclusive slice. `str`, `[]T` and `view T` are Copy; `change T` and `change []T` are move-only. The `change` forms appear as types only in fields and results. |
 | Optional | `?T` | Sugar for the Std enum `Option[T]`; niche-optimized for views and handles; no null exists |
-| Functions | `(A, B) => R fails E` | One spelling for lambdas, function values and parameters |
+| Functions | `(A, B) => R fails E`, `take (A) => R` | One spelling for lambdas, function values and parameters. `(A) => R` may hold borrows (a view kind); `take (A) => R` is owned. |
 | Generic instances | `List[T]`, `Map[K, V]`, `Pool[T]` | Square brackets |
-| Dynamic interface values | `any Writer` | A fat pointer (data, witness table); the only dynamic dispatch |
+| Dynamic interface values | `any Writer` | A fat pointer (data, witness table); the only dynamic dispatch. `any I` is a view; the owned form `Box[any I]` requires an owned concrete type. |
 | Raw pointers | `*T` | Dereference only in `unsafe` |
 
 Text has two types. `str` is a view of valid UTF-8. `String` is owned, growable
@@ -56,6 +57,10 @@ are allowed in the package that owns the interface or the generic type. A
 newtype covers the remaining cases. This is Rust's orphan rule, applied per
 package rather than per crate, so splitting a package into modules never forces
 code to move.
+
+**Generic conformances** put the type parameters and their bounds on `extend`:
+`extend[T: Eq] Box[T]: Eq { … }` makes `Box[T]` conform to `Eq` for every
+`T` that does. The body is checked once, against the bound.
 
 **Checked generics.** A generic body may use only:
 - operations its bounds provide;
@@ -156,6 +161,9 @@ export func Dot[const N: int](a: [N]f32, b: [N]f32): f32 { … }
 
 - Generic parameters are **types** (`T`, `T: Bound`, `T: A + B`) or
   **compile-time constants** (`const N: int`).
+- Two built-in bounds name kind facts: `T: Owned` (not a view kind) and
+  `T: Shareable` (not `local`). `fails E` requires `E: Owned`; values that
+  cross tasks require `Shareable` ([07-concurrency](07-concurrency.md) §7.6).
 - A constant parameter may have any type built from integers, `bool`, `rune`,
   `str`, arrays and structs. This avoids the limits of Rust's const generics
   MVP.
@@ -171,9 +179,9 @@ export func Dot[const N: int](a: [N]f32, b: [N]f32): f32 { … }
 
 | Feature | Integration |
 | --- | --- |
-| Memory model | A type's **kind** (scalar, owned or view) is declared structure: `view struct`, the view types, and generic instances whose arguments are view kinds. Kind decides the meaning of `from` and where values may be stored ([04-memory](04-memory.md) §4.3). Kinds are never inferred from bodies. |
+| Memory model | A type's **kind** (scalar, owned or view) is declared structure: `view struct`, `view enum`, the view types, and generic instances whose arguments are view kinds. Kind decides the meaning of `from` and where values may be stored ([04-memory](04-memory.md) §4.3). Kinds are declared on exported types, checked against the fields, computed for private types, and recorded in `.zki`. They are never inferred from bodies. |
 | Errors | `fails E` is part of a function type. `E` may be a type parameter with `Never` as its bottom ([05-errors](05-errors.md) §5.5). |
-| Concurrency | `local` is a structural type property, computed from field types the way Rust computes `Send`. A struct is `local` if any field is. `@local` and `@shareable` override it for `unsafe` wrappers ([07-concurrency](07-concurrency.md) §7.6). |
+| Concurrency | `local` is a structural type property: a struct is `local` if any field is. Exported types declare it with `@local`, checked against the fields and recorded in `.zki`; private types have it computed from field types, the way Rust computes `Send`. `@shareable` overrides it for `unsafe` wrappers ([07-concurrency](07-concurrency.md) §7.6). |
 | Metaprogramming | Types are compile-time values of type `meta.Type` inside compile-time functions. Generic bodies cannot reflect on `T`: they see only `T`'s bounds. Generators can reflect fully, and emit ordinary checked code ([08-metaprogramming](08-metaprogramming.md)). |
 | FFI | `@repr(C)` structs, `extern` functions, `*T`, and C-sized integer aliases (`c_int`, `c_long`). |
 
@@ -198,9 +206,9 @@ export func Dot[const N: int](a: [N]f32, b: [N]f32): f32 { … }
 
 ```zaken
 // Zaken proposal — a result-like domain type, matched exhaustively
-export enum Token {
+export view enum Token {
     Number(value: f64)
-    Ident(name: str)                 // a view: Token is a view kind
+    Ident(name: str)                 // a view: Token is a view kind, declared
     Op(symbol: rune)
     End
 }
@@ -214,7 +222,7 @@ func Precedence(t: view Token): int {
 }
 
 // Optional chaining and defaults (C# spellings)
-let city = user?.Address?.City ?? "unknown"
+let city = user?.address?.city ?? "unknown"
 
 // A generic container with a bound
 export struct TopK[T: Ordered] {
@@ -224,7 +232,7 @@ export struct TopK[T: Ordered] {
 }
 
 // Dynamic dispatch where heterogeneity is real
-export func Render(widgets: []any Widget, change out: any Writer) fails IoError {
+export func Render(widgets: []any Widget, change out: any Writer) fails io.IoError {
     for w in widgets { try w.Draw(change out) }
 }
 ```

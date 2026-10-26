@@ -72,7 +72,7 @@ export enum ConfigError {
     Invalid(key: String, cause: ParseError)        // context plus cause, stored inline
 }
 
-export func LoadConfig(path: str, in alloc): Config fails ConfigError | fs.IoError {
+export func LoadConfig(path: str, in alloc): Config fails ConfigError | io.IoError {
     let text = try fs.ReadText(path)                               // R2: propagate unchanged
     let port = ParsePort(text) catch e => fail .Invalid(key: "port", cause: e)  // R4: add context
     let name = Lookup(text, "name") ?? fail .MissingKey(key: "name")
@@ -85,7 +85,8 @@ can produce:
 - `E` is an error type, a set `A | B | C` of error types, or `Never` (the
   default when `fails` is absent).
 - Sets are flattened, deduplicated and unordered.
-- A type alias can name a set: `type DbFailure = IoError | SqlError`.
+- A type alias can name a set: `type DbFailure = io.IoError | SqlError`.
+- `fails E` admits only owned types (`E: Owned`); an error never holds a view.
 - **Nothing is inferred.** Buk inferred the sets of private functions with a
   bare `fails`, which is the boundary-inference pattern Zaken removes
   ([02-philosophy](02-philosophy.md) P3). An agent or reviewer reads the set
@@ -98,7 +99,7 @@ missing `try` is an error with a machine-applicable fix (§5.9).
 
 **R3. `catch` handles and must be exhaustive.** `call catch { arms }` matches
 the failure value:
-- An arm may match a case (`.MissingKey(k)`), a member type (`e: fs.IoError`)
+- An arm may match a case (`.MissingKey(k)`), a member type (`e: io.IoError`)
   or anything (`e`).
 - Arms produce a value of the call's type, or leave the block with `return`,
   `fail`, `break` or `continue`.
@@ -131,7 +132,7 @@ case needs no new type:
 
 ```zaken
 // Zaken proposal
-func Sync(src: str, dst: Url, in alloc): Report fails fs.IoError | net.HttpError | ParseError {
+func Sync(src: str, dst: Url, in alloc): Report fails io.IoError | net.HttpError | ParseError {
     let data = try fs.ReadAll(src)
     let doc = try ParseManifest(data)
     try http.Put(dst, doc.Bytes())
@@ -178,7 +179,7 @@ converts at its boundary. The language does not force that layer.
 ```zaken
 // Zaken proposal
 let config = LoadConfig(path) catch {
-    e: fs.IoError if e.Kind() == .NotFound => Config.Default()
+    e: io.IoError if e.Kind() == .NotFound => Config.Default()
     e => fail e
 }
 ```
@@ -189,14 +190,14 @@ Failure is a type parameter, `Never` when nothing can fail:
 
 ```zaken
 // Zaken proposal (Std)
-export func Map[T, U, E](items: []T, f: (T) => U fails E, in alloc): List[U] fails E {
+export func MapEach[T, U, E](items: []T, f: (T) => U fails E, in alloc): List[U] fails E {
     var out = List[U].WithCapacity(items.Len())
     for x in items { out.Push(try f(x)) }
     return out
 }
 
-let lengths = Map(names, (s) => s.Len())                // E = Never: no try needed
-let numbers = try Map(lines, (s) => try ParseInt(s))    // E = ParseError
+let lengths = MapEach(names, (s) => s.Len())                // E = Never: no try needed
+let numbers = try MapEach(lines, (s) => try ParseInt(s))    // E = ParseError
 ```
 
 A lambda's error set is inferred from its body. This is not a boundary
@@ -213,12 +214,12 @@ propagation:
 
 ```zaken
 // Zaken proposal
-try for line in file.Lines() {        // `try` covers Next's IoError
+try for line in file.Lines() {        // `try` covers Next's io.IoError
     total += try ParseInt(line)        // the body marks its own propagation
 }
 ```
 
-Adapters compose failure sets: `lines.Map(Parse)` fails with `IoError |
+Adapters compose failure sets: `lines.Map(Parse)` fails with `io.IoError |
 ParseError`.
 
 ## 5.7 Allocation failure
@@ -242,9 +243,9 @@ so cancellation must use it.
 
 **The rules:**
 - Every blocking Std operation can fail with cancellation. Each blocking
-  error type has a `Cancelled` case: `IoError.Cancelled`,
+  error type has a `Cancelled` case: `io.IoError.Cancelled`,
   `RecvError.Cancelled`, `LockError.Cancelled`, `task.Cancelled`, and so on.
-  Signatures therefore do not grow an extra member: `fails fs.IoError` already
+  Signatures therefore do not grow an extra member: `fails io.IoError` already
   covers it.
 - Every Std error type conforms to the `Error` interface, which has
   `IsCancelled()`.
@@ -252,13 +253,14 @@ so cancellation must use it.
 - Cancellation is **level-triggered**: once a task is cancelled, every later
   blocking call fails again. A task that swallows a cancellation in a wildcard
   `catch` therefore stops at its next checkpoint.
-- The compiler rejects a wildcard `catch` arm that can receive a `Cancelled`
+- The compiler rejects a wildcard or type `catch` arm (`e =>`, `e: io.IoError =>`) that can receive a `Cancelled`
   case but neither re-raises it nor names it. The fix adds an explicit
   `.Cancelled => fail e` arm.
 
 **Timeouts are data at the boundary that asked for them.**
-`task.Within(2.Seconds(), () => Fetch(u))` returns `?T`, and `WithinOrFail`
-fails with `Timeout`.
+`try task.Within(2.Seconds(), () => Fetch(u))` returns `?T` (`none` on
+timeout) and fails with the lambda's error set; `WithinOrFail` fails with
+`Timeout` instead.
 
 **The disagreement with the research.** The research report recommends the
 Kotlin and Trio approach, in which cancellation is a separate control effect
@@ -274,9 +276,9 @@ error[ZK0416]: failure of `fs.ReadText` is not handled
   --> src/config.zk:7:16
    |
  7 |     let text = fs.ReadText(path)
-   |                ^^^^^^^^^^^^^^^^^ can fail with `fs.IoError`
+   |                ^^^^^^^^^^^^^^^^^ can fail with `io.IoError`
    |
-   = note: `LoadConfig` declares `fails ConfigError | fs.IoError`
+   = note: `LoadConfig` declares `fails ConfigError | io.IoError`
    = fix (machine-applicable): propagate:  let text = try fs.ReadText(path)
    = alternatives: handle with `catch`, keep as data with `attempt`
 ```
@@ -330,6 +332,9 @@ A panic exits with 101.
   machinery they required.
 - **Cleanup.** Drops cannot fail. A fallible close is a `@must_finish` type's
   `Finish` ([04-memory](04-memory.md) §4.2), so a double fault cannot occur.
+  A `defer` expression must have an empty error set (`fails Never`). Drops and
+  defers run in one reverse order, with cancellation masked (as in
+  `task.Shield`), so cleanup that blocks is not cut short.
 - **Concurrency.** A scope fails with the first child failure after cancelling
   and joining the others. Later failures are counted in the trace, not kept.
   To collect all outcomes, use `attempt` on each child
@@ -355,7 +360,7 @@ A panic exits with 101.
 ## 5.14 Before and after: Buk to Zaken
 
 ```buk
-// Buk — compiles today (dogfood/bsum/src/main.buk:94-102, 112-120)
+// Buk — compiles today (dogfood/bsum/src/main.buk:95-103, 112-120)
 func Run(in storage: Allocator): i32 fails ConsoleError | AllocError
 {
     let arguments = Args.Current();
@@ -388,11 +393,15 @@ func Run(args: []str, in alloc): int fails io.ConsoleError {
 }
 
 export func Main(args: []str, in alloc): int {
-    return Run(args) catch _ => OperationalFailure("bsum: cannot write output\n")
+    return Run(args) catch {
+        .Cancelled => 130
+        _ => OperationalFailure("bsum: cannot write output\n")
+    }
 }
 ```
 
 The Zaken version has three differences:
 - `AllocError` is gone, because heap exhaustion aborts.
 - Semicolons, trailing commas and Allman braces are gone.
-- The meaning is unchanged.
+- Cancellation is named before the wildcard arm (ZK0419) and exits with 130.
+  Otherwise the meaning is unchanged.

@@ -108,15 +108,22 @@ or timestamps, and is sorted. It has separately hashed sections:
 
 | Section | Contents | What depends on its hash |
 | --- | --- | --- |
-| `api` | Exported names and complete signatures: types, modes, view dependencies, error sets, interfaces and conformances, constant values | Type checking of importers, **per imported item** |
+| `api` | Exported names and complete signatures: types, modes, view dependencies, error sets, interfaces, constant values. Per exported type: its kind, `@local`, needs-drop and must-finish (computed from structure where not declared). One entry per (type, interface) conformance, present or absent. An exported alias hashes its text plus its target's `api` hash. | Type checking of importers, **per imported item** |
 | `layout` | Size, alignment and offsets of exported types with private fields; enum tags | Code generation of importers only (they re-emit, never re-check) |
-| `inline` | Typed IR of exported generic functions and functions marked `@inline` | Instantiation in importers that use those items (per item) |
-| `comptime` | Typed IR of exported functions callable at compile time | Compile-time evaluations that call them (per item) |
+| `inline` | Typed IR of exported generic bodies, and of the private generic helpers, interface default methods and type functions they reach | Instantiation in importers that use those items (per item) |
+| `comptime` | Typed IR of exported functions callable at compile time, hashed per item | Only the compile-time evaluations that called that item |
 | `tooling` | Documentation, spans, parameter names | The editor only; never a build input |
 
 **What this buys:**
-- **A body edit to a non-generic function changes no section.** Dependents do
-  nothing; only that function's object and the link step re-run.
+- **A body edit to a non-generic function changes no section except its own
+  `comptime` entry.** That entry re-runs only the compile-time evaluations that
+  called the function; when there are none, dependents do nothing, and only
+  that function's object and the link step re-run.
+- **Type-definition facts live in `api`.** A private field edit that flips an
+  exported type's needs-drop (or kind, or `local`) changes `api`, not just
+  `layout`, so importers re-check exactly the items that use the type.
+- Small functions the compiler chooses to inline across modules in release
+  builds are handled by release-mode code generation, not by the interface.
 - **An exported signature edit invalidates only the importers that use that
   item.**
 - **Every function body can be checked in parallel.** The `api` sections come
@@ -169,6 +176,8 @@ That is the whole format. There are no features, `build-dependencies`,
 - Test-only dependencies are ordinary dependencies used only from `*_test.zk`
   files, and `lazy` keeps them from being fetched otherwise.
 - Build modes are three fixed ones: `debug`, `release` and `small`.
+- `[unsafe] allow` names dependencies only. The root package's own `unsafe`
+  code is always allowed, and `zaken audit` lists it (§9.6).
 
 **Resolution: minimal version selection.** Each package states minimum versions.
 The build uses, for each package and major version, the highest minimum
@@ -239,7 +248,9 @@ cached build graph instead of doing the work itself. A package with a
   modules whose results can change.
 - The cache is keyed by content, so switching branches reuses everything that
   matches.
-- An optional remote cache is safe because inputs are hermetic.
+- An optional remote cache is safe because inputs are hermetic. Native actions
+  (`[native]` sources, `CImport`) hash the C toolchain and the include roots
+  into their keys, or are excluded from the remote cache.
 
 ## 9.9 The toolchain is one command
 

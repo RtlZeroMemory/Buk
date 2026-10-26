@@ -46,9 +46,10 @@ choices in earlier chapters:
 | AF-L1 | The language reference ([03-language](03-language.md)) fits in ≤ 35K tokens, and the Std index in ≤ 15K | Token count in the repository check; the build fails when it is exceeded |
 | AF-L2 | One canonical form per construct; non-canonical forms are rewritten by `zaken fix` | The formatter round-trips 100% of the corpus |
 | AF-L3 | Declarations work in any order and in any file of the module | A shuffle test permutes files and declarations; results are identical |
-| AF-L4 | A body is checked against signatures only | Query-dependency instrumentation proves no body reads another body |
+| AF-L4 | A body is checked against signatures only | Query-dependency instrumentation proves no body reads another body; compile-time evaluations are exempt and keyed by the evaluated function's MIR hash |
 | AF-L5 | No user macros; generated code is materialized and source-mapped | 100% of diagnostics in generated code carry an origin trace |
-| AF-L6 | Every propagating call is marked with `try` | Corpus check |
+| AF-L6 | Every propagating call is marked with `try` | The false-positive rate of ZK0416 on the corpus is 0 |
+| AF-L7 | Foreign idioms get dedicated diagnostics: Allman braces, `;`, `&&`/`\|\|`/`!x`, `<T>` generics, `\|x\|` lambdas, `fn`, `->`, postfix `?`, `await`, `null`, and Buk's `in storage:` and `.Count()`/`.Length`. Each has a machine-applicable fix, and the parser recovers past it. | A corpus of foreign-idiom programs reaches green through `zaken fix` alone |
 
 **Compiler output**
 
@@ -69,7 +70,7 @@ choices in earlier chapters:
 | ID | Requirement | Measure |
 | --- | --- | --- |
 | AF-T1 | One binary: `zaken check \| build \| run \| test \| fmt \| fix \| lint \| doc \| explain \| expand \| outline \| query \| api \| lsp \| mcp` | — |
-| AF-T2 | `zaken check` latency meets [12-performance](12-performance.md) T3, T7 and T11 | ZAB performance rows |
+| AF-T2 | The toolchain meets [12-performance](12-performance.md) T3, T7 (edit to runnable binary) and T11 | ZAB performance rows |
 | AF-T3 | `zaken fmt` has no options, is idempotent and formats any file that parses | Fuzzed round-trip |
 | AF-T4 | `zaken test` emits JSON-lines events, uses stable test IDs and a deterministic order, supports snapshots, and prints reproducible property-test seeds | Schema validation; reruns with the printed seed reproduce the failure |
 | AF-T5 | `zaken api diff` classifies changes to the exported interface as breaking or not, with witness programs | ≥ 95% of a corpus of known breaking changes is detected |

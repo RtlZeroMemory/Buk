@@ -34,7 +34,10 @@ Inference runs inside function bodies and never crosses a module boundary. A bod
 edit therefore never changes another module's compilation. This one rule
 removes the largest structural cause of Buk's cost (see
 [01-buk-assessment](01-buk-assessment.md) §1.4). It also makes incremental
-builds, API stability and agent reasoning local.
+builds, API stability and agent reasoning local. Facts computed from type
+*definitions* (a type's kind, `local`, needs-drop) are part of the type's
+declared interface and are hashed into it; facts computed from function
+*bodies* never cross a boundary.
 
 **P4. One way to do each thing.** One loop protocol, one error mechanism, one
 concurrency construct, one compile-time language and one formatter with no
@@ -123,7 +126,7 @@ check in the Zaken repository from the first commit.
 
 | Budget | Limit | Buk today, for scale |
 | --- | --- | --- |
-| Reserved keywords | ≤ 40 | 58 |
+| Reserved keywords | ≤ 40 (the proposal uses 36; 40 counted like Buk's lexer, which also reserves `true`, `false`, `as` and `view`) | 58 |
 | Language reference ([03-language](03-language.md)) | ≤ 35,000 tokens | ≈150,000 tokens (10,595 lines of `language/*.md`) |
 | User-facing diagnostic codes | ≤ 250 at 1.0 | 892 codes (≈524 user-facing) |
 | Compiler intrinsics | ≤ 25, each with an irreducible reason | 72 unary MIR operators plus spelling dispatch |

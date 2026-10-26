@@ -26,7 +26,7 @@ prototype that must pass before any production compiler code is written.
 | Views | `[]T`, `str`, `view struct`s, lambdas that borrow, and generic instances that hold any of these. Views refer to storage owned elsewhere. | static |
 | View boundaries | A returned view depends on parameters chosen by a signature-only default, or on an explicit `from(...)` | static, signature-local |
 | View bodies | Each view value carries the set of places it borrows. Conflicting access while it lives is rejected. | static, flow-sensitive, per function |
-| Containment | Views live only in locals, parameters and other views. They never live in owned structs, globals, escaping lambdas or tasks outside a `scope`. | static |
+| Containment | Views live only in locals, parameters and other views. They never live in owned structs, globals, escaping lambdas or tasks outside a `scope`, except views of static storage in constants. | static |
 | Bounds, overflow | Checked on every access and every operation | dynamic (trap) |
 | Arena-backed containers outliving their arena | Counted handle on the arena | dynamic (abort) |
 | Graphs, caches, parent links | `Pool[T]` + generational `Handle[T]`, `Shared[T]`, `Weak[T]` | dynamic (checked) |
@@ -48,7 +48,8 @@ Buk's three modes survive unchanged in meaning ([03-language](03-language.md) §
 **Drops.** A type may conform to `Drop` (`func Drop(take self)`). The compiler
 inserts drops for every owned value on every exit: falling off the end,
 `return`, a propagated failure and cancellation. Drops run in reverse
-declaration order, and a drop cannot fail. This replaces Buk's StorageReclaim,
+declaration order, and a drop cannot fail. Drops and `defer` expressions run
+in one reverse order, with cancellation masked. This replaces Buk's StorageReclaim,
 the `use` registration, `@cleanup` and the five failure dispositions with the
 rule C++ and Rust programmers already know. It also removes Buk's per-edge
 disposition proof (`language/ownership.md:173-194`). The compiler needs no proof
@@ -67,18 +68,20 @@ export struct FileWriter {
     buffer: List[byte]
 
     // The meaningful, fallible close. Callers must reach it on the success path.
-    export func Finish(take self) fails IoError {
+    export func Finish(take self) fails io.IoError {
         try self.file.WriteAll(self.buffer.Items())
         try self.file.Sync()
     }                                   // fields drop here: the file handle closes
+}
 
-    // Abandonment: runs on error exits and cancellation. Cannot fail.
+// Abandonment: runs on error exits and cancellation. Cannot fail.
+extend FileWriter: Drop {
     func Drop(take self) { }            // the file field closes itself
 }
 
-func Save(path: str, data: []byte, in alloc) fails IoError {
+func Save(path: str, data: []byte, in alloc) fails io.IoError {
     var w = try FileWriter.Create(path)
-    try w.Write(data)                   // on failure here, Drop runs: no flush, no partial commit
+    try w.WriteAll(data)                // on failure here, Drop runs: no flush, no partial commit
     try w.Finish()                      // success path: required
 }
 ```
@@ -105,9 +108,9 @@ borrowing is not trustworthy until a machine has attacked it.
 | --- | --- | --- |
 | **scalar** | integers, floats, `bool`, `rune`, enums without payloads, and `@derive(Copy)` structs of scalars | Copy |
 | **owned** | Structs and enums without `view`; `String`, `Box[T]`; containers whose type arguments are owned; owned function types `take (A) => R` | Move, unless `@derive(Copy)` |
-| **view** | `str`, `[]T`, `view T` (Copy); `change T` (move-only); declared `view struct` and `view enum`; borrowing lambdas; function types `(A) => R`; generic instances with a view-kind argument (`List[str]`, `?str`); `any I` | Copy, unless the type contains a `change` view, which makes it move-only |
+| **view** | `str`, `[]T`, `view T` (Copy); `change T` (move-only); declared `view struct` and `view enum`; borrowing lambdas; function types `(A) => R` (Copy) and `change (A) => R` (move-only: the lambda mutates a capture); generic instances with a view-kind argument (`List[str]`, `?str`); `view any I` (Copy, dispatches only look methods) and `change any I` (move-only, dispatches every method) | Copy, unless the type contains a `change` view or a `change` function, which makes it move-only |
 
-Kind is part of a type's declaration, never inferred:
+A fixed array `[N]T` has the kind of `T`. Kind is part of a type's declaration, never inferred:
 - A struct or enum that is not marked `view` may not contain a view-kind field
   or payload.
 - `@derive(Copy)` on a type that contains a `change` view is rejected.
@@ -153,7 +156,9 @@ These cannot:
 | E3 | The result is a read-only view and exactly one parameter can be a source | that parameter |
 | E4 | Otherwise | `from(a, b)` is required. The compiler offers the exact set it computed from the body as a machine-applicable fix. `from()` (empty) means static storage, such as a string literal. |
 | G | The result's type mentions a type parameter `T` | It also inherits the sources of every argument whose type mentions `T`. This is Rust's "lifetimes inside `T`" without names. |
-| F | A call through a function value | Inherits the sources of its arguments and of the function value's captures |
+| F | A call through a function value | Inherits the sources of its arguments and of the function value's captures, **and borrows the function value itself** (shared for `(A) => R`, exclusive for `change (A) => R`), so a view of an owned capture cannot outlive the lambda |
+
+When rule G applies to a result whose type mentions only type parameters, no `from` is needed.
 
 **Which mode:**
 - A dependency is *inherit* only when one of these holds:
@@ -173,26 +178,34 @@ These cannot:
 type that implements `Iterator` writes it on its `Next` too.
 
 **Passing follows the signature.** A parameter that can be a dependency source
-is passed by reference. Otherwise the compiler chooses by size. A Copy receiver
-whose method returns a view of it is therefore never copied into the callee's
-frame.
+is passed by reference. Otherwise the compiler chooses by size. A receiver of scalar kind whose method returns a view of it counts as a source, so it is never copied into the callee's frame.
 
 ### Writes into `change` parameters
 
-A callee can store a view into a `change` parameter: `dst.Push(s)` where
-`dst: change List[str]`. Three rules make this sound without lifetime
-variables:
-- **W1, in the callee.** At every exit, the value of each view-kind `change`
-  parameter may hold loans only from its own entry sources and from the sources
-  of the other parameters.
-- **W2, at the caller.** After the call, each view-kind `change` argument also
-  carries the sources of every other view-kind or function-typed argument of
-  that call. This is the conservative default. `Stash(change list, tmp.AsStr())`
-  makes `list` depend on `tmp`, so dropping `tmp` while `list` is still used is
-  rejected.
-- **W3, interior mutability.** `Cell`, `RefCell`, `Mutex`, `RwLock`, `Shared`,
-  `Atomic` and `Channel` require `T: Owned`. A view cannot be smuggled through a
-  look receiver.
+A callee can store a view into a `change` parameter: `list.Push(w)` where the
+list is a `List[str]`. Two review rounds showed that untyped write-back is
+either unsound or over-constrains ordinary I/O. The rule is therefore
+**type-directed**, which keeps it signature-local:
+
+- **W1, in the callee.** A view may flow into a `change` parameter only if that
+  parameter's declared type mentions the view's type, or mentions a type
+  parameter that the view's type instantiates.
+  - `List[T].Push(change self, take x: T)` lets `x` flow into `self`.
+  - `Write(change self, buf: []byte)` on a `File` lets nothing flow, so `buf` is
+    free again when `Write` returns.
+  - At every exit, a `change` parameter may hold loans only from its entry
+    sources and from the arguments allowed to flow into it.
+- **W2, at the caller.** After the call, **the places behind** each `change`
+  argument absorb the sources of the arguments allowed to flow into it.
+  - The rule acts on the borrowed place, not on a temporary reborrow:
+    `Fill(change arr[..], tmp.AsStr())` makes `arr` depend on `tmp`.
+  - An owned argument passed by look contributes a borrow of its place.
+- **W3, interior mutability.** `Cell`, `RefCell`, `Mutex` and `RwLock` may hold
+  a view-kind `T`. Each store (`Set`, `Replace`, a write through a guard) checks,
+  in the caller's body, that the stored view's loans are a subset of the
+  container's own loans. That is invariance as a local subset check. Arena graph
+  nodes all depend on the arena, so `Cell[?view Node]` passes. `Shared`,
+  `Atomic` and `Channel` require `T: Owned`.
 
 ### Examples
 
@@ -242,7 +255,8 @@ range) plus an access kind (shared or exclusive).
   `p`'s value. Borrowing `xs: List[str]` keeps the text the strings view frozen
   as well.
 - **Access through a view** to what it refers to is an access to every place in
-  the view's loan set, and also a use of the view.
+  the view's loan set, and also a use of the view. It conflicts with live loans
+  other than those the view itself holds.
 - A loan is live while some live value holds it. Liveness is flow-sensitive and
   non-lexical.
 - An access conflicts with a live loan on an overlapping place when either side
@@ -323,7 +337,11 @@ error[ZK0110]: `Compiler` is an owned struct but field `parser` has view type `P
 **Lambdas and function types.**
 - A lambda's kind is the union of its captures' kinds, whatever the capture
   mode. A `take` lambda that copies a `str` into itself still holds a view.
-- The function type `(A) => R` is a view kind; it may hold borrows.
+- The function type `(A) => R` is a view kind; it may hold borrows. A lambda that
+  mutates a capture has type `change (A) => R`, which is move-only and needs
+  `change` access to call (Rust's `FnMut`). A lambda that captures a `local`
+  value has a `local` function type, and the compiler rejects coercing it to a
+  non-`local` one.
 - `take (A) => R` is the owned function type. Only lambdas whose captures are
   all owned fit it.
 - Storing a callback in an owned struct, a `List` or a task needs
@@ -333,8 +351,11 @@ error[ZK0110]: `Compiler` is an owned struct but field `parser` has view type `P
   `iter.Map((x) => dict.Get(x))` is allowed as a local view. It cannot be
   stored in an owned struct.
 
-**`any I` is a view.** An owned, boxed interface value is `Box[any I]`, and it
-requires an owned concrete type, so a borrow cannot hide behind erasure.
+**`any I` is a view, in two modes.** `view any I` is Copy and dispatches only
+look methods. `change any I` is move-only and dispatches every method. A
+parameter `change out: any Writer` has the second mode. An owned, boxed
+interface value is `Box[any I]`, and it requires an owned concrete type, so a
+borrow cannot hide behind erasure.
 
 **Two iteration protocols.** Buk unified owned, lending, fallible and
 suspending iteration in one protocol with six relation presets
@@ -363,8 +384,10 @@ export interface Cursor {            // lending: an item is valid until the next
   its buffer is a `Cursor`.
 
 **Must-finish values** may be held in locals, in parameters and in fields of
-other `@must_finish` types, which must finish them in their own `Finish`. They
-may not be type arguments of generics, so `List[FileWriter]` is rejected. A
+other `@must_finish` types, which must finish them in their own `Finish`. They may not be type arguments of other generics, so `List[FileWriter]` is
+rejected. `?T` and `Result[T, E]` propagate must-finish structurally instead,
+and an exhaustive `match take` discharges it, so `attempt FileWriter.Create(p)`
+works. A
 container would drop them silently on its normal path. This is the price of
 dropping Buk's MustDrop permission bounds; Std provides `WriterSet` for the
 rare case that needs many.
@@ -390,6 +413,9 @@ The `in` parameter carries an allocator *view*:
 **Arena allocations.** `arena.New(take v)` takes `look self` and returns a
 `view T` that borrows the arena:
 - Many allocations coexist.
+- `T` may not have a user-written `Drop`. Arena memory is released wholesale,
+  and a destructor that read its neighbours through `Cell` views could read
+  freed nodes.
 - A graph of arena nodes mutates through `Cell` fields, which is the Rust
   `&'arena` plus `Cell` pattern.
 - `arena.Reset()` takes `change self`, so a reset while any arena view is live
@@ -474,6 +500,9 @@ export struct Node {
 | Arena-backed containers outliving a scratch arena, checked statically | Removed `backed_by` facts | Deterministic abort; heap arenas are counted |
 | Some cases Polonius accepts (linked-list cursor reborrowing) | Restricted view model | Handles |
 | Borrowed failure payloads (Buk FR1) | Errors are owned values | Copy the needed context into the error |
+| Separate dependencies for the parts of a tuple result | A tuple result has one dependency set | Return a `view struct`, or split the call |
+| Storing a lazy adapter over a borrowing lambda | It is a view kind; an owned struct cannot hold it | Collect the results, or capture with `take` |
+| Must-finish values as generic type arguments | A generic body cannot prove it reaches `Finish` | A concrete wrapper type, or `Finish` before storing |
 
 Every one of these is a mechanical rewrite that a diagnostic can name. None is
 a soundness gap. The bet is that they are rare in the programs Zaken targets:
@@ -490,11 +519,11 @@ claim before it is committed to.
 extern "C" func strlen(s: *u8): usize
 extern "C" func read(fd: i32, buf: *u8, n: usize): isize captures errno
 
-export func ReadInto(fd: os.Fd, change buf: []byte): int fails IoError {
+export func ReadInto(fd: os.Fd, change buf: []byte): int fails io.IoError {
     let n = unsafe "buf is exclusively borrowed and valid for buf.Len() bytes" {
         read(fd.raw, buf.Ptr(), usize(buf.Len()))
     }
-    if n < 0 { fail IoError.FromErrno(errno) }   // errno captured inside the call
+    if n < 0 { fail io.IoError.FromErrno(errno) }   // errno captured inside the call
     return int(n)
 }
 
@@ -548,6 +577,14 @@ until the Phase-1 prototype checks them ([16-roadmap](16-roadmap.md)).
 | H13 | `change` view reached through a look `self` | read-only; a write is rejected | Downgrade rule (§4.4) |
 | H14 | Two results of one call used together | accept | Mutual disjointness rule |
 | H15 | `List[str]` built from a parameter and returned | accept; the result depends on the parameter | Generic kind inheritance (§4.5) |
+| H16 | A `change` field returned twice through a view struct | reject | Reborrow: the second result conflicts with the first |
+| H17 | `List[str].Get`, then `Clear` while the result lives | reject | Borrow of the list |
+| H18 | `Stash(change list, tmp.AsStr())`, then `tmp` dropped | reject | W2 (§4.3) |
+| H19 | `Wrap[T](take x: T): Box[T]` with `T = str` | accept | Inherits by rule G (§4.3) |
+| H20 | Copy receiver returning a view of itself | accept | The receiver is passed by reference |
+| H21 | Child task borrowing a local declared inside the `scope` block | reject | Only owners declared outside the `scope` may be borrowed |
+| H22 | User `Drop` on a view kind, with the source dropped first | reject | The drop uses the view after its source |
+| H23 | Arena node graph mutated through `Cell` fields | accept | Shared views of arena storage; `Cell` copies in and out |
 
 ## 4.12 Before and after: one Buk function
 
@@ -608,11 +645,17 @@ proof for Zaken.**
    rules are written as one table per construct. That is the in-body semantics
    table Buk never had (audit RC6).
 2. **A prototype checker** over a toy IR. It must give the expected verdict on
-   H1–H15 above, plus a **generated lattice** of programs over these axes:
+   H1–H23 above, plus a **generated lattice** of programs over these axes:
    - backing: local, parameter, arena, static;
-   - view producer: slice, method, lambda, split, generic instance;
-   - holder: local, view struct, list, lambda, task;
+   - view producer: slice, method, lambda, split, generic instance, view-struct
+     method over a `change` field, call through a function value;
+   - holder: local, view struct, list, lambda, task, `change` parameter written
+     by the callee;
    - route: direct, helper, interface, generic;
+   - passing: by-value Copy receiver;
+   - scope: locals declared inside the scope block;
+   - drop: view kind with a user `Drop`;
+   - interior mutability with a view `T`;
    - exit: return, failure, cancellation, scope end.
 3. **A dynamic oracle.** The prototype's reference interpreter tracks every
    loan at run time, in the manner of Miri. Every accepted generated program
@@ -635,6 +678,9 @@ function:
 - its `from` set, or the default rule that applies;
 - its error set.
 
-Every entry is a function of signature text. The borrow part of an exported
+For each exported type it carries the kind, `@local`, needs-drop and
+must-finish, declared or computed from the type's definition.
+
+Every entry is a function of signature or type-definition text. The borrow part of an exported
 signature fits in a few bytes, and the interface hash changes only when a
 signature changes.
