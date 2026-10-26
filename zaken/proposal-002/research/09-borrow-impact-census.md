@@ -80,7 +80,7 @@ Buk: `F:\Buk\lib` (Std), `F:\Buk\dogfood` (bsum, Rift, Weave), `F:\Buk\showcase\
 - **Functions**: signature from `fn` to `{`/`;`. A borrow result means the return type has `&` or a non-static lifetime. Elision fails when a free function has two or more reference-or-lifetime inputs and a borrow result. Those are split into the output tied to two or more inputs ("union", Zaken `from(a, b)`) and tied to one input (Zaken `from(a)`).
 - **Self-reference markers**: `PhantomPinned`, `ouroboros`, `self_cell`, `yoke`, `rental`, and manual `'static` laundering found by inspection.
 
-Scripts and raw JSON: `C:\Users\k3nig\AppData\Local\Temp\claude\F--Buk\e45a9db7-89dd-4077-b359-85778daadc6e\scratchpad\census\` (`rust_census.py`, `viewfit.py`, `table.py`, `e3.py`, `buk_census.py`, `r_*.json`, `buk_full.txt`). That is a temporary directory; committing the scripts beside this report is a request to the coordinator, and §6 states what they do so that the counts can be replicated without them.
+Scripts and raw JSON are committed in [census/](census/): `rust_census.py`, `viewfit.py`, `table.py`, `e3.py`, `buk_census.py`, `run_all.sh`, the `r_*.json` results and `buk_full.txt`. The Rust corpora themselves are not committed; `run_all.sh` names the crate versions to fetch. §6 states what each script does, so the counts can be replicated.
 
 ### 1.3 Limits (read before quoting a number)
 
