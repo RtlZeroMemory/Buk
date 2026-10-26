@@ -12,7 +12,7 @@ designed only for AI.
 
 | | |
 | --- | --- |
-| Status | **Final design for the owner's approval. Nothing is implemented.** Every design decision is recorded in [17-open-questions](17-open-questions.md), the decision record. The compiler is written in Rust (owner decision, D-Q5). No soundness or performance claim is made for Zaken. Every number about Zaken is a target. |
+| Status | **Final design candidate. Nothing is implemented.** An external review (Muse Wonder, [reviews/muse-wonder-review-prompt.md](reviews/muse-wonder-review-prompt.md)) and one reconciliation pass of its accepted amendments and the open round-3 findings ([review-notes](review-notes.md), Round 3) precede the owner's approval. Every design decision is recorded in [17-open-questions](17-open-questions.md), the decision record. The compiler is written in Rust (owner decision, D-Q5). No soundness or performance claim is made for Zaken. Every number about Zaken is a target. |
 | Branch | `slice/zaken-proposal-002` (slice spec: [roadmap/slices/ZAKEN-PROPOSAL-002.md](../../roadmap/slices/ZAKEN-PROPOSAL-002.md)) |
 | Presentation | [presentation.html](presentation.html): self-contained, works offline |
 | Written | 26 October 2026, against Buk `main` at `e6e83b743` (analysis at `3cf422e1c`) |
@@ -88,6 +88,10 @@ Phases 0–1, which test the model, cost less than Buk's next borrow sprint
 - Typed errors with payloads, error-return traces and exhaustive handling.
 - Go-like concurrency with Rust-like safety.
 - Code generators (derive, module splices) and reflection written in Zaken; there are no `yield` generators in 1.0.
+- C interop as a first-class subsystem: the toolchain ships clang, so `zaken cc` compiles C and header import
+  produces a raw binding plus a generated safe binding (views, owned handles, `?T`, error sets) from ownership
+  facts; unsafe code is a closed list of operations, checked in debug builds and by a built-in Miri-style
+  oracle ([20-ffi-unsafe](20-ffi-unsafe.md)).
 - A standard library meant to make third-party packages optional for common
   programs: collections, text, I/O, networking, TLS and HTTP, JSON, crypto,
   compression, testing, logging and CLI parsing.
@@ -148,7 +152,8 @@ The chapters follow the sections the brief asked for:
 | R. Decision record | [17-open-questions](17-open-questions.md): every decision, with its verification and pre-agreed fallback |
 | Buk heritage and guarantees | [18-buk-heritage-and-guarantees](18-buk-heritage-and-guarantees.md): what Zaken keeps from Buk, and which guarantees it gives |
 | Borrowing impact | [19-borrowing-impact](19-borrowing-impact.md): the census of what the view rules cost in real code |
-| Engineering design | [design/](design/00-architecture.md) 00–14: the normative specification the compiler, runtime, Std and tools are built against |
+| C interop and unsafe code | [20-ffi-unsafe](20-ffi-unsafe.md): header import, generated safe bindings, `zaken cc`, linking, exporting to C, the unsafe operation set and its checking tools |
+| Engineering design | [design/](design/00-architecture.md) 00–15: the normative specification the compiler, runtime, Std and tools are built against |
 | Research reports | [research/](research/) |
 
 The engineering design set, one line each:
@@ -170,6 +175,7 @@ The engineering design set, one line each:
 | [12-std](design/12-std.md) | Std architecture, intrinsics, lang items and layer APIs |
 | [13-testing](design/13-testing.md) | Corpus, lattice generator, oracle harness, fuzzing, benchmarks |
 | [14-process](design/14-process.md) | Milestones, deliverables, review protocol and failure handling |
+| [15-ffi-unsafe](design/15-ffi-unsafe.md) | C interop (header import, binding generation, `zaken cc`, ABI, linking, export to C, callbacks) and unsafe code (operations, checks, oracle, sanitizers, audit) |
 
 **Code labels.** Every code block says what it is:
 - *Zaken proposal*: not implemented anywhere;
@@ -213,8 +219,9 @@ The engineering design set, one line each:
 
    Their findings and the changes made are summarized in
    [review-notes.md](review-notes.md). The semantics reviewer then re-attacked
-   the rewritten memory rules in a second round. A third semantics review on
-   the final rule table is pending (review-notes, "Round 3").
+   the rewritten memory rules in a second round. A third round reviewed the final
+   rule table, the consistency of the whole design set, and the FFI design
+   (review-notes, "Round 3").
 5. **The borrowing census.** A census agent measured what the view rules would
    cost in real code: about 1.23 million lines of Rust and all of Buk's Std,
    dogfood and showcase code ([research/09](research/09-borrow-impact-census.md), summarized in
@@ -223,9 +230,11 @@ The engineering design set, one line each:
 6. **Fable consults.** Besides the adjudication in step 3, Fable was
    consulted again on design questions while the proposal was finalized.
 7. **Design writers.** Writer agents produced the engineering design set
-   [design/](design/00-architecture.md) (00–14) against the master
+   [design/](design/00-architecture.md) (00–15) against the master
    architecture, and folded every remaining question into the decision record
-   ([17-open-questions](17-open-questions.md), D-28–D-70).
+   ([17-open-questions](17-open-questions.md), D-28–D-91).
+   C interop and unsafe code were made a first-class subsystem at the owner's
+   request (D-77–D-85, [20-ffi-unsafe](20-ffi-unsafe.md)).
 8. **Independence from PR #87.** Another proposal for Zaken
    (ZAKEN-PROPOSAL-001, PR #87) was opened earlier the same day. This proposal
    was written without reading it, so that the owner gets two independent

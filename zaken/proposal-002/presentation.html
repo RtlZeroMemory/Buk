@@ -327,7 +327,7 @@ footer { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 22px;
 <div class="shell">
 <nav class="toc" aria-label="Sections">
   <a class="mark" href="#top">zaken<span>.</span></a>
-  <div class="status">Design decided · ready for M0<br><b>Nothing implemented or measured</b></div>
+  <div class="status">Design candidate · external review next<br><b>Nothing implemented or measured</b></div>
   <ol id="toclist">
     <li><a href="#top"><span>A</span><span>Summary</span></a></li>
     <li><a href="#changes" class="new"><span>A·</span><span>What changes from Buk</span></a></li>
@@ -346,6 +346,7 @@ footer { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 22px;
     <li><a href="#compiler"><span>L</span><span>Compiler engineering</span></a></li>
     <li><a href="#speed"><span>M</span><span>Build speed</span></a></li>
     <li><a href="#agents"><span>N</span><span>Agent-first</span></a></li>
+    <li><a href="#ffi" class="new"><span>N·</span><span>C interop &amp; unsafe</span></a></li>
     <li><a href="#compare"><span>O</span><span>Comparisons</span></a></li>
     <li><a href="#hard"><span>P</span><span>Hard cases &amp; risks</span></a></li>
     <li><a href="#trace" class="new"><span>P·</span><span>Traceability</span></a></li>
@@ -2414,6 +2415,130 @@ codegen   = "iadd.trap"</code></pre>
       <p class="small"><strong>Controls:</strong> the same families in Rust and Go, with pinned agents, at least three runs each. <strong>Gates:</strong> Zaken pass@1 ≥ 0.9× the Go control on families 1–3; rounds-to-green ≤ the Rust control on family 2; at most one invented identifier per ten tasks. Smoke runs (about 20 tasks) per milestone; the full run at M6 (D-Q6). No design decision depends on agents having training data.</p>
     </div>
   </div>
+</section>
+<!-- N2 -->
+<section id="ffi">
+  <span class="eyebrow">N· · C interop &amp; unsafe code</span>
+  <h2>C libraries bind from one manifest entry and one fact file. The facts make the generated wrapper safe.</h2>
+  <p class="lede">The toolchain ships clang from the same LLVM release. <code>zaken cc</code> compiles C, and header import produces two readable modules: a <strong>raw</strong> one, with layouts checked against clang on every build, and a <strong>safe</strong> one generated from ownership facts in <code>bind.toml</code> and from annotations already in headers (nullability, <code>malloc</code>, Windows SAL). Unsafe code is a closed list of seven operations, checked in debug builds and by a built-in Miri-style oracle that also models foreign calls (D-77–D-85, D-91; chapter 20; design/15).</p>
+
+  <h3>Binding sqlite</h3>
+  <div class="tabs" data-tabs>
+    <p class="tabtitle">The same loop in three languages</p>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken · manifest and facts" data-note="Ownership on every outcome, invalidation by the next Step, error sets from SQLITE_* codes, finalize on drop: all from the facts (20 §20.1)."><code data-lang="toml"># zaken.toml
+[[native.cimport]]
+headers = [&quot;vendor/sqlite3.h&quot;]
+bind    = &quot;bind/sqlite3.toml&quot;
+[native]
+c_sources = [&quot;vendor/sqlite3.c&quot;]          # compiled by the bundled clang
+
+# bind/sqlite3.toml (excerpt; full file in design/15 §4.2)
+[type.sqlite3_stmt]
+name   = &quot;Statement&quot;
+handle = { free = &quot;sqlite3_finalize&quot;, free_result = &quot;ignore&quot; }
+[fn.sqlite3_step]
+errors  = &quot;Code&quot;
+returns = { map = { SQLITE_ROW = &quot;true&quot;, SQLITE_DONE = &quot;false&quot; } }
+[fn.sqlite3_column_text]
+returns = { cstr = true, borrows = &quot;self&quot;, nullable = true }
+invalidated_by = [&quot;sqlite3_step&quot;, &quot;sqlite3_reset&quot;]</code></pre>
+<pre data-tab="Zaken · user code" data-note="sqlite&#x27;s real rule, valid until the next step, is a borrow error with no lifetime syntax, because Step takes change self and ColumnText returns a view of the statement."><code data-lang="zaken">// Zaken proposal: user code against the generated safe module
+let db = try sqlite.Database.Open(&quot;app.db&quot;, .ReadWrite)
+var (stmt, _) = try db.Prepare(&quot;select name from users&quot;)
+var s = stmt!
+for try s.Step() {
+    let name = s.ColumnText(0) ?? &quot;&quot;      // a view of the statement
+    io.Print($&quot;{name}\n&quot;)
+}                                          // keeping `name` across the next Step is a borrow error
+// statements finalize on drop; Open closes the handle even on failure</code></pre>
+<pre data-tab="Rust · bindgen + hand wrapper" data-note="Illustrative sketch. The safe crate (rusqlite and the like) is written and maintained by hand."><code data-lang="rust">// Rust sketch (not compiled): bindgen gives the raw layer; the safe layer is written by hand
+let mut stmt: *mut sqlite3_stmt = std::ptr::null_mut();
+let rc = unsafe { sqlite3_prepare_v2(db, sql.as_ptr(), -1, &amp;mut stmt, std::ptr::null_mut()) };
+if rc != SQLITE_OK { return Err(Error::from_code(rc)); }
+while unsafe { sqlite3_step(stmt) } == SQLITE_ROW {
+    let p = unsafe { sqlite3_column_text(stmt, 0) };
+    // &quot;valid until the next step&quot; needs a lifetime on a hand-written wrapper type
+}
+unsafe { sqlite3_finalize(stmt) };</code></pre>
+<pre data-tab="Zig · @cImport" data-note="Illustrative sketch. Import is built in and convenient; the invalidation rule and the error set are the caller&#x27;s job."><code data-lang="zig">// Zig sketch (not compiled): @cImport gives the raw layer; there is no safe layer
+const c = @cImport(@cInclude(&quot;sqlite3.h&quot;));
+var stmt: ?*c.sqlite3_stmt = null;
+if (c.sqlite3_prepare_v2(db, sql, -1, &amp;stmt, null) != c.SQLITE_OK) return error.Prepare;
+defer _ = c.sqlite3_finalize(stmt);
+while (c.sqlite3_step(stmt) == c.SQLITE_ROW) {
+    const p = c.sqlite3_column_text(stmt, 0);   // valid until the next step: not checked
+}</code></pre>
+  </div>
+
+  <h3>The raw boundary: <code>ssize_t read(int fd, void *buf, size_t n)</code></h3>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>Rust (<code>libc</code> + hand wrapper)</th><th>Zig</th><th>Zaken</th></tr></thead>
+    <tbody>
+      <tr><td><code>let n = unsafe { read(fd, buf.as_mut_ptr().cast(), buf.len()) }; if n &lt; 0 { return Err(io::Error::last_os_error()) }</code></td><td><code>const n = c.read(fd, buf.ptr, buf.len); if (n &lt; 0) return error.ReadFailed;</code> (errno read separately)</td><td><code>let n = try f.Read(change buf[..])</code>: a generated wrapper, <code>fails io.IoError</code>; <code>errno</code> is captured inside the call, before the task can move to another OS thread</td></tr>
+      <tr><td>windows-rs: <code>unsafe { ReadFile(h, Some(&amp;mut buf), Some(&amp;mut read), None) }?</code></td><td>manual</td><td><code>let n = try h.ReadFile(change buf[..])</code>: SAL gave the view and the count; <code>std/os/windows</code> comes from win32metadata</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Callbacks</h3>
+  <div class="tabs" data-tabs>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken" data-note="The trampoline is generated from the C typedef. A borrowed lambda costs nothing; a retained one is tied to a handle that unregisters it. Calls from C threads enter through task.Enter; a callback that blocks stays on its OS thread, so C locks and TLS stay valid (contract C10)."><code data-lang="zaken">// Zaken proposal: a callback used only during the call borrows; nothing is allocated
+var hits = 0
+try db.Exec(&quot;select * from t&quot;, (row) =&gt; { hits += 1; .Continue })     // a change (A) =&gt; R lambda
+// a retained callback is owned; the registration&#x27;s Drop unregisters it
+let reg = watcher.OnEvent(take (e) =&gt; log.Info($&quot;{e}&quot;), in alloc)</code></pre>
+  </div>
+
+  <h3>Unsafe code: seven operations, each with a reason</h3>
+  <p class="small">U1 dereference a raw pointer · U2 pointer arithmetic · U3 call an <code>unsafe func</code> or <code>extern</code> function · U4 read a union field · U5 access an <code>extern var</code> · U6 <code>mem.Bits</code> · U7 assert <code>@shareable</code> or <code>@may_dangle</code>. Creating and casting pointers is safe. Pointer types: <code>*T</code>, <code>*change T</code>, <code>[*]T</code>, <code>[*:0]T</code>, <code>?*T</code>.</p>
+  <div class="tabs" data-tabs>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken" data-note="An empty or filler reason is an error (ZK0030). Every unsafe func documents its preconditions in a /// Requires: section (ZK0700). zaken audit lists every unsafe block, extern, bind.toml fact and native input hash."><code data-lang="zaken">// Zaken proposal
+export func CStrView(p: [*:0]u8, owner: CBuffer): str from(owner) {
+    return unsafe &quot;p points into owner&#x27;s NUL-terminated allocation, valid while owner lives&quot; {
+        str.FromCStrIn(p, owner)          // debug: null, alignment, sentinel inside the known block
+    }
+}</code></pre>
+  </div>
+
+  <h3>Rust and Zig, row by row</h3>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>Feature</th><th>Rust</th><th>Zig</th><th>Zaken (design)</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td>Header import</td><td>bindgen (build.rs, libclang, separate tool)</td><td><code>@cImport</code>/translate-c, built in</td><td>built in, two modules, cached by include closure</td><td>Zaken ≈ Zig on convenience, ahead on output quality</td></tr>
+      <tr><td>Safe wrappers</td><td>hand-written (<code>*-sys</code> plus a wrapper crate)</td><td>hand-written</td><td>generated from facts and annotations</td><td><strong>Zaken</strong></td></tr>
+      <tr><td>Layout verification</td><td>bindgen layout tests, only if someone runs <code>cargo test</code></td><td>none</td><td><code>@c_layout</code> checked on every build</td><td><strong>Zaken</strong></td></tr>
+      <tr><td>ABI verification</td><td>none</td><td>none</td><td>clang's ABI record checked against the classifier for every used function</td><td><strong>Zaken</strong></td></tr>
+      <tr><td>Macros</td><td>constants; function-like macros dropped</td><td>best-effort <code>inline fn</code> with <code>anytype</code></td><td>constants; typed function-like macros when types are known; a report entry otherwise</td><td>Zig wider, Zaken stricter</td></tr>
+      <tr><td><code>static inline</code></td><td>needs <code>bindgen --wrap-static-fns</code></td><td>translated to Zig</td><td>C shim, inlined in release</td><td>tie</td></tr>
+      <tr><td>Variadic calls</td><td>direct</td><td>direct</td><td>fixed-arity shims declared in <code>bind.toml</code></td><td><strong>Rust, Zig</strong></td></tr>
+      <tr><td>C compiler</td><td><code>cc</code> crate drives the system compiler</td><td><code>zig cc</code>, cross-capable</td><td><code>zaken cc</code>, host only</td><td><strong>Zig</strong></td></tr>
+      <tr><td>Cross-compiling C</td><td>via toolchains</td><td>built in (bundled libc)</td><td>not in 1.0 (D-85)</td><td><strong>Zig</strong></td></tr>
+      <tr><td>Windows without Visual Studio</td><td>GNU target needs MinGW</td><td>bundled MinGW</td><td>pure Zaken: yes; C sources: MSVC needed</td><td><strong>Zig</strong></td></tr>
+      <tr><td>Pointer types</td><td><code>*const</code>/<code>*mut</code>, <code>NonNull</code></td><td><code>*T</code>, <code>[*]T</code>, <code>[*:0]T</code>, <code>?*T</code>, <code>[*c]T</code></td><td>Zig's set (no <code>[*c]</code>), mutability explicit</td><td>Zaken ≈ Zig</td></tr>
+      <tr><td><code>c_long</code> portability</td><td>type alias: compiles on Linux, fails on Windows</td><td>distinct type</td><td>distinct builtin type</td><td>Zig = Zaken</td></tr>
+      <tr><td>Export to C</td><td><code>extern "C"</code> plus cbindgen (external)</td><td><code>export</code> plus emitted header</td><td><code>export extern "C"</code> plus <code>zaken c-header</code>, round-trip verified</td><td>Zaken ≈ Zig</td></tr>
+      <tr><td>Panics at the boundary</td><td>abort since 1.81, <code>C-unwind</code> opt-in</td><td>no unwinding</td><td>no unwinding anywhere</td><td>tie with Zig</td></tr>
+      <tr><td>Callbacks</td><td>manual trampolines</td><td>manual context casts</td><td>generated trampolines, borrowed or owned lambdas</td><td><strong>Zaken</strong></td></tr>
+      <tr><td>Threads and runtime</td><td>OS threads; async runtimes need care</td><td>OS threads</td><td>stackful tasks; C10 pins tasks with C frames; <code>task.Enter</code></td><td>Zaken (more machinery, fewer foot-guns)</td></tr>
+      <tr><td>UB detection</td><td>Miri (no FFI) plus sanitizers</td><td>safety modes plus sanitizers</td><td>oracle with FFI shims plus sanitizers aware of task stacks</td><td><strong>Zaken</strong></td></tr>
+      <tr><td>C++</td><td>cxx and autocxx</td><td>via C</td><td>via C (D-85)</td><td><strong>Rust</strong></td></tr>
+      <tr><td>Inline asm</td><td><code>asm!</code></td><td><code>asm</code></td><td><code>.s</code>/<code>.asm</code> files only (D-85)</td><td><strong>Rust, Zig</strong></td></tr>
+      <tr><td>COM and WinRT</td><td>windows-rs, full projections</td><td>manual</td><td>vtable structs plus <code>com.Ptr</code> in 1.0</td><td><strong>Rust</strong></td></tr>
+    </tbody>
+  </table></div>
+  <h3>What Rust or Zig still do better</h3>
+  <ul class="small">
+    <li><strong>Zig cross-compiles C to any target</strong> with bundled libcs, and builds C on Windows with no Visual Studio. Zaken uses the host SDK, needs MSVC for C on Windows, and asks for vendored generated bindings when a host cannot read a target's system headers.</li>
+    <li><strong>Variadic C functions</strong> are called directly in Rust and Zig. Zaken needs a declared arity per call shape.</li>
+    <li><strong>Zig translates more macros</strong>, using <code>anytype</code>. Zaken refuses untyped function-like macros rather than guess.</li>
+    <li><strong>Rust has inline assembly, C++ bridges (cxx) and COM projections</strong> (windows-rs). Zaken 1.0 has none.</li>
+    <li><strong>Toolchain size.</strong> Bundling clang costs about 100 MB (U). Rust does not pay this, because it uses the system compiler.</li>
+    <li><strong>Maturity.</strong> bindgen and translate-c have years of edge cases behind them. Zaken's importer will meet exotic headers that it reports as skipped.</li>
+    <li><strong>Facts can be wrong.</strong> A wrong <code>bind.toml</code> fact produces wrong code. These are caught, not prevented, by the debug handle ledger, sanitizers, the oracle with user models, and the generated-fixture lattice. <code>zaken audit</code> makes every fact reviewable.</li>
+  </ul>
+  <p class="src">20-ffi-unsafe §20.1–§20.6; design/15-ffi-unsafe; decisions D-77–D-85, D-91. Not yet independently reviewed: in scope for the external review.</p>
 </section>
 <!-- O -->
 <section id="compare">
