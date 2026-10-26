@@ -87,7 +87,7 @@ Phases 0–1, which test the model, cost less than Buk's next borrow sprint
 - Memory safety and data-race freedom with no GC and no lifetime syntax.
 - Typed errors with payloads, error-return traces and exhaustive handling.
 - Go-like concurrency with Rust-like safety.
-- Generators and reflection written in Zaken.
+- Code generators (derive, module splices) and reflection written in Zaken; there are no `yield` generators in 1.0.
 - A standard library meant to make third-party packages optional for common
   programs: collections, text, I/O, networking, TLS and HTTP, JSON, crypto,
   compression, testing, logging and CLI parsing.

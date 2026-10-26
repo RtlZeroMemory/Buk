@@ -110,7 +110,11 @@ borrowing is not trustworthy until a machine has attacked it.
 | **owned** | Structs and enums without `view`; `String`, `Box[T]`; containers whose type arguments are owned; owned function types `take (A) => R` | Move, unless `@derive(Copy)` |
 | **view** | `str`, `[]T`, `view T` (Copy); `change T` (move-only); declared `view struct` and `view enum`; borrowing lambdas; function types `(A) => R` (Copy) and `change (A) => R` (move-only: the lambda mutates a capture); generic instances with a view-kind argument (`List[str]`, `?str`); `view any I` (Copy, dispatches only look methods) and `change any I` (move-only, dispatches every method) | Copy, unless the type contains a `change` view or a `change` function, which makes it move-only |
 
-A fixed array `[N]T` has the kind of `T`. Kind is part of a type's declaration, never inferred:
+A fixed array `[N]T` has the kind of `T`.
+
+**Static views.** A view whose dependency set is exactly *static* (`from()`) may be typed `static str`, `static []T` or `static view T`. Only string literals, `const` items and `embed(...)` results are static; nothing converts into a static view. A static view is Copy and counts as **owned** for containment, so an owned struct may hold one. This is Rust's `&'static str` field, which the census found common in real code ([19-borrowing-impact](19-borrowing-impact.md)).
+
+Kind is part of a type's declaration, never inferred:
 - A struct or enum that is not marked `view` may not contain a view-kind field
   or payload.
 - `@derive(Copy)` on a type that contains a `change` view is rejected.
@@ -200,12 +204,11 @@ either unsound or over-constrains ordinary I/O. The rule is therefore
   - The rule acts on the borrowed place, not on a temporary reborrow:
     `Fill(change arr[..], tmp.AsStr())` makes `arr` depend on `tmp`.
   - An owned argument passed by look contributes a borrow of its place.
-- **W3, interior mutability.** `Cell`, `RefCell`, `Mutex` and `RwLock` may hold
+- **W3, interior mutability.** Only the single-task cells `Cell` and `RefCell` (both `local`) may hold
   a view-kind `T`. Each store (`Set`, `Replace`, a write through a guard) checks,
   in the caller's body, that the stored view's loans are a subset of the
   container's own loans. That is invariance as a local subset check. Arena graph
-  nodes all depend on the arena, so `Cell[?view Node]` passes. `Shared`,
-  `Atomic` and `Channel` require `T: Owned`.
+  nodes all depend on the arena, so `Cell[?view Node]` passes. `Mutex`, `RwLock`, `Shared`, `Atomic` and `Channel` require `T: Owned`, so a task can never leave a view of its own frame in a cross-task container.
 
 ### Examples
 

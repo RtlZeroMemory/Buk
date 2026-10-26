@@ -58,7 +58,7 @@ zaken_base ← zaken_diag ← zaken_syntax ← zaken_sema ← zaken_mir ← zake
 | `zaken_syntax` | Lexer, parser, lossless syntax tree, AST views, formatter | Name resolution or types |
 | `zaken_sema` | Module index, name resolution, signatures, type properties, the `.zki` writer and reader, body type checking, generics checking, HIR | MIR or any flow analysis |
 | `zaken_mir` | MIR data structures, HIR→MIR lowering, the operation catalog (generated), every MIR analysis (moves, drops, borrows, must-finish, try, concurrency), monomorphization | Code generation, or the interpreter's execution |
-| `zaken_interp` | The MIR interpreter, its emulated heap with provenance, compile-time evaluation, reflection, quote and splice materialization, the dynamic oracle mode | Static analysis |
+| `zaken_interp` | The MIR interpreter (its `execute` matches every catalog operation), its emulated heap with provenance, compile-time evaluation, reflection, quote and splice materialization, the dynamic oracle mode | Static analysis |
 | `zaken_codegen` | ABI and layout lowering, the Cranelift and LLVM backends, object writing, partitioning, linker invocation | Semantic decisions |
 | `zaken_driver` | The query engine, the persisted cache, the CLI, the daemon, LSP and MCP servers, the test runner, the formatter command | Any semantic rule |
 
@@ -112,7 +112,8 @@ an amendment to this document that states what it lowers. Buk's HIR was a
 | --- | --- | --- | --- |
 | Declarations of a module | S2 `index` | `DeclTable` | S3, tools |
 | Resolved signatures, modes, `from` sets, error sets | S3 `sig` | `Signature` per item | S4, S6, `.zki`, tools |
-| Type properties: kind, `local`, needs-drop, must-finish, layout | S3 `sig::props` | `TypeProps` per type | S4, S6, S8, S9, `.zki` |
+| Type properties of declared types: kind, `local`, needs-drop, must-finish | S3 `sig::props` | `TypeProps` per type | S4, S6, S8, S9, `.zki` |
+| Type properties of generic **instances** (`?FileWriter` is must-finish, `List[str]` is a view kind), computed from the declared properties and the type arguments | S8 `mono::props` (a pure function of `TypeProps` and arguments; S4/S6 call the same function on generic types they check) | `InstanceProps` | S6, S8, S9 |
 | Conformance index, per (type, interface), present or absent | S3 `sig::coherence` | `ConformanceIndex` | S4 |
 | Expression types, resolved calls, instances | S4 `check` | HIR | S5, tools |
 | Per-operation semantics | the **operation catalog** (`zaken_mir::catalog`, generated from `catalog.toml`) | `OpRow` | every S6 analysis, `zaken_interp`, `zaken_codegen` |
@@ -139,7 +140,7 @@ numbered `INV-<SUB>-n`.
 | INV-X-1 | **Determinism.** Same inputs, same outputs, byte for byte: diagnostics, `.zki`, objects. No hash-map iteration order, time, environment or thread scheduling leaks into a product. | A double-run test on the benchmark suite; a randomized-thread-count test |
 | INV-X-2 | **Every product is keyed by the content it read.** No product depends on an input outside its key. | Key-completeness test: mutate each recorded input and check that the product's key changes |
 | INV-X-3 | **One producer per fact** (§5) | Architecture test; Rust privacy |
-| INV-X-4 | **No catch-all arm** over `HirExpr`, `MirOp`, `TypeKind` or `Decl` in any analysis; only the catalog generator and code generation match on `MirOp` | A lint over the source; a review checklist item |
+| INV-X-4 | **No catch-all arm** over `HirExpr`, `MirOp`, `TypeKind` or `Decl` in any analysis. Only three places match on `MirOp`: the catalog generator, the interpreter's `execute` and code generation, each exhaustively. | A lint over the source; a review checklist item |
 | INV-X-5 | **No body reads another body.** The exception is compile-time evaluation, keyed by MIR hash. | Query-dependency instrumentation |
 | INV-X-6 | **Positions never enter semantic or code keys.** Spans live in side tables. | E1 invariant (whitespace edit re-checks 0 bodies) |
 | INV-X-7 | **A compiler panic is a bug.** Every internal error gets a regression test in the same change. User errors are diagnostics, never panics. | Fuzzing; the corpus |

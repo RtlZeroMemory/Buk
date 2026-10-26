@@ -117,10 +117,7 @@ export func Sum(xs: []f32): f32 {
 - `const N: int` parameters are generic parameters whose argument is a value.
   Integers, `bool`, `rune`, `str`, and arrays and structs of those are allowed.
 - `const if` and `const match` select code by a compile-time condition. **Every
-  arm is type-checked; only the chosen arm generates code.** An arm that names a
-  declaration existing only on another target is checked against that target's
-  interface. [17-open-questions](17-open-questions.md) Q11 settles the exact
-  rule.
+  arm is type-checked; only the chosen arm generates code.** Every arm is checked against the interfaces of **every target the package declares support for**; Std ships its platform modules' interfaces for all supported targets, so this needs no other toolchain. An arm that names a declaration absent from a supported target is an error.
 - Inside a generic body, `const if` may test only facts known from the
   signature: bounds, `const` parameters, target and build options. It may not
   reflect on the shape of `T`. That restriction is what keeps generics checked
@@ -367,10 +364,7 @@ generate code from strings anywhere. Zaken trades that for:
 - generated code that can be read;
 - generics checked once.
 
-The bet is that derive, module splices, type functions and `const` cover
-nearly every real use. Open question Q13 in [17-open-questions](17-open-questions.md)
-names the census that would show otherwise.
-
+Zaken 1.0 has no staging. Derive, module splices, type functions and `const` cover the cases in §8.6; reflection inside generic bodies is not part of 1.0 and is not planned (the decision record, [17](17-open-questions.md) D-Q13).
 ## 8.10 Cost and invalidation
 
 | Edit | What re-runs |
