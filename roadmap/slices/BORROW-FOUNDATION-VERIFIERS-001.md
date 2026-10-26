@@ -1,12 +1,12 @@
-# BORROW-FOUNDATION-VERIFIERS-001: one owner for take retention; MIR090 as the independent gate (wave 2)
+# BORROW-FOUNDATION-VERIFIERS-001: one owner for take retention; MIR090 as the Shadow/S3 gate (serial S6)
 
 | Field | Value |
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (verifiers, projection, trust) |
-| Depends on | Stage 0 landed (C6's B2 and, if L-8 merged it, C12's Shadow station); CATALOG K-1; VIEWED-STORAGE V-1 (the shared viewed-storage map MIR090 reads); GENERATOR G-3/G-5 |
+| Depends on | Stage 0 landed (C6's B2 and, if L-8 merged it, C12's Shadow station); CATALOG K-1; VIEWED-STORAGE V-1 (the shared viewed-storage map MIR090 reads); GENERATOR G-3/G-5a (G-5b follows X-2) |
 | Decisions | FOUNDATION-5, FOUNDATION-7 |
-| Status | wave 2 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md); owner files `src/Buk.Mir/MirResultOrigins.fs`, `MirTakeRetention.fs`, `MirCallContracts.fs`, `src/Buk.Semantics/Binding/TakeRetention.fs`, `MirAdmission.fs`'s station table |
+| Status | serial step S6 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md); owner files `src/Buk.Mir/MirResultOrigins.fs`, `MirTakeRetention.fs`, `MirCallContracts.fs`, `src/Buk.Semantics/Binding/TakeRetention.fs`, `MirAdmission.fs`'s station table |
 
 ## Goal
 
@@ -44,11 +44,11 @@ verdicts elsewhere (E-B with the C6 probe sets).
 location (QUESTION with the case); a `.bki` format change beyond projection-22's existing field (one step,
 CO-R98). **Done when.** `Binding/TakeRetention.fs` publishes nothing; one derivation; the gate names it.
 
-### X-2: MIR090 in Production with the token-write sink (FOUNDATION-7)
+### X-2: MIR090 as the Shadow/S3 gate with the token-write sink (FOUNDATION-7 as amended)
 | Field | Value |
 | --- | --- |
 | Member / owner role | VERIFIERS / writer (C12's successor) |
-| Depends on | V-1; G-3, G-5; L-8's state (merged Shadow station, or the carried branch `53972e580`) |
+| Depends on | V-1; G-3, G-5a; L-8's state (merged Shadow station, or the carried branch `53972e580`). G-5b (MIR090 seeds) follows this card |
 | Size | L |
 | Review tier / surface | C / independent verification |
 | Files and functions | `src/Buk.Mir/MirResultOrigins.fs` (`evalValue` :539-642, `callRetentionEffects` :779-842, `valueEffects` :843-860, `transferInstruction` :875-897, `placeOf` :404), `src/Buk.Mir/MirAdmission.fs` (the `SemanticGeneric-result-contracts` station and its Production gate), `development/validation-policy.md` (the checks-Production-skips list), `compiler/trusted-base.md` (VC1 table), `tests/Buk.Tests/ResultContractVerifierTests.fs` |
@@ -62,15 +62,17 @@ viewed-storage map are shared data, never a third model (D-ARCH-7).
 `BorrowViewedStorage.viewedPlaces` returns for the token (read as data; MIR090 may compile after the module and
 before inference: slot between V-1's module and `BorrowRecovery`), so an element write into a returned local
 aggregate or a Change input is seen at the sink (the design's §2 promise, unimplemented today per W5). (2) `placeOf`
-reads `BorrowPlaces`. (3) Steps 2 and 4 of C12's design with GENERATOR: the seeded suite (G-5) and the
-forwarding-chain axis (G-3). (4) Step 5: measure the Std numeric-policy mirWork delta; at or under 5% and zero
-untriaged alarms over corpus, matrix store (all families), Std and dogfood, enable Production; otherwise keep
-Shadow and make the S3 `tests` step (shadow-assert, CORPUS1) the gate, recorded as a decision row. (5) Every alarm
+reads `BorrowPlaces`. (3) Steps 2 and 4 of C12's design with GENERATOR: the seeded suite (G-5b lands its
+MIR090 seeds immediately after this card) and the forwarding-chain axis (G-3). (4) Step 5: MIR090 stays in
+Shadow with the S3 `tests` step (shadow-assert, CORPUS1) as the gate; measure the Std numeric-policy mirWork
+delta and record it — enabling Production is a new decision row with that measurement and zero untriaged
+alarms over corpus, matrix store (all families), Std and dogfood as its evidence, never a default inside
+this card. (5) Every alarm
 is closed as a verifier precision rule with a pin or as a true inference defect (BLOCKED, census row); never an
 exemption. (6) The C12 design's open question is ruled here: an imported-capsule template miss surfaces as MIR090
 with provenance text, not as a BKI253 arm (absorption ledger A30).
 
-**Acceptance cells.** Seeded: MIR090 fires on the #15 witnesses with inference's fix reverted in a test seam (G-5
+**Acceptance cells.** Seeded (executed by G-5b, the next card): MIR090 fires on the #15 witnesses with inference's fix reverted in a test seam (G-5b
 `DropForwardedProjection`), on #14's (`DropStorageBacking`), #12's (`StatedEmptyForUndescribed`) and #8/#13's
 (`DropRetention`); it is NOT the detector for the #16-#22 class (re-check R2 F2: a seed in the shared viewed-storage
 map is invisible to a reader of that map), so for `DropScannerArm`, `LastStoreWins`, `DropAggregateParts` and
@@ -95,7 +97,7 @@ Owner: writer. For every internal error of the audit's inventory (IE-01..IE-16 i
 its fix is on the Stage-0 tree (verify each with the W4 `ie*` witnesses); the valid program behind each gets a
 `run` pin whose exit discriminates (the #3 lesson: removing an ICE exposed wrong code); every remaining ICE on a
 valid program is a census row with an owner. **Acceptance.** Zero internal errors over corpus, matrix store, Std,
-dogfood and the generated families on the wave-2 head; every former ICE pin has a run twin. **Size** M. **Review** B/C.
+dogfood and the generated families on the S6 head; every former ICE pin has a run twin. **Size** M. **Review** B/C.
 
 ### X-5: the verifier mode table
 Owner: writer. `compiler/trusted-base.md` §2's VC1 table and `development/validation-policy.md`'s
@@ -108,7 +110,7 @@ Owner: writer, after CONTRACT-2 is ratified. `RetainedUntil` and `GenerationBoun
 its 23 sites in `src/Buk.Base/BoundaryRelations.fs`, the stated attributes in `src/Buk.Semantics/SignatureBinding.fs:354-361`
 (`.RetainedBy`, `generation_bound` become located refusals, SEM201 family), the `.bki` decoder arms in
 `src/Buk.Semantics/Projection/ProjectionEncoding.fs:329-333` (one relation-cohort format step, CO-R98, shared with
-any other format change of the wave), `src/Buk.Compiler/CanonicalFixes.fs:202,589`, `src/Buk.Compiler/MirSourceDiagnostics.fs`,
+the one `.bki` format step this card shares with X-1/R-1/R-3/R-5 (each card states its step; sprint §4)), `src/Buk.Compiler/CanonicalFixes.fs:202,589`, `src/Buk.Compiler/MirSourceDiagnostics.fs`,
 the `BorrowCalls`/`BorrowExports` arms that treat them as describing a result; the FFI treaty property
 `retained-until` (`Ffi.fs`, `FfiTreaty.fs`) is a different thing and stays. **Acceptance.** No producer, decoder or
 validator mentions them; an old `.bki` with one is refused with the format diagnostic; zero verdict moves (the

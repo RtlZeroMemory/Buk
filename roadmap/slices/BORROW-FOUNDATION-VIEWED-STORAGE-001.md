@@ -1,4 +1,4 @@
-# BORROW-FOUNDATION-VIEWED-STORAGE-001: one owner of "which storage does this value view" (wave 2)
+# BORROW-FOUNDATION-VIEWED-STORAGE-001: one owner of "which storage does this value view" (serial S4)
 
 | Field | Value |
 | --- | --- |
@@ -6,7 +6,7 @@
 | Minimum review tier | C (borrow semantics; the loan check) |
 | Depends on | Stage 0 landed (C1's CO-R174 scanner merged); CATALOG K-1 (the operation record's columns); GENERATOR G-1/G-2 (the escape family and the `wrong-contract` judge, which verify this member) |
 | Decisions | FOUNDATION-1 (placement), CO-R176 (substance), CO-R175 superseded |
-| Status | wave 2 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md); the critical path of the sprint |
+| Status | serial step S4 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md); the critical path of the sprint |
 
 ## Goal
 
@@ -69,7 +69,8 @@ Tests green, parity equal on every C1 pin.
 | Review tier / surface | C / loan issue |
 | Files and functions | `src/Buk.Mir/BorrowIssue.fs` (`valueViews`, `viewed`, `viewedSteps`, `viewedAliases`, `standingPlace`, `transferredViews`, `callSteps`, `partitionOperand`, `collapsedPlace` leave; `viewedSteps`/`viewedAliases` keep their memo and walk the returned places; `viewedPlace`, `elementStoreOwners`, `writeTokenRetentions`, `heldTokenPlace` read the module), the BorrowIssue split (CO-R4/CO-R55: `BorrowIssue` loses the viewed-storage family; a second pure-move split by GATES A-5 later), `src/Buk.Mir/BorrowForwarding.fs` (5 reader sites) and `src/Buk.Mir/BorrowAccesses.fs` (3), the external readers of `viewedPlace`/`viewedAliases`/`elementStoreOwners` (re-check R2 F5: `BorrowExports.fs` and `BorrowDiagnostics.fs` have none) |
 
-**Design.** Replace `valueViews` by `viewedPlaces` with the origin-facts inputs (place definitions from
+**Design.** (This card owns CATALOG K-3's former sub-task 8: the `valueViews` deletion happens here, once.)
+Replace `valueViews` by `viewedPlaces` with the origin-facts inputs (place definitions from
 `BorrowOriginFacts`, the repoint facts as explicit inputs). Measure the valid halves first: run the escape family's
 `accept` cells, the corpus run cases and the matrix store's valid programs before touching unsafe cells; a moved
 valid verdict is a unification defect fixed in the shared module, never a reader-side exception.

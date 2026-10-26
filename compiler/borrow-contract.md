@@ -5,7 +5,7 @@
 | Status | **draft**, written by the borrow audit of 25 October 2026 ([assessment](../roadmap/assessments/borrow-audit-2026-10/README.md)); cemented, cross-linked from `language/` and made the reviewers' surface by BORROW-FOUNDATION-001 member CONTRACT ([sprint](../roadmap/slices/BORROW-FOUNDATION-001.md)) |
 | Owns | the contract between the type system and the borrow checker: the fact vocabulary, the judgments the checker computes, the transfer rule of every operation class, summary semantics, the soundness statement, the operation and type-property catalogs and the semantics-change checklist |
 | Does not own | user-facing semantics (the `language/` owners, [borrowing](../language/borrowing.md) first) and the solver's internals ([borrow solver](borrow-solver.md)); where this document and a `language/` owner disagree, the discrepancy list in §8 names the resolution and the sprint lands it |
-| Decisions | the proposed rows FOUNDATION-1..FOUNDATION-8 and CONTRACT-1..CONTRACT-6 in the [decision log](../development/decision-log.md) (25 October 2026) |
+| Decisions | FOUNDATION-1..FOUNDATION-9 and CONTRACT-1..CONTRACT-6 in the [decision log](../development/decision-log.md) (proposed 25 October 2026; owner decisions recorded 2026-10-26; no row auto-ratifies) |
 
 ## 0. Why this document exists
 

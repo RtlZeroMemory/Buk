@@ -5,8 +5,8 @@
 | Lane | C |
 | Minimum review tier | C (three surfaces at the final review) |
 | Depends on | the branches as recorded on 25 October 2026: integration `c02c84907` (`slice/borrow-closeout-002-integration-001`), C1 `11692067a`, C3 `191cbf712`, C4b `693184606`, C11 `56d0e9862` (branch `c11-002`), C12 `53972e580`, C78 `23701a3e0`, C5 `50869e1fa` (branch `c5-fix-001`; its code `212faaeec` is already merged, integration row 18, so no card merges it) |
-| Decisions | FOUNDATION-1; the CLOSEOUT-002 rulings CO-R1..CO-R176 stay binding where they concern this branch |
-| Status | ready for the coordinator at the Claude weekly reset (2026-10-27 20:00 UTC); one medium writer at a time plus xhigh reviewers (CO-R169); Muse stopped |
+| Decisions | FOUNDATION-1; the CLOSEOUT-002 rulings imported into the decision log by BORROW-FINISH-PLAN-001 stay binding where they concern this branch |
+| Status | serial step S0 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md) §4 (FOUNDATION-9); one writer-run per card, highest-effort reviewers trailing by one card; L-0 replication gates every later card |
 
 Parent: [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md) §2. Record: the integration's
 `roadmap/assessments/borrow-closeout-002/README.md` (merge rows continue from row 30).
@@ -22,21 +22,31 @@ unfinished is carried by name into Stage 1 (CO-R56).
 
 Soundness first; fail closed; never less permissive for implementation ease; a regression that fails before each
 fix plus its unsafe twin; oracle builds for every runtime claim; no shape list (BP-R236); one owner per mechanism;
-every build and test through `machine.ps1`; no permission prompts (CO-R15). A second P1 of one class in one member
+every build and test through `pwsh ./tools/buk.ps1` at full machine power (no external processor cap); no permission prompts (CO-R15). A second P1 of one class in one member
 ends route fixes: QUESTION with data.
 
-## Starting state (L-0, the coordinator)
+## L-0: replication gate and starting state (blocks every later card)
 
-`git -C F:/Buk fetch`; verify the heads above; create the Stage-0 worktrees from the integration branch (the
-integration writer) and detached review copies; build the integration and run `BorrowBaselineLedgerTests` +
-`BorrowBaselineReplayTests` in both modes (expected 102/102); disk >= 40 GB free; the agents registry empty.
+Owner: a writer who did not author the audit; reviewed by one reviewer-run trailing it. (1) Starting state:
+`git -C F:/Buk fetch`; verify the heads above; create the Stage-0 worktree from the integration branch and
+detached review copies; build at full machine power and run `BorrowBaselineLedgerTests` +
+`BorrowBaselineReplayTests` in both modes (expected 102/102); disk >= 40 GB free. (2) Replication: re-execute
+all 41 W4 witnesses on main `3cf422e1c`, the integration `c02c84907` and C1 `11692067a`, in both library
+modes; pin every reproducing defect in-tree (fail pin + unsafe twin + valid run twin; value-discriminating
+twins for the stack cases #16/#17/#20/#21 where the heap oracle is blind); check the 22 against the CLOSEOUT
+carried rows and the census for overlap. A witness that does not reproduce corrects
+`findings/defects.md`, the 22-count and the #1-#15/#16-#22 partition in this card, before L-1 starts. (3) If
+any wrong-code on main is confirmed, this card's landing also scopes `lang.borrow-core` in
+`status/language-capabilities.json` to the supported scope that excludes it (CONTRACT C-4 completes the D-05
+record later). **Cost:** 1 writer-run + 1 reviewer-run, no S3. **Stop.** A branch head above no longer
+exists: QUESTION with the replacement head.
 
 ## Task cards
 
 ### L-1: merge C1 `11692067a` into the integration (#16-#22 fixes)
 | Field | Value |
 | --- | --- |
-| Member / owner role | LANDING / integration writer (CO-INT) |
+| Member / owner role | LANDING / writer |
 | Depends on | L-0 |
 | Size | M (L if the stop condition fires) |
 | Review tier / surface | C / soundness (the merged element-write rooting), reviewed by L-2 |
@@ -63,7 +73,7 @@ element-copy arms stay; C1's scanner and `valueViews` arms join them). Keep the 
 | every integration pin for #1-#15 (`tests/corpus/fail/**` rows named in the integration record rows 2-24) | unchanged |
 | `run/borrow-closeout-gates/gates-c1-i01-small-list-intoiter-direct-return-valid` | still the MIR057 internal error after this merge (expected: L-3 owns it; C11's exit-reclaim fix is on the integration, so L-3 turns it into 42) |
 
-**Evidence commands.** E-A on the merge commit; then `test -Affected` under shadow-assert for the wave run (E-C).
+**Evidence commands.** E-A on the merge commit; then E-C at the checkpoint (`test -Affected` in Production; shadow-assert at S3 only).
 Record the merge as row 31 with conflicts, the census step (L-10) and the TRX paths.
 
 **Stop conditions (QUESTION).** The merge conflicts in the bodies of `elementWriteSources`, `tokenWriteFlows`,
@@ -136,15 +146,24 @@ bounded template's consumed path, and repair it in the one predicate; no second 
 and `list-intoiter-next` corpus unchanged; matrix `closeout-b` 32/32 (the `sf-container-pull` case is L-5's).
 **Evidence.** E-A. **Stop.** The repair would read an unstated slot as independence, or needs a new atom.
 
+### L-4b: refuse `.ExclusivePartition` at a conformance (CONTRACT-4, fail-closed in Stage 0)
+Owner: writer. Depends on L-1. The preset is admitted today with no proof and states a `Disjoint` nobody
+proves or consumes (D-10); Stage 0's goal (no known accepted-wrong-code) cannot carve it out silently, so the
+refusal lands here, not in CONTRACT: a conformance naming `.ExclusivePartition` is a located refusal until
+CORE-ITER-PARTITION-001 lands the partition proof. **Acceptance.** A fail pin (preset conformance → located
+refusal) in both modes; a run twin without the preset unchanged; `language/iteration.md` keeps the preset as
+the future addition it says it is (CONTRACT C-2 writes the paragraph). **Evidence.** E-A. **Size** S.
+**Review** C (public semantics; the refusal direction needs no ratification, sprint §12).
+
 ### L-5: merge C3 `191cbf712` after its recheck
-Owner: integration writer; depends on the reviewer rev-c3-3 resuming its stopped recheck (CO-R165 option P: per-part
+Owner: writer; depends on the reviewer rev-c3-3 resuming its stopped recheck (CO-R165 option P: per-part
 `BackedBy` completion from flow, per-template whole-result fallback, cross-check as backstop). **Acceptance.** The
 described-exit pair `described-exit-beside-callable-result-generic-{valid,escape}` and matrix
 `sf-container-pull-callable-valid` green both library modes; `SummaryProductionTests` and `relation-completion`
 unchanged; closeout-c3 12/12. **Stop.** The recheck finds a P1. **Size** S (merge) + M (review).
 
 ### L-6: merge C4b `693184606` after rev-c4b-2 r2, with its owed re-pin
-Owner: integration writer. C4b's five P3 fixes plus the wave-8 ceiling item (CO-R162) are rechecked by rev-c4b-2
+Owner: writer. C4b's five P3 fixes plus the wave-8 ceiling item (CO-R162) are rechecked by rev-c4b-2
 (resume with order `rev-c4b-2-1-002.md`); C4b owes the `SummaryProductionTests` exhausted-component re-pin (row 25
 bisect `cca1b458f`) and a REPAIR-versus-re-pin verdict. **Acceptance.** C4b corpus and matrix `c4b` both modes;
 `SummaryProductionTests` green with the verdict recorded. **Size** S + M.
@@ -168,7 +187,7 @@ carry the whole member to X-2 with the head recorded. **Acceptance.** Zero untri
 store, Std and dogfood in Shadow; `ResultContractVerifierTests` green; the unseeded #15 fire reproduced. **Size** M.
 
 ### L-9: C78 phase 3 is not merged
-Owner: integration writer. The branch `23701a3e0` is WIP, unbuilt, and accepts `u-z1` (wrong code) mid-flight;
+Owner: writer. The branch `23701a3e0` is WIP, unbuilt, and accepts `u-z1` (wrong code) mid-flight;
 its merged part (#9 fix `c4f8f3d06`, the CodegenReady divergence CO-R99) stays. The CompilerCli REPAIR `fba1fa4b5` is
 NOT on the integration (re-check R2 F3: `git merge-base --is-ancestor fba1fa4b5 c02c84907` is false; the `when
 isElementStep first` guard is still there and the `CompilerCliTests` embedded-path red of wave 8 stands): apply it as
@@ -179,7 +198,7 @@ Record the carry to RESIDUALS R-2: head, the `.buk/c78/p12` probe set (11/13 cel
 state. **Size** S.
 
 ### L-10: census rows for #16-#22 and the census step of every merge
-Owner: integration writer. No census row exists for #16-#22 (keys proposed in C1's matrix
+Owner: writer. No census row exists for #16-#22 (keys proposed in C1's matrix
 `members/c1-matrix.md:109-143`: `soundness/iterator-token-element-write-escapes`, `splitat-element-write-escapes`,
 `disjoint-token-element-write-escapes`, `token-write-call-inference-flow`, `element-roots-single-store`,
 `element-roots-aggregate-token-parts`, `element-roots-call-result-relations`). Add them by script
@@ -187,8 +206,10 @@ Owner: integration writer. No census row exists for #16-#22 (keys proposed in C1
 after L-1. Run the ledger in both modes after every census step (102/102 plus the new rows). **Size** S.
 
 ### L-11: the landing checklist
-Owner: integration writer. (a) The single BP-R150 golden re-capture: 466 parent goldens + the wave-8 46, every
-move classified by the classifier (decided-delta classes); no re-capture of a golden whose move is unexplained.
+Owner: writer. (a) The single BP-R150 golden re-capture: 466 parent goldens + the wave-8 46, run through
+`pwsh ./tools/buk.ps1 goldens` (capture outside S3, changed goldens classified by file class: codegen/ABI rows
+reported for manual LLVM/objdiff review, inference-text/work rows listed as auto-applied candidates); no
+re-capture of a golden whose move is unexplained.
 (b) The two FactProducerGate ratchets: `MirBorrow.collectBoundaryLoans` (154 lines, ceiling 150: extract one
 helper as a pure move) and `BorrowIssue.inferredCallContract`'s new `| _ -> None` arm (an exhaustive match, or an
 allowlist entry with a `closed:` reason that holds). (c) `ContractScheduleTests` work counts re-pinned once, with
@@ -203,7 +224,7 @@ measured count rounded to 20 with decision row PARITY-CEIL3 (C10b-3's order, CO-
 most about two minutes, else QUESTION. **Size** L.
 
 ### L-12: the pre-check
-Owner: integration writer, one authorized run (orchestration Phase 4): full suite under shadow-assert (counted
+Owner: writer, one authorized run (orchestration Phase 4): full suite under shadow-assert (counted
 TRX), the full borrow-matrix snapshot against main `3cf422e1c` with every move attributed and every standing
 non-ok class listed (CO-R26), the T5.5 soak budget, BP-R156 parity, the census re-triage with anchors on the
 candidate, `harness-test`. Recorded in the integration README's pre-check section. **Size** M (compute: about 2.5
@@ -213,9 +234,10 @@ to 3 hours in a quiet window).
 Three distinct surfaces (Opus 5.5 `buk-reviewer`, xhigh): (1) soundness of the merged borrow code (C1, C2, C6,
 C11, FIX-1 deltas against the contract's §2 rules); (2) diagnostics and ergonomics (C9, C4, the SEM texts, the
 `buk-source-ergonomics` lens); (3) integration, harness and trust (C10b, projection-22, census and goldens,
-`.bki` bits). `review.json` by `make_review_json.py`; `grants`, then `validate -Profile stdlib-core` (the one locked
-full rebuild); `land -Rebase -Receipt`. Budget note: the coordinator checks usage before the review batch and
-keeps the final-review share (CO-R169). **Size** L (review) + S3 compute.
+`.bki` bits). `review.json` skeleton by `pwsh ./tools/buk.ps1 review-init` (identities, paths, tier, standards; reviewers
+fill verdicts and findings); `grants`, then `validate -Profile stdlib-core` (the one locked
+full rebuild); `land -Rebase -Receipt`. Budget note: the coordinator reserves the three reviewer-runs when
+sizing the window. **Size** L (review) + S3 compute.
 
 ### L-14: carry records
 Every unlanded item, with its branch head, probe set and design note, into the
@@ -225,6 +247,6 @@ gate pins recorded. **Size** S.
 
 ## Done when
 
-Origin/main carries the integration with L-1..L-11 complete, L-12 recorded, L-13 clear and the receipt admitted;
+Origin/main carries the integration with L-0..L-14 complete (L-12 recorded, L-13 clear, the receipt admitted);
 every W4 witness program is rejected on main (the 41 programs of `probes/W4` natively and under the oracle) with
 every valid twin at 42; the ledger is green in both modes; the carry records exist.

@@ -1,12 +1,12 @@
-# BORROW-FOUNDATION-RESIDUALS-001: the carried rows, implemented on the foundation (wave 3)
+# BORROW-FOUNDATION-RESIDUALS-001: the carried rows, implemented on the foundation (serial S9, Std-pull after T)
 
 | Field | Value |
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C |
-| Depends on | wave 2 merged (one owner per judgment; the catalog; the generator families); each card names its design note on the Stage-0 tree or a branch |
+| Depends on | T reached (one owner per judgment; the catalog; the generator families) for Std-pull cards; R-1/R-2 may run at S9 head before any Std consumer names them; each card names its design note on the Stage-0 tree or a branch |
 | Decisions | the rows each design names (CO-R9, CO-R158/NESTED-TOKEN-RETENTION1, CO-R31, CO-R30, BP-R261a/b, CO-R137, CO-R68); new rows are proposed per card |
-| Status | wave 3 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md); one design at a time per owner file; R-1 and R-2 first (they close fail-closed refusals the Std rewrite will hit) |
+| Status | serial step S9 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md); one card at a time; after T each card is pull-driven by a named Std consumer; R-1 and R-2 first (they close fail-closed refusals the Std rewrite will hit) |
 
 ## Goal
 
@@ -18,7 +18,7 @@ patched around two models. Every row's source is the [absorption ledger](../asse
 
 Design note first (existing notes are listed; a missing one is written and ruled before code, CO-R155); the
 invariant in one sentence; the generator family cells for the construct exist and are `unmodeled` before the
-card and `accept`/`reject` after; a seeded proof (G-5) for the class; evidence E-A then E-B; a second P1 of the
+card and `accept`/`reject` after; a seeded proof (G-5a/G-5b) for the class; evidence E-A then E-B; a second P1 of the
 class stops the card (QUESTION with data).
 
 ## Task cards

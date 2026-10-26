@@ -1,12 +1,12 @@
-# BORROW-FOUNDATION-CONTRACT-001: cement the borrow contract (wave 1, documents)
+# BORROW-FOUNDATION-CONTRACT-001: cement the borrow contract (serial S1, documents)
 
 | Field | Value |
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (`language/`, `compiler/`, controlling policies) |
 | Depends on | BORROW-FINISH-PLAN-001 landed (the draft [borrow contract](../../compiler/borrow-contract.md) and the audit findings) |
-| Decisions | CONTRACT-1..CONTRACT-6 (proposed by the plan; ratified here), the amendment notes of D-15/D-17 |
-| Status | wave 1 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md); runs in parallel with CATALOG and GENERATOR; its text is the review surface of every later member |
+| Decisions | CONTRACT-1..CONTRACT-6 (CONTRACT-4/6 fail-closed defaults owner-directed; CONTRACT-1/2 ratified here only with explicit owner ratification, sprint §12), the amendment notes of D-15/D-17 |
+| Status | serial step S1 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md), before CATALOG and GENERATOR; its text is the review surface of every later member |
 
 ## Goal
 
@@ -57,8 +57,12 @@ new proposed row, continue. **Done when.** Three clear reviews; status cemented.
 checker-facing judgments; no sentence in `language/` enumerates MIR operations.
 
 **Acceptance.** Every changed paragraph cites its decision id; `check` passes; the construct table's rows each
-name a corpus pin that exists on the Stage-0 tree or a GENERATOR cell id. **Stop.** CONTRACT-1 unratified after
-48 hours: land the rest, keep the constitution paragraph proposed. **Done when.** Three clear reviews.
+name a corpus pin that exists on the Stage-0 tree or a GENERATOR cell id; code cells executed, not prose only:
+the `.ExclusivePartition` fail pin from LANDING L-4b is green and cited by the `iteration.md` paragraph, and
+the D-27 two-live-`Next`-items cell is pinned with its CONTRACT-6 trusted verdict (documented as trusted with
+an alarm, never as settled safe semantics). **Stop.** CONTRACT-1/CONTRACT-2 not explicitly ratified by the
+owner: land the rest, keep those paragraphs proposed — nothing in this card auto-ratifies (sprint §12).
+**Done when.** Three clear reviews.
 
 ### C-3: `compiler/borrow-solver.md` corrections
 Owner: architect. The contract-states table (Verified and Explicit differ for callers; the `.bki` bit, D-01); the
@@ -70,7 +74,8 @@ states that "P4 passing finalization" does not exist and the access phase moves 
 ### C-4: decision-log hygiene and the ledger row
 Owner: architect. An index row for CALLER-DEFAULT1's prose section (D-11); index rows for every branch-only id
 that landed in Stage 0 (CONFREF1-U, BA16b, TEMPLATE-PART1, CLOSEOUT-C6-RETENTION1, NESTED-TOKEN-RETENTION1,
-CENV1/CENV2, PARITY-CEIL3; D-12); amendment notes on EL1 and TEMPLATE-RESULT1; CONTRACT-5 for CO-R59a/CO-R96 (D-18);
+CENV1/CENV2, PARITY-CEIL3; D-12); verify the CO-R import landed by BORROW-FINISH-PLAN-001 (every `CO-R*` cited
+by a sprint card resolves to decision-log text on main; a dangling citation fails this card); amendment notes on EL1 and TEMPLATE-RESULT1; CONTRACT-5 for CO-R59a/CO-R96 (D-18);
 `status/language-capabilities.json` `lang.borrow-core` downgraded from `validated` with the CLOSEOUT-002 census as
 the blocker (D-05: an evidence-backed downgrade needs no new passing test, `truth` checks the shape). **Size** S.
 **Review** A (ledger and log) unless the log row changes semantics (then C-1's surface).
@@ -79,10 +84,12 @@ the blocker (D-05: an evidence-backed downgrade needs no new passing test, `trut
 Owner: architect. `development/agent-workflow.md`: the semantics-change checklist (contract §7) as a section the
 lane executor contract points at; `development/slice-review-policy.md`: a borrow review names the contract sections
 it checked and reports alignment with them (the "spec alignment" lens is defined as alignment with the contract);
-`development/orchestration.md`: the FIXED definition of the sprint spec §5 and the second-P1 recheck rule.
+`development/orchestration.md`: the FIXED definition of the sprint spec §5, the second-P1 recheck rule, and the
+FOUNDATION-9 serial exemption recorded beside OR1 (the exemption is already applied by BORROW-FINISH-PLAN-001;
+C-5 verifies the durable text matches the sprint as executed).
 **Size** S. **Review** C (controlling policies). **Stop.** None.
 
 ## Done when
 
 The contract's status is cemented, every `language/` paragraph landed with its ratified or proposed row, the
-three process documents changed, `check` green, and the reviewers of wave 2 receive the contract as their surface.
+three process documents changed, `check` green, and the reviewers of every later serial step receive the contract as their surface.

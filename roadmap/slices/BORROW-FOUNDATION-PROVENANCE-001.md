@@ -1,12 +1,12 @@
-# BORROW-FOUNDATION-PROVENANCE-001: one owner for access, caller default, type-carry, environments and element backing (wave 2)
+# BORROW-FOUNDATION-PROVENANCE-001: one owner for access, caller default, type-carry, environments and element backing (serial S4 P-1, S5 rest)
 
 | Field | Value |
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C |
-| Depends on | Stage 0 landed; CATALOG K-1/K-2; runs in wave 2b, after VIEWED-STORAGE (wave 2a) has merged; owns the sprint §4 wave-2b file set (`MirSummaryScheduler.fs` with P-1 first, `BorrowRecovery.fs`, `MirRelationCatalog.fs`, `MirClosureEnvironments.fs`, `MirStoreRecovery.fs`, the reader edits of `MirRelationInference.fs`, `BorrowExports.fs`, `BorrowForwarding.fs`); an edit outside it is a QUESTION |
+| Depends on | Stage 0 landed; CATALOG K-1/K-2; P-1 runs in S4 with VIEWED-STORAGE (callee-first access is soundness); the rest runs in S5 after VIEWED-STORAGE has landed; owns the sprint §4 file sequence (`MirSummaryScheduler.fs` with P-1 first, `BorrowRecovery.fs`, `MirRelationCatalog.fs`, `MirClosureEnvironments.fs`, `MirStoreRecovery.fs`, the reader edits of `MirRelationInference.fs`, `BorrowExports.fs`, `BorrowForwarding.fs`); an edit outside it is a QUESTION |
 | Decisions | FOUNDATION-6 |
-| Status | wave 2 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md) |
+| Status | serial steps S4/S5 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md) |
 
 ## Goal
 
@@ -70,7 +70,7 @@ in `MirClosureEnvironments.fs` or a new file at its slot) that yields each captu
 environment place; this is the carrier RESIDUALS R-1 (CO-R9 (b)) needs. **Invariant.** A callable value's
 environment is one input of its invocation; every analysis reads its captures from one walk. **Acceptance.**
 Zero moved verdicts; the C5 probe sets (rev-c5-1 r1-r3, 78 + the P3 pins) unchanged; #6/#11 pins stay rejected.
-**Size** M. **Review** C. V-2 has merged before this card (wave 2a); P-4 owns the `BorrowIssue.fs` capture readers in wave 2b.
+**Size** M. **Review** C. V-2 has landed before this card (S4); P-4 owns the `BorrowIssue.fs` capture readers in S5.
 
 ### P-5: one element-backing owner
 Owner: writer. One element-storage reading for recovery (`BorrowRecovery.elementStorage` :1709, `derivedWriteSites`
@@ -94,5 +94,5 @@ divergence test); C4b's one landing per `(local, fallback)` stays. **Size** S.
 
 ## Done when
 
-Q2, Q3, Q6, Q9, Q11, Q12, Q13 and Q14 of the audit's fact-ownership table each have one owner on the wave-2 head;
+Q2, Q3, Q6, Q9, Q11, Q12, Q13 and Q14 of the audit's fact-ownership table each have one owner on the S5 head;
 the CO-R172 REPAIR is closed by P-1; zero moved verdicts over E-B; the one-owner gate names each owner.

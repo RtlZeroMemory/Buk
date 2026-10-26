@@ -1,4 +1,4 @@
-# BORROW-FOUNDATION-CATALOG-001: one operation catalog and one type-property catalog (wave 1)
+# BORROW-FOUNDATION-CATALOG-001: one operation catalog and one type-property catalog (serial S2 subset, S3/S7 full)
 
 | Field | Value |
 | --- | --- |
@@ -6,7 +6,7 @@
 | Minimum review tier | C (MIR owners) |
 | Depends on | Stage 0 landed (the catalog is built on the Stage-0 tree); the draft contract §5-§6 |
 | Decisions | FOUNDATION-3 |
-| Status | wave 1 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md) |
+| Status | serial steps S2/S3/S7 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md) §4 |
 
 ## Goal
 
@@ -34,9 +34,13 @@ enumerates operator constructors or type kinds for a borrow or ownership fact.
 | Review tier / surface | C / MIR model |
 | Files and functions | `src/Buk.Mir/MirModel.fs` (`MirOperationClassification` :1235-1243, `classifyUnary` :1313, `binaryClassification` :1415, `valueClassification` :1530; C1's `MirOperationElements` tables if landed in Stage 0), `tests/Buk.Tests/` new `OperationCatalogTests.fs` with a `development/test-affinity.json` rule |
 
-**Invariant.** Every `MirUnaryOperator`, `MirBinaryOperator` and terminator operation has one record with every
-column of the contract §5 filled; an operation without a record does not compile; a record with an empty cell
-fails the catalog test.
+**Invariant (S2 subset).** Every operation yielding a MutView, a token or an element-view — the subset K-3's
+lists and V-1's rules read, named exhaustively in the card's design note — has one record with every column of
+the contract §5 filled; a *new* operation in that subset without a record fails `check`; a subset record with
+an empty cell fails the catalog test. Operations outside the subset carry `undecided` under a counted budget
+(the count is a gate floor, lowered per card; the full 136-row exhaustive catalog is the S7 exit, G11 — the
+subset never claims it early). The iterator `Next` row is in the subset and names the CONTRACT-6 trust
+(compiler-owned partition, alarm) explicitly.
 
 **Design.** Add the columns `kind`, `preserves_place` (origin transparency: today's `PreservesPlace` plus the
 `TransparentBorrow` extras `MirBoxGet`, `MirBoxGetMut`, `MirSharedGet`, `MirSpanFromRaw`, `MirMutableSpanFromRaw`,
@@ -50,20 +54,22 @@ unwrap by hand (`MirFacts.checkedPredecessorValue` at `BorrowArguments.fs:380`, 
 `BorrowIssue.fs:3465`, `BorrowRecovery.fs:2865,3127,3679`, `MirRelationInference.fs:1432`) and the seven that do
 not can be made uniform in K-3. Readers unchanged in this card: zero verdict moves.
 
-**Acceptance cells.** `OperationCatalogTests`: every union case has a record (reflection over the union cases
-against the table); no cell is `Unknown`; the seed table's 136 rows agree with the code's rows column by column
-(a generated comparison, differences listed and each decided). The borrow-matrix sample and the corpus shadow run
-show zero moved verdicts (E-B, since readers are unchanged, E-A plus the sample suffices).
+**Acceptance cells.** `OperationCatalogTests`: every subset operation has a record (reflection over the union
+cases against the table, subset membership itself generated from the value's type/effect, not a hand list); no
+subset cell is `Unknown`; the `undecided` count equals the recorded budget; the seed table's subset rows agree
+with the code's rows column by column (a generated comparison, differences listed and each decided); a seeded
+new subset operation without a row fails `check`. The borrow-matrix sample and the corpus shadow run show zero
+moved verdicts (readers unchanged).
 
-**Evidence commands.** E-A; the matrix sample once. **Stop conditions.** A column whose value for some operation
-is not decidable from the owner documents: record it `undecided`, open a CONTRACT question, continue (the gate
-fails on `Unknown`, so the row carries the question). **Done when.** The test passes, zero moved verdicts.
+**Evidence commands.** E-A; the matrix sample once. **Stop conditions.** A subset column whose value is not
+decidable from the owner documents: QUESTION (a subset row may not stay `undecided`); outside the subset,
+record `undecided` inside the budget and continue. **Done when.** The test passes, zero moved verdicts.
 
 ### K-2: the type-property catalog with agreement tests
 | Field | Value |
 | --- | --- |
 | Member / owner role | CATALOG / writer |
-| Depends on | none (parallel with K-1) |
+| Depends on | K-1 (serial) |
 | Size | M |
 | Review tier / surface | C / semantic type machinery |
 | Files and functions | new `src/Buk.Base/BorrowTypeProperties.fs` (or `src/Buk.Mir/` if a MIR type view is needed; fsproj slot before `MirParameterPassing`; architecture-ledger entry); adapters in `src/Buk.Mir/MirFacts.fs` (`borrowReachableTypes`, `allocationBackedTypes`, `writeTokenHolderTypes`, `indirectWriteTypes`, `callableReachableTypes`, `retentionHolderTypes`, `heldPayloads`, `isViewDescriptor`, `mutablePlace`), `src/Buk.Mir/MirParameterPassing.fs` (`writeTokenDefinition`), `src/Buk.Mir/MirRelationCatalog.fs`, `src/Buk.Semantics/SemanticModel.fs` (`writeToken` :3336, `BorrowTypeView`), `src/Buk.Semantics/Hir/HirModel.fs` (`writeToken` :838, `writeAuthorityShape` :801), `src/Buk.Semantics/Hir/HirBorrowedFacts.fs` (:95, :131), `src/Buk.Semantics/Hir/HirTypes.fs` (`payloadViewTypes`, `structuralChildren`), `src/Buk.Semantics/OwnershipObligations.fs` (`writeAuthorityShape`), `tests/Buk.Tests/OwnershipAgreementTests.fs` |
@@ -106,8 +112,7 @@ versus place-preserving loans and `operand_is_storage_owner` (-11, +3); (3) `der
 place-preserving loans (-4, +1); (4) `elementStorageCore` versus loan-creating operations (-22, +4 pointer
 wrappers); (5) `mutablePlace` (-4, +1); (6) the four partition name lists versus `ExclusivePartitionUse` and
 `result_views`; (7) the `payloadObservation`/recovery payload-read triple; (8) `valueViews` override arms (if
-VIEWED-STORAGE has not already removed them; coordinate: V-1 owns `valueViews` in wave 2, so sub-task 8 lands
-only if wave 1 finishes it first); (9) `compilerKnownLoanSource`'s narrowing (a span element token borrows the
+sub-task 8 is owned by V-2 in S4; K-3 lands sub-tasks 1-7 and 9); (9) `compilerKnownLoanSource`'s narrowing (a span element token borrows the
 whole span: a precision decision, pinned). Each sub-task: regenerate the set difference with `probes/W7/w7gen.py`
 (copied into `tests/` tooling or re-implemented as a test), write one probe per differing operation (an element
 whose backing is a parameter's scoped region reaches the recovery or inference list without the store-side rule
@@ -141,11 +146,11 @@ Owner: writer. `src/Buk.Semantics/Hir/HirTokenReach.fs` (`step` :64-123: `binary
 `HirMutableSpanGetChecked`, `elementView` three fixed-array accesses), `HirCallContracts.ownerStep` (:107-162),
 `Binding/FunctionSummaries.ownerStep` (:1456), `MirCallContracts.fs:708-710`: map HIR operations to the catalog rows
 (one `HirOperation -> MirOperation` correspondence, or the HIR twin reads a HIR-side projection of the same table
-with an agreement test), so the three `ownerStep` triplets collapse to one reading. Coordinate with VERIFIERS X-1,
-which deletes the disposition copies. **Size** M. **Review** C.
+with an agreement test), so the three `ownerStep` triplets collapse to one reading. K-6 is the HIR mapping
+only; VERIFIERS X-1 (next in the serial order) deletes the disposition copies. **Size** M. **Review** C.
 
 ## Done when
 
-G11 holds on the wave-1 integration head: every operator case has every column, no operator-name arm outside the
+G11 holds on the S7 head: every operator case has every column, no operator-name arm outside the
 catalog (gate at zero for the K-3 files, ratchet for the rest), the eight lists deleted, the type-property
 agreement test covers §6; zero moved verdicts outside the decided differences.

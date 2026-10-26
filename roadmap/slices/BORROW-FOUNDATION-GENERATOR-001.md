@@ -1,4 +1,4 @@
-# BORROW-FOUNDATION-GENERATOR-001: spec-derived program generation over the escape lattice (wave 1)
+# BORROW-FOUNDATION-GENERATOR-001: spec-derived program generation over the escape lattice (serial S3)
 
 | Field | Value |
 | --- | --- |
@@ -6,7 +6,7 @@
 | Minimum review tier | A for `tests/` and `tools/borrow-matrix.ps1`'s generator parts; C for the expected-verdict model (it states semantics) |
 | Depends on | Stage 0 landed; the draft contract §2 (the rules the expected verdicts derive from) |
 | Decisions | FOUNDATION-4 |
-| Status | wave 1 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md); the test layer every later member's FIXED depends on |
+| Status | serial step S3 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md); the test layer every later member's FIXED depends on |
 
 ## Goal
 
@@ -53,7 +53,7 @@ do not settle makes the cell `unmodeled` (BP-R14): measured, never guessed. The 
 **Design note first (G-0).** The architect writes and rules a design note before this card starts (re-check R2
 F9): the term language (backing, producer, holder, multiplicity, route, exit, contract state), one Buk program
 template per producer x backing with its value twin, the interpreter's rules (the test strategy's §4) and the
-`unmodeled` policy; a medium writer implements from it.
+`unmodeled` policy; one writer-run implements from it.
 
 **Acceptance cells.** The family generates deterministically (seed 1 twice, byte-identical); its admissible count
 is recorded; the 15 defects W5 maps to cells (#1, #3, #4, #8, #9, #10, #11, #14, #16-#22) each appear as a named
@@ -88,7 +88,7 @@ is `wrong-contract` even when the program's run exits 42.
 in the S3 sample like wrong-code; it is also the differential oracle between the generator's model and inference.
 
 **Acceptance.** On main `3cf422e1c` (a detached build, read-only), the a01 cell is `wrong-contract` (contract names
-`z` only); on the Stage-0 tree it is a rejection; a seeded understatement (G-5) is `wrong-contract`. **Evidence.**
+`z` only); on the Stage-0 tree it is a rejection; a seeded understatement (G-5a) is `wrong-contract`. **Evidence.**
 E-A; the escape family's sample. **Stop.** `explain borrow` output lacks a fact kind the comparison needs
 (QUESTION to the explain owner, C9 area). **Done when.** The class exists, is documented and fires on the seed.
 
@@ -113,11 +113,11 @@ everywhere; the full families on demand (`escape:full`). `ModeParity`: a sampled
 Production versus Paranoid joins S3 (W5 H9: real disagreements were found only by reviewers). **Acceptance.** S3's
 `tests` step runs the samples; `BorrowMatrixSampleShard*Tests` include them; timing recorded. **Size** M. **Review** A.
 
-### G-5: the seeded-defect runner
+### G-5a: the seeded-defect runner (non-MIR090 seeds) — G-5b adds the MIR090 seeds after X-2
 | Field | Value |
 | --- | --- |
-| Member / owner role | GENERATOR / writer (with VERIFIERS for the MIR090 seeds) |
-| Depends on | G-1, G-2; the detecting gates as they land (CATALOG K-1, GATES A-1, VERIFIERS X-2) |
+| Member / owner role | GENERATOR / writer (G-5b with VERIFIERS for the MIR090 seeds) |
+| Depends on | G-1, G-2; the detecting gates as they land (CATALOG K-1, GATES A-1). G-5b depends on VERIFIERS X-2 and lands immediately after it (the G-5↔X-2 cycle is split here: X-2 never waits on its own seeds) |
 | Size | M |
 | Review tier / surface | C (test-only seams in production code) |
 | Files and functions | new `tests/Buk.Tests/SeededDefectTests.fs` (`Category=SeededDefect`), a test-only seed parameter settable only from `Buk.Tests` (C12 design §6's method: never a production path), seeds per class |
@@ -133,15 +133,17 @@ and exactly one named gate detects it in the same run; a seed nobody detects fai
 introduce, observe the gate fire, revert, observe pass. Each seed names its gate (MIR090 / escape cell id /
 catalog test / one-owner test) and its witness programs (the W4 copies).
 
-**Acceptance.** The suite is green on the wave-1 head for the seeds whose gates exist and skips with a named
-reason for gates not yet landed (the skip list empties by wave 2's end); a seed with two detecting gates records
-both. **Evidence.** `test -Filter Category=SeededDefect` in both modes. **Stop.** A seed that cannot be expressed
-without a production code path: QUESTION. **Done when.** Every class has a seed and a detector.
+**Acceptance.** G-5a: the suite is green on the S5 head for every non-MIR090 seed (escape/`wrong-contract`,
+catalog, one-owner detectors), including a seeded viewed-storage defect caught by the escape family — the
+demonstration sprint §6 G13 requires. G-5b (after X-2): the MIR090-detected seeds join and the skip list
+empties at the S6 checkpoint; a seed with two detecting gates records both. **Evidence.** `test -Filter
+Category=SeededDefect` in both modes. **Stop.** A seed that cannot be expressed without a production code
+path: QUESTION. **Done when.** Every class has a seed and a detector.
 
-### G-6: pins of every audit witness
-Owner: writer. Every probe program the audit ran becomes a tracked regression with its header and twin: W4's 41
-(`probes/W4`), W1's 32 (`probes/W1`), W2's 9, W3's 16 plus the six exported twins, W5's 7 (de-duplicated against
-each other and against the Stage-0 pins); the five C1 reviewer sets, rev-c1-1 (169), rev-c1-2 (139) and rev-c1-3 (118) from
+### G-6: pins of the remaining audit and reviewer probe sets
+Owner: writer. (W4's 41 witnesses are pinned earlier, by LANDING L-0 replication; G-6 does not re-pin them.)
+Every other probe program becomes a tracked regression with its header and twin: W1's 32 (`probes/W1`), W2's 9,
+W3's 16 plus the six exported twins, W5's 7 (de-duplicated against each other and against the L-0 pins); the five C1 reviewer sets, rev-c1-1 (169), rev-c1-2 (139) and rev-c1-3 (118) from
 `F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/<name>/.buk/rev/` and rev-c1-4 (38), rev-c1-5
 (56 + 9 twins) from `F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/rev-c1-4/.buk/rev/` and `rev-c1-5/.buk/rev/` (copied there from the live review worktrees on 25 October 2026), into
 `tests/borrow-matrix/c1` or the corpus; a valid-program crash witness (#3, #8, #14) is a `run` pin whose exit code
