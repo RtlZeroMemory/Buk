@@ -305,3 +305,40 @@ and Buk.
 | Five failure dispositions per fallible Take (`language/ownership.md:173-194`) | Drops run on every exit; nothing to prove |
 | `use file = File.OpenWrite(path); …; file.Finish();` plus an `@cleanup` method with a `Released` flag (`lib/Std.Platform/src/windows.buk:576-601`) | `var w = try fs.CreateBuffered(path); …; try w.Finish()`, with `Drop` for abandonment and no flag |
 | 58 keywords, 13 attributes, about 25 fact spellings | 35 keywords, a few attributes, two dependency spellings (`from`, `like`) |
+
+## 14.6 Relation to the other Zaken proposal (PR #87)
+
+PR #87 (ZAKEN-PROPOSAL-001) is another Zaken proposal, opened earlier the same
+day. This proposal was written without reading it. The comparison below was
+made afterwards, against PR #87's **committed** tree at `e01e2874b`; its
+worktree had uncommitted edits at the time. The two proposals agree on more
+than they differ, which is some evidence that the shared conclusions are
+robust.
+
+**Where they agree:**
+- Keep Look/Change/Take, borrowing without user lifetimes, and a typed `fails`
+  edge with `try`.
+- Remove higher-kinded types, specialization and token or procedural macros.
+- One compile-time language run by an interpreter.
+- Structured concurrency with no detached spawn.
+- A `.zki` interface file.
+- Agent-facing structured diagnostics and a facts or query API.
+- A measured spike to choose the compiler's implementation language.
+- Staged delivery with gates.
+
+**Where they differ:**
+
+| Question | PR #87 (at `e01e2874b`) | This proposal | Why this proposal chose differently |
+| --- | --- | --- | --- |
+| Surface syntax | `pub fn name(…) -> T`, snake_case, `fn main(rt: Runtime)` | `export func Name(…): T`, PascalCase, `func Main(args, in alloc)` | The brief asks that Zaken not resemble Rust and names `pub fn` explicitly ([03](03-language.md) §3.12) |
+| Boundary borrow facts | A view result `of xs`, plus a finite list of about seven boundary facts. Private functions infer; contracts are inserted on promotion to `pub`. | `from(...)` only where no signature default applies; no other boundary facts; no inference for private functions | The largest Buk cost came from inferred and multi-atom boundary facts. This proposal removes the category instead of shrinking it ([04](04-memory.md) §4.3). |
+| Concurrency | No colour by **inference**: suspension is an inferred fact spelled in `.zki`, `await` where inference says a call can suspend, stackless state machines | No colour by **construction**: stackful tasks, no `await`, nothing inferred | Inferred execution class is a boundary inference ([07](07-concurrency.md) §7.9) |
+| Cleanup | `defer`, `onfail`, `must_drop` obligations, explicit `.free()` calls | Destructors on every exit, plus `@must_finish` for fallible close, plus `defer` for ad-hoc actions | Fewer manual steps; nothing to forget on the common path ([04](04-memory.md) §4.2) |
+| Runtime access | `main(rt: Runtime)` passes the runtime and allocator as a value | `in alloc` forwarding (from Buk); the runtime is started by Std | Keeps Buk's signature-visible allocation without threading a runtime parameter everywhere |
+| Compiler language | Zig first, Rust as fallback | Rust first, Go as fallback; Zig rejected for now | Zig is pre-1.0 with breaking changes, agents have stale Zig data, and the Windows self-hosted backend was not the default as of mid-2025 ([11](11-compiler.md) §11.1) |
+| Delivery | Eras E0–E4; Era 1 deliberately small | Phases 0–6 with a semantic-validation gate (Phase 1) before any compiler code | Similar intent; this proposal puts the memory-model prototype and runtime prototype first |
+
+The owner can adopt either proposal, or combine them. The decisions that
+matter most when combining are boundary facts (inferred or declared) and
+concurrency (stackless with inference, or stackful). Everything else is
+compatible.
