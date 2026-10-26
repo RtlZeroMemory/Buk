@@ -84,7 +84,7 @@ still resolve.
 | D-51 | A `(A) => R` parameter accepts only non-mutating lambdas; a mutating lambda needs a `change (A) => R` parameter. Owned `take` lambdas may not mutate their captures in 1.0 (counters use `Cell`). |
 | D-52 | Two-phase `change` arguments: `list.Push(list.Len())` is accepted; the exclusive loan activates when the call starts ([design/06-borrowck](design/06-borrowck.md)) |
 | D-53 | Bare `any I` means `view any I`, except as a `change` parameter; `Box[any I]` is the owned form |
-| D-54 | The bound "has no user `Drop`" is spelled `T: NoDrop`; arena allocation requires it |
+| D-54 | The bound "has no drop glue" (no user `Drop` anywhere in the type and no field that needs dropping; tightened by D-90) is spelled `T: NoDrop`; arena allocation requires it, and does not require `Owned` |
 | D-55 | A `const` of a type that needs drop is rejected; Std types offer `static view` forms for constant data |
 | D-56 | Layouts are produced in `zaken_sema::layout` (needed by the `.zki` layout section at S3, by compile-time evaluation and by codegen); scope regions are a borrow-checker rule; the operation catalog holds static columns only |
 | D-57 | Minimal reflection and `quote` arrive at M4 with basic derive, so `@derive(Eq, Hash, Copy, Debug)` is Std code from the start; M5 adds module splices, json derive and the build program |
@@ -117,9 +117,10 @@ still resolve.
 | D-84 | Windows bindings in Std (`std/os/windows`) are generated from Microsoft's win32metadata, as windows-rs does, using its SAL annotations for the safe layer. Linux and macOS bindings come from header import of the system SDK. |
 | D-85 | Not in 1.0: inline assembly (use `.s`/`.asm` files in `[native]` with `extern` declarations, as Go does), direct C++ import (use C shims), and cross-compiling C dependencies (C uses the host target's SDK). |
 | D-86 | A move out of a place reached through a borrow is reported by the moves analysis (ZK0151); the borrow checker does not report it |
-| D-87 | A must-finish type used as a generic argument is reported by body checking (ZK0422); a must-finish value captured by a non-spawn lambda is reported by the analyses (ZK0423) |
+| D-87 | A must-finish type used as a generic argument is reported by the type checker (ZK0422: S3 for declarations, S4 for bodies, one pure function); a must-finish value captured by a non-spawn lambda is reported by the analyses (ZK0423) |
 | D-88 | `zaken query effects Name` returns the three answers (allocates, blocks, reaches unsafe) together; `allocates`, `blocks` and `unsafe` remain as single queries |
 | D-89 | Every remaining "default" in a design document's Open items is adopted as written; the design documents carry no open items at approval |
+| D-90 | Round-3 semantics amendments ([review-notes](review-notes.md), Round 3; rule count unchanged at 27): a conformance member must match its interface member's modes, dependency and W1 flows (R6, ZK0116); a function value is Copy only if its captures are Copy and none is a `change` view (R2); only a spawn body may move a capture out (R24); a `Cell`/`RefCell` store adds its loans to the receiver's holders (R13); `@may_dangle` exempts only type arguments whose drop glue uses no loans (R23); arena elements are `NoDrop` (no drop glue) and may be view kinds (R26); the SIG mode producer states R9 exactly. [design/06-borrowck](design/06-borrowck.md) is normative where a chapter's prose lags. |
 
 ## 17.4 What remains uncertain, and why it does not block starting
 

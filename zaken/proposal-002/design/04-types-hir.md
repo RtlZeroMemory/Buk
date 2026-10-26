@@ -300,6 +300,7 @@ pub enum BlockKind { Plain, Unsafe { reason: Symbol }, LambdaBody(LambdaId), Sco
 pub enum HirStmt {
     Let { pat: PatId, init: Option<ExprId> },     // `let`/`var`; mutability is on the locals
     Expr(ExprId),                                 // type void or Never (R7)
+    ImplicitDiscard(ExprId),                      // a non-void, non-Never expression statement without `_ =` (input to ZK0421, D-63)
     Discard(ExprId),                              // `_ = e`
     Assign { place: ExprId, value: ExprId },      // `p = v`
     CompoundAssign { place: ExprId, op: ArithOp, value: ExprId },  // `p += v` on scalars
@@ -477,7 +478,7 @@ The **HIR hash** is a stable hash over the node arrays in index order, with
 | REQ-TYP-2 | Local inference with literal defaulting, no search | Corpus `infer/`; a fuzz test asserting no inference step count grows super-linearly in body size |
 | REQ-TYP-3 | Checked generics with bounds, `Owned`, `Shareable`, `requires` | Corpus `generics/` with one negative case per bound kind |
 | REQ-TYP-4 | Method resolution and `any I` with both modes | Corpus `interfaces/`, `any/` |
-| REQ-TYP-5 | Error typing per §7.5 | Corpus `errors-typing/`; ZK0417, ZK0421 cases |
+| REQ-TYP-5 | Error typing per §7.5 | Corpus `errors-typing/`: HIR-shape assertions for `FailSite` handling, recorded catch arms and `ImplicitDiscard` (the codes themselves are tested by 07, D-63); ZK0422 cases |
 | REQ-TYP-6 | Desugarings per §7.6 | Corpus `desugar/` with an HIR-shape assertion per form (`zaken query hir` JSON, structural, not textual goldens) |
 | REQ-TYP-7 | Complete read sets | INV-TYP-10 key-completeness test |
 | REQ-TYP-8 (perf) | **S4 throughput** ≥ 125K lines/s per core | **E**: S4 is ≤ 40% of the T1 front-end budget (50K lines/s/core for parse through borrow check). Benchmark shapes at 100K lines; `--timings` |
@@ -588,8 +589,10 @@ a Copy type is `LookCopy`. A `change T` value passed to a `change` parameter is
    false` or a `Shareable` bound. Both are pure property checks, not
    conformance lookups. `Copy` is a lang-item bound with the same treatment.
 4. **Must-finish arguments.** Instantiating any generic other than `Option` and
-   `Result` with a must-finish type is an error (04 §4.5); S4 checks it at
-   every generic use in the body.
+   `Result` with a must-finish type is an error (04 §4.5); S4 reports it
+   (**ZK0422**, D-87) at every generic use in the body, through the pure
+   function `props::check_must_finish_args` that S3 also calls for
+   declarations.
 5. **`requires` predicates.** At a call with concrete constant arguments S4
    demands the predicate's evaluation (`EvalEnv`, recorded) and rejects
    `false`. In a generic body whose arguments are still parameters, the
@@ -614,13 +617,13 @@ S4 owns only typing, so each rule has one producer:
 | --- | --- | --- |
 | R1 sets declared | Lambda error sets inferred from the lambda body (05 §5.5); `fails E` with `E` a parameter is substituted at calls | Signature sets are S3 |
 | R2 `try` propagates | Records `FailSite.handling = Propagate` and the callee's set | **ZK0416** missing `try`, **ZK0418** member not in the caller's set |
-| R3 `catch` | Types arms against the failure set: case patterns, `TypeTest` patterns, wildcard; **ZK0417** (an arm that can never match); computes the residual set of a partial `catch` | Completeness of the residual (ZK0416); **ZK0419** wildcard swallowing `Cancelled` |
+| R3 `catch` | Types arms against the failure set: case patterns, `TypeTest` patterns, wildcard; records each arm and the members it can match; computes the residual set of a partial `catch` | **ZK0417** (an arm that can never match); completeness of the residual (ZK0416); **ZK0419** wildcard swallowing `Cancelled` |
 | R4 context | Types `fail .Variant(…, cause: e)` as an enum constructor | — |
 | R5 `attempt` | `Attempt` has type `Result[T, E]`; `try r` on a `Result` is `TryResult` | Flow of `TryResult`'s set |
 | R6 `fail` | `fail e` has type `Never`; `cond ?? fail e` types through `??` | Membership of `e`'s type in the set (ZK0418) |
-| R7 discards | **ZK0421**: an expression statement of a type other than `void`/`Never` without `_ =`, except `spawn` statements (07 §7.2) | — |
+| R7 discards | Emits `HirStmt::ImplicitDiscard` for an expression statement of a type other than `void`/`Never` without `_ =`, except `spawn` statements (07 §7.2) | **ZK0421**, from the `DiscardTemp` marker that lowering makes of it (05) |
 | `defer` | The deferred expression may contain no `try` that propagates out of it (structural error); its residual set is recorded | That the deferred expression's set is empty after handling |
-| must-finish | — | **ZK0420** |
+| must-finish | **ZK0422**: a must-finish type as a generic argument (§7.4 item 4, D-87) | **ZK0420** not finished; **ZK0423** captured by a non-spawn lambda |
 
 ### 7.6 Desugarings (HIR output for each)
 

@@ -26,7 +26,7 @@ diagnostics:
 | --- | --- | --- |
 | `moves` | `MoveFacts`: initialization state at every point, move sites, drop points with their state | ZK0150–ZK0153 |
 | `drops` | Elaborated MIR (phase `Elaborated`) | none (it runs only on clean bodies) |
-| `musfinish` | `FinishFacts`: must-finish obligations and where they are discharged | ZK0420, ZK0422 |
+| `musfinish` | `FinishFacts`: must-finish obligations and where they are discharged | ZK0420, ZK0423 |
 | `errors` | `ErrorFacts`: error sets on every failure edge, catch coverage, the propagated set | ZK0416, ZK0417, ZK0418, ZK0419, ZK0421 |
 | `tasks` | `TaskFacts`: values crossing into tasks (`local`, `Shareable`) | ZK0143 |
 
@@ -56,7 +56,7 @@ rule, reported by BCK ([06-borrowck](06-borrowck.md) R27; D-56, D-69).
 | --- | --- | --- |
 | `zaken_mir::analysis::moves` | Move paths, the two initialization dataflows, move checks | 1 reviewer |
 | `zaken_mir::analysis::drops` | Drop elaboration, drop flags, open drops | **3 reviewers** (drops are soundness core, 00 §10) |
-| `zaken_mir::analysis::musfinish` | Obligations, ZK0420, ZK0422 | 1 reviewer |
+| `zaken_mir::analysis::musfinish` | Obligations, ZK0420, ZK0423 | 1 reviewer |
 | `zaken_mir::analysis::errors` | Set flow, catch coverage, ZK0416–ZK0419, ZK0421 | 1 reviewer |
 | `zaken_mir::analysis::tasks` | Crossing checks | 1 reviewer |
 | `zaken_mir::analysis::dataflow` | The shared bitset dataflow engine (gen/kill, edge effects, RPO worklist) | 1 reviewer |
@@ -327,7 +327,7 @@ this transform (11 §11.7), and BCK only needs the `DropFact` states.
 ### 7.3 `musfinish`: must-finish obligations
 
 **Inputs:** Built MIR, props, `MoveFacts`. **Output:** `FinishFacts`;
-diagnostics ZK0420, ZK0422.
+diagnostics ZK0420, ZK0423.
 
 **Which values carry an obligation.** A type is must-finish if it is declared
 `@must_finish`, or it is an instance of a generic whose `TypeProps` has
@@ -367,17 +367,14 @@ definition, so their cause is treated as `Failure`. A must-finish field of a
 must-finish type is otherwise finished in the outer type's `Finish`, where
 the rule applies normally.
 
-**Rule ZK0422: no must-finish generic arguments.** A generic body cannot prove
-it reaches `Finish` (04 §4.9), so a must-finish type may appear as a type
-argument only of a `propagates_must_finish` generic. The rule is a type
-well-formedness rule with one pure implementation
-(`props::check_must_finish_args`) and two reporters on disjoint inputs:
-- S3 reports it for declarations (field types, signatures, aliases);
-- `musfinish` reports it for bodies: every local's type, every `Direct`
-  callee's type arguments, every `Aggregate` and `Closure` type, and the
-  `result_ty` of every `Spawn`. Bodies are where instances are inferred
-  (`List.New()` with `T` fixed by a later `Push`), and HIR carries them fully
-  resolved into MIR, so every body instance reaches this check.
+**ZK0422 (not this analysis): no must-finish generic arguments.** A generic
+body cannot prove it reaches `Finish` (04 §4.9), so a must-finish type may
+appear as a type argument only of a `propagates_must_finish` generic. This is
+a type well-formedness rule with one pure implementation
+(`props::check_must_finish_args`), reported by the type checker (D-87): S3 for
+declarations (field types, signatures, aliases), and S4 for bodies at the end
+of inference, when every instance is resolved ([04-types-hir](04-types-hir.md)
+§7.4 item 4). `musfinish` does not report it.
 
 `List[FileWriter]`, `F[FileWriter](w)` and `Task[FileWriter, E]` are rejected;
 `?FileWriter` and `Result[FileWriter, E]` are accepted.
@@ -387,7 +384,7 @@ locals, parameters and fields of must-finish types. A lambda environment is
 not one of them: an ordinary or `take` lambda receives its environment by look
 ([05-mir](05-mir.md) §7.10), so its body can never move the value to `Finish`,
 and dropping the lambda would drop the value silently. `musfinish` therefore
-reports ZK0422 for a `Closure` whose `Move` capture has a must-finish type,
+reports **ZK0423** for a `Closure` whose `Move` capture has a must-finish type,
 **except** for a spawn entry: its body receives the environment by `take` and
 runs exactly once, so the obligation moves into the child body, where the
 ordinary rule applies (and a cancelled child drops it on its failure path,
@@ -395,8 +392,8 @@ ordinary rule applies (and a cancelled child drops it on its failure path,
 
 **Fixes.** ZK0420: insert `try v.Finish()` before the scope end when the
 enclosing function's set admits `Finish`'s set (machine-applicable), else
-help text naming `catch`. ZK0422: none; the help names a concrete wrapper type
-or finishing before storing (04 §4.9).
+help text naming `catch`. ZK0423: none; the help names finishing the value
+before the lambda, or passing it to a `spawn` (04 §4.9).
 
 Complexity: O(drops × must-finish paths per drop) bit tests, reading
 `MoveFacts` only.
@@ -519,7 +516,8 @@ one new code so the census of S6–S8 codes is in one place:
 | ZK0143 a `local` value crosses into a task | `tasks` | new (ZK0140–ZK0142 are BCK's, D-69) |
 | ZK0416–ZK0419, ZK0421 | `errors` | from 05 §5.9 |
 | ZK0420 | `musfinish` | from 05 §5.9 |
-| ZK0422 a must-finish value in a holder that cannot finish it (a generic argument, or a non-spawn lambda's `Move` capture) | `musfinish` (bodies), S3 (declarations) | new |
+| ZK0422 a must-finish type as a generic argument | TYP: S3 (declarations), S4 (bodies) (D-87); allocated in ANL's block | new |
+| ZK0423 a must-finish value captured by a non-spawn lambda | `musfinish` | new |
 | ZK0801 instantiation depth exceeded | `mono` ([09-codegen](09-codegen.md) §7.1) | new, listed here for the code census |
 
 ### 7.7 Rejected alternatives
@@ -530,7 +528,7 @@ one new code so the census of S6–S8 codes is in one place:
 | Error-set checks in S4 only | ZK0419 needs path facts (the arm's exits); splitting the codes between S4 and S6 would give failure handling two reporters |
 | A dedicated scope-region rule in BCK | The `absorbs` column expresses it with ordinary liveness; one fewer rule in BCK's ≤ 30-rule table |
 | Rejecting every wildcard arm on a cancel-carrying set | Forces `.Cancelled` arms where the arm already re-raises; 05 §5.8 asks only that cancellation is not swallowed |
-| Must-finish checked by a type rule alone | Whether a value reaches `Finish` is a flow fact; only the generic-argument half is a type rule (ZK0422) |
+| Must-finish checked by a type rule alone | Whether a value reaches `Finish` is a flow fact; only the generic-argument half is a type rule (ZK0422, reported by TYP) |
 
 ## 8. Failure modes
 
@@ -555,7 +553,7 @@ one new code so the census of S6–S8 codes is in one place:
 | DEL-ANL-M1-1 | M1 | The Zaken-0 rule-table rows for moves, drops (with defers and SCOPE-ORDER), must-finish, cancellation masking and task crossing | Rows reviewed against 04 §4.2, §4.4, §4.5, 05 §5.8, 07 §7.2/§7.6; the toy-IR prototype implements them and passes H5b, H21, H22 |
 | DEL-ANL-M2-1 | M2 | `dataflow`, `moves` with ZK0150–ZK0153 | Moves corpus and lattice cells pass; INV-ANL-1 under the oracle |
 | DEL-ANL-M2-2 | M2 | `drops` (elaboration, flags, open drops, destructured self) | INV-ANL-2, 3, 5 under the oracle on the M2 corpus; REQ-ANL-6 |
-| DEL-ANL-M3-1 | M3 | `musfinish` with ZK0420 and ZK0422 (bodies); S3's declaration half agreed with RES | INV-ANL-7 under the oracle; `attempt` + `match take` corpus accepted; `List[FileWriter]` rejected |
+| DEL-ANL-M3-1 | M3 | `musfinish` with ZK0420 and ZK0423 | INV-ANL-7 under the oracle; `attempt` + `match take` corpus accepted; `List[FileWriter]` rejected |
 | DEL-ANL-M3-2 | M3 | `errors` with ZK0416–ZK0419, ZK0421 | Error lattice (set × handler × path × cancellation) passes; REQ-ANL-5; fix-it tests |
 | DEL-ANL-M3-3 | M3 | `tasks` with ZK0143 | Concurrency corpus (07 §7.3 patterns 1–8 accepted; 15 §15.1 rejections) |
 | DEL-ANL-M3-4 | M3 | Performance: REQ-ANL-1, 2, 4 | Gated at the 2b exit with T1–T3 |
@@ -624,6 +622,6 @@ one new code so the census of S6–S8 codes is in one place:
    reports nothing.
 4. **Closed (D-69).** Scope-region diagnostics ZK0140–ZK0142 belong to BCK;
    `tasks` reports only ZK0143.
-5. **ZK0422 at two stages.** The must-finish generic-argument rule is reported
-   by S3 for declarations and by `musfinish` for bodies, through one pure
-   function. **Default:** as specified; RES confirms the declaration half.
+5. **Closed (D-87).** ZK0422 (a must-finish generic argument) is reported by
+   the type checker, S3 for declarations and S4 for bodies, through one pure
+   function; `musfinish` reports ZK0420 and ZK0423 only.

@@ -152,13 +152,13 @@ subsystem delivers nothing at that milestone beyond maintenance.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **DRV** | Workspace, `zaken_base` (IDs, arenas, interner, BLAKE3, pool, counters), CLI skeleton; loop budgets measured | — | Query engine with per-item read-set keys, persisted cache, `zaken check`, `run --interp`, `--timings` | Per-function parallelism tuned to T1–T3; early cutoff at every level | `zaken build`, object cache, relink path, path dependencies, lock file | Build program runner, `CImport`, `expand`, options and lazy dependencies; T6, T9 | Daemon with one shared graph; LSP and MCP hosting; T10–T13, T15 | Registry client, checksum log, reproducible builds audited |
 | **SYN** | Keyword and token tables under budget | Lexer, parser, lossless tree, formatter (may start here) | Full grammar, error recovery, foreign-idiom diagnostics and fixes | Parser throughput budget | — | — | Formatter in LSP; `zaken fix` integration | Edition-aware parsing and migrations (AF-D2) |
-| **RES** | `.zki` section format draft | — | Module index, resolution, signatures, type properties, coherence, `.zki` writer and reader | Read-set recording for conformances and aliases (E5–E6c) | Package graph; MVS on path dependencies | Splice registry keys (E13); signature fan-out (T9) | `zaken api diff` with witness programs | Edition policy in `.zki`; registry publication |
+| **RES** | `.zki` section format draft | — | Module index, resolution, signatures, type properties, coherence, the pure layout function `zaken_sema::layout` (D-56; rules in 09 §7.3), `.zki` writer and reader | Read-set recording for conformances and aliases (E5–E6c) | Package graph; MVS on path dependencies | Splice registry keys (E13); signature fan-out (T9) | `zaken api diff` with witness programs | Edition policy in `.zki`; registry publication |
 | **TYP** | — | — | Body checker, local inference, generics checked once, the HIR specification, desugaring | Lambda capture and error-set inference inside bodies | — | Checking of generated code; `const if` per target (D-Q11) | Type and hover queries for tools | — |
-| **MIR** | — | `catalog.toml` format and the toy-IR rows | MIR structures, lowering, the generated catalog | Catalog complete for every language operation and the 25 intrinsics; monomorphization keyed build-wide | Instances placed by hash for partitions | — | Release MIR passes (tiny inlining, dead drops, copy simplification) | — |
+| **MIR** | — | `catalog.toml` format and the toy-IR rows | MIR structures, lowering, the generated catalog | Catalog complete for every language operation and the 25 intrinsics | Instances placed by hash for partitions | — | Release MIR passes (tiny inlining, dead drops, copy simplification) | — |
 | **BCK** | First draft of the semantics table | Zaken-0 rule table frozen (≤ 30 rules); prototype checker on the toy IR; H1–H23 | Rule table as data (`rules.toml`) and the lattice expectations (`lattice/expect.toml`) | Loan analysis on real MIR; ownership diagnostics naming both operations | — | — | `loans-at` query | Mechanized Zaken-0 proof |
 | **ANL** | — | Error model, drops on every exit and `@must_finish` in the toy IR | Moves, initialization and drop elaboration on real MIR | Must-finish, `try` and error sets, cancellation (ZK0419), task crossing | Drop masking contract C7 live natively | — | `can-fail` query | — |
 | **INT** | — | Toy-IR reference interpreter as oracle | MIR interpreter, emulated heap, `run --interp`, minimal `const` | Checking (oracle) mode on real MIR; catalog conformance; seeded task model | Reflection and `quote` subset for the four basic derivers | Full reflection, `quote`, splices, derive drivers, build program, `embed` | — | — |
-| **CG** | — | — | — | ABI and the pure layout function (open item O-2 of [12-std](12-std.md)) | Cranelift, partitions, objects, linking, line tables, FFI, stack probes, intrinsic lowering; T4, T7, T8 | aarch64 Linux and macOS | LLVM release per partition; full DWARF/PDB; T5 | — |
+| **CG** | — | — | `mono`: instance keys, the collector, `InstanceMir` (DEL-CG-M2-1) | ABI and the four C classifiers | Cranelift, partitions, objects, linking, line tables, FFI, stack probes, intrinsic lowering; T4, T7, T8 | aarch64 Linux and macOS | LLVM release per partition; full DWARF/PDB; T5 | — |
 | **RT** | Runtime microbenchmark definitions | Prototype, measurements, Windows guard verification, decision, contracts C1–C9 | Reference semantics for the interpreter | Cancellation and first-failure semantics verified | Runtime in Zaken on Windows and Linux x86-64; modes; budgets | Network I/O, timers, pinning, task-local storage, aarch64; 100K tasks | io_uring decision; latency and scaling gates; stress suite | API freeze |
 | **DIAG** | Diagnostic model, code registry, JSON schema v1, renderer | — | JSON contract, `explain` for every code, AF-C1–AF-C3 | Structured `facts` (AF-C4), cascade suppression (AF-C8) | — | Origin traces in generated code (AF-L5) | LSP code actions, MCP tools, SARIF mapping | Generated documentation and agent guide (AF-D1, AF-D3) |
 | **STD** | `std/BUDGET.toml`, naming lint data | Lang items in the toy IR | Std seed `core` on the interpreter | `mem`, `List`, `Map` on the provenance heap | Layer 1; precompiled Std (T14); flagship 1 | Layer 2; derive migration; flagship 2 | Layer 3; baseline gate; API review; flagship 3 | 1.0 freeze; extended packages out of tree |
@@ -171,16 +171,17 @@ subsystem delivers nothing at that milestone beyond maintenance.
 | --- | --- | --- |
 | `zaken_base`, `zaken_driver` (query engine, cache, CLI, daemon) | [01-driver-query-cache](01-driver-query-cache.md) | 1 |
 | `zaken_syntax` | [02-syntax](02-syntax.md) | 1 |
-| `zaken_sema::{index, resolve, sig, coherence, zki}` | [03-resolve-interfaces](03-resolve-interfaces.md) | 1 |
+| `zaken_sema::{index, resolve, sig, props, coherence, layout, lang, zki}` | [03-resolve-interfaces](03-resolve-interfaces.md) (layout rules: [09-codegen](09-codegen.md) §7.3; lang-item table contents: [12-std](12-std.md)) | 1 |
 | `zaken_sema::{check, hir, generics}` | [04-types-hir](04-types-hir.md) | 1 |
-| `zaken_mir::{mir, lower, mono}` | [05-mir](05-mir.md) | 1 |
+| `zaken_mir::{mir, lower, zki_body}` | [05-mir](05-mir.md) | 1 |
+| `zaken_mir::mono` | [09-codegen](09-codegen.md) | 1 |
 | `zaken_mir::catalog` (and `catalog.toml`) | [05-mir](05-mir.md) | **3** |
 | `zaken_mir::analysis::borrow`, `rules.toml`, `lattice/expect.toml` | [06-borrowck](06-borrowck.md) | **3** |
 | `zaken_mir::analysis::moves` (drops and drop elaboration) | [07-analyses](07-analyses.md) | **3** |
 | `zaken_mir::analysis::{musfinish, errors, tasks}` | [07-analyses](07-analyses.md) | 1 |
 | `zaken_interp::heap` (the provenance model) | [08-interp-meta](08-interp-meta.md) | **3** |
 | `zaken_interp` (rest) | [08-interp-meta](08-interp-meta.md) | 1 |
-| `zaken_codegen` (lowering of I19–I21 and contracts C1–C5, C9: **3**; rest: 1) | [09-codegen](09-codegen.md) | 1 / **3** |
+| `zaken_codegen` (`abi`, `llvm::sys`, `rt/<target>.s`, lowering of I19–I21 and contracts C1–C5, C9: **3**; rest: 1) | [09-codegen](09-codegen.md) | 1 / **3** |
 | `std/task` | [10-runtime](10-runtime.md) | **3** |
 | `zaken_diag`, `zaken_driver::{lsp, mcp, query}` | [11-diagnostics-tooling](11-diagnostics-tooling.md) | 1 |
 | `std/*` modules with `unsafe` blocks; `std/BUDGET.toml` | [12-std](12-std.md) | **3** |

@@ -163,8 +163,8 @@ BCK before any of this code runs.
 ```zaken
 // Zaken proposal (Std, internal). Field order is not a compiler contract.
 export struct TaskHeader {                       // at the top of the task's stack region
-    state: AtomicValue[u32]                      // Runnable, Running, Parking, Parked, Notified, Done
-    cancelled: AtomicValue[bool]                 // sticky (INV-RT-6)
+    state: Atomic[u32]                      // Runnable, Running, Parking, Parked, Notified, Done
+    cancelled: Atomic[bool]                 // sticky (INV-RT-6)
     maskDepth: u32                               // written only by the task itself
     pinned: ?*PinnedThread
     stack: StackRegion
@@ -179,7 +179,7 @@ export struct TaskRecord {                       // runtime slab; lives until it
     scope: *ScopeState
     siblings: ListLinks                          // intrusive list of the scope's children
     waiter: ?*Waiter                             // the parent's Wait
-    outcome: AtomicValue[u8]                     // Pending, Value, Error, ErrorClaimed, Cancelled
+    outcome: Atomic[u8]                     // Pending, Value, Error, ErrorClaimed, Cancelled
     slot: RawSlot                                // T or E, sized per spawn site
     argsBlock: RawSlot                           // the moved argument tuple
     entry: *u8                                   // compiler-generated thunk
@@ -187,16 +187,16 @@ export struct TaskRecord {                       // runtime slab; lives until it
 export struct ScopeState {                       // L18 `Scope`; lives in the parent's frame
     owner: *TaskHeader
     outer: ?*ScopeState
-    live: AtomicValue[u32]                       // unfinished children
-    flags: AtomicValue[u32]                      // Failing, Cancelled, Joining
+    live: Atomic[u32]                       // unfinished children
+    flags: Atomic[u32]                      // Failing, Cancelled, Joining
     children: ListHead
     joinWaiter: ?*Waiter
-    lateFailures: AtomicValue[u32]               // failures after the first (07 §7.4)
+    lateFailures: Atomic[u32]               // failures after the first (07 §7.4)
     lock: SpinLock                               // guards `children` only
 }
 export struct Slot {                             // Go's "P": one per configured worker
     deque: ChaseLevDeque[*TaskHeader, 256]
-    next: AtomicValue[?*TaskHeader]              // LIFO slot for the task just woken
+    next: Atomic[?*TaskHeader]              // LIFO slot for the task just woken
     poller: Poller
     timers: TimerWheel
     stackPool: StackPool                         // up to 64 cached stacks
@@ -204,15 +204,15 @@ export struct Slot {                             // Go's "P": one per configured
 }
 export struct Worker {                           // one per OS thread running tasks
     slot: ?*Slot
-    ffiCounter: *AtomicValue[u64]                // registered address of the C2 counter
+    ffiCounter: *Atomic[u64]                // registered address of the C2 counter
     lastSeen: u64                                // the monitor's previous observation
-    parkFutex: AtomicValue[u32]
+    parkFutex: Atomic[u32]
     role: WorkerRole                             // Active, Spare, Pinned, Blocking
 }
 export struct Scheduler {                        // one per process, created by Start
     slots: []Slot
     injector: MpmcQueue[*TaskHeader]
-    searching: AtomicValue[u32]                  // workers looking for work (anti-thundering-herd)
+    searching: Atomic[u32]                  // workers looking for work (anti-thundering-herd)
     spares: SpareList
     blockingPool: BlockingPool
     monitor: MonitorState

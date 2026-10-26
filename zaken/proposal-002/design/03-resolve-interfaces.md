@@ -323,10 +323,21 @@ signature alone, in this order:
    The exact set is offered as a fix by S4 after the body is checked (the
    fix needs the body; the error does not).
 
-**Mode per member:** `Inherit` iff the source's type is a shared view (`str`,
-`[]T`, `view T`, a view struct whose view fields are all shared, a `view any
-I`) and the result is a shared view; or the source is a view-kind `take`
-parameter; or `like_self` and the source is `self`. Otherwise `Borrow`. Rule F
+**Mode per member** (exactly R9 of [06-borrowck](06-borrowck.md)): `Inherit`
+iff the source is a view-kind `take` parameter; or rule G gives the member; or
+the source's type is a shared view (`str`, `[]T`, `view T`, `view any I`, or a
+view struct or enum whose view fields are all shared **and which owns no
+non-Copy field**) **and the result contains no `change` view**; or `like_self`
+and the source is `self`. Otherwise `Borrow`. `Words(): List[str]` therefore
+inherits, and a view struct with an owned field lends by borrow (H24).
+
+**Conformance check of boundary facts** (R6, D-90): for each member of an
+`extend T: I`, SIG compares the implementation's `ParamMode`s, `DepSpec` and W1
+flows with the interface member's after substituting `Self := T` and keeping
+`Self` opaque in the flow test. Modes must be equal, the implementation's
+sources a subset with inherit only where the interface inherits, and its flows
+a subset; otherwise ZK0116. Generic and `any I` callers rely on the interface
+signature, so this check is what makes that reliance sound. Rule F
 (calls through function values) is a call-site rule owned by
 [06-borrowck](06-borrowck.md); it needs no signature data beyond the function
 type.
@@ -785,6 +796,7 @@ target, compiler_id, versions }`:
 | DEL-RES-M2-4 | M2 | `coherence` with visibility, orphan and overlap checks | REQ-RES-6; INV-RES-12/13 |
 | DEL-RES-M2-5 | M2 | `.zki` container, `api` and `tooling` sections, the `layout`/`inline`/`comptime` slots, reader and verification | REQ-RES-8; INV-RES-6/7/16; E1, E2, E3, E5a, E5b, E6, E6b, E6c invariants pass on the benchmark suite |
 | DEL-RES-M2-6 | M2 | S3 evaluation of scalar constants in types via `zaken_interp`, with the upstream guard | `comptime-sig/` scalar cases; INV-RES-2 |
+| DEL-RES-M2-7 | M2 | `layout`: the pure, target-parametrized layout function implementing [09-codegen](09-codegen.md) §7.3 items 1–6, 8, 9, and the `.zki` `layout` payload (D-56) | `TypeQuery` folds agree with C `sizeof`/`alignof` for `@repr(C)` types on all targets; one implementation (grep-checked) |
 | DEL-RES-M3-1 | M3 | W1 flows and `ViewDeps` consumed by the borrow analysis on real MIR; any mismatch found by the lattice is fixed here or by amendment | Lattice axes "route" and "holder: change parameter written by the callee" pass with the oracle |
 | DEL-RES-M4-1 | M4 | Std precompiled `.zki` shipped with the toolchain; Std file verification; cross-target identical-interface check on Std's `os` modules | T14 ≤ 20 ms (gate); INV-RES-5 on all four 1.0 targets |
 | DEL-RES-M4-2 | M4 | Basic derive: reserved heads for `Eq`, `Hash`, `Copy`, `Debug`; generic derive heads with the fieldwise bound | Corpus `derive/heads`; E5a/E5b with derived conformances |

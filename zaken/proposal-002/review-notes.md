@@ -205,10 +205,52 @@ unsound is replaced by rejecting the pattern and providing a runtime-checked
 Std alternative (handles, `RefCell`), never by an inferred boundary fact. The
 model is not allowed to grow silently.
 
-## Round 3 (pending)
+## Round 3
 
-A third semantics review runs on the final rule table R1–R27 in
-[design/06-borrowck](design/06-borrowck.md), after the decisions D-47–D-58
-were folded into it. Its findings and dispositions will be recorded here. The
-M1 gate (Zaken-0, the generated lattice and the dynamic oracle) remains the
-mechanical check that follows it.
+Two more independent reviewers ran on the finished set. Their reports are reproduced in [reviews/](reviews/).
+
+**Semantics, round 3** ([reviews/round3-semantics.md](reviews/round3-semantics.md)), covering the final rule table
+R1–R27 and chapter 04.
+- **Verdict:** blocked. It found 7 P1, 9 P2 and 9 P3.
+- **All seven P1s are fixed by D-90**, and the rule count stays at 27:
+
+  | Finding | Fix |
+  | --- | --- |
+  | F1. Conformance does not constrain dependencies, modes or W1 flows | R6 plus the SIG conformance check; new code ZK0116 |
+  | F2. Moving a capture out of a lambda | R24: only a spawn body may do it |
+  | F3. Copy lambdas with owned or `change` captures | R2 |
+  | F4. A `Cell` store covered by its owner's own loan | R13: the store adds its loans to the receiver's holders |
+  | F5. `@may_dangle` with dropping type arguments | R23 |
+  | F6. The `Owned` bound on `Arena.New` | R26, D-54, design/12 |
+  | F7. The SIG mode producer diverges from R9 | design/03 restates R9 exactly |
+
+- **The P2s (F8–F16) and P3s are open.** They are listed in the report, and they go to the reconciliation pass
+  together with the lattice cells the report names.
+
+**Consistency and implementability** ([reviews/round3-consistency.md](reviews/round3-consistency.md)), covering the
+chapters, the decision record and design/00–14.
+- **Verdict:** not ready. It found 6 P1, 12 P2 and about 20 P3, all mechanical.
+- **All six P1s are fixed:**
+
+  | Finding | Fix |
+  | --- | --- |
+  | F1. ZK0417 and ZK0421 have two reporters | S4 records them; `HirStmt::ImplicitDiscard` |
+  | F2. ZK0123 | Retired; R21 is reported as ZK0151 |
+  | F3. ZK0422 and ZK0423 | ZK0422 is reported by TYP; ZK0423 is registered for `musfinish` (D-87) |
+  | F4. `Atomic` was declared twice | `AtomicShared`; `AtomicValue` becomes `Atomic` in design/10 |
+  | F5. Layout milestone and owner | Layout at M2 under RES as DEL-RES-M2-7; owner table completed |
+  | F6. `mono` had two owners | Owned by 09 |
+
+  The fix for F5 also brought the codegen review tiers (P2 F15) into the owner table.
+- **The remaining P2s and P3s are open**, for the reconciliation pass.
+
+**FFI and unsafe code.** The new chapter 20 and design/15 were written at the owner's request (D-77–D-85). Their
+review is part of the external review that follows.
+
+**Next.** An external review by Muse Wonder ([reviews/muse-wonder-review-prompt.md](reviews/muse-wonder-review-prompt.md))
+comes next. Then one reconciliation pass will:
+- apply its accepted amendments and every open round-3 finding;
+- re-check the 14-process matrix against every DEL table.
+
+A final review and cementing follow that pass, and M0 starts after them. The M1 gate (Zaken-0, the generated lattice
+and the dynamic oracle) remains the mechanical check of the memory model.

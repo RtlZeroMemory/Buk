@@ -54,7 +54,7 @@ In scope:
 | `zaken_codegen/rt/<target>.s` | The stack-switch routines, assembled at toolchain build | **3 reviewers** (runtime, 00 §10) |
 
 The layout **algorithm** is specified in §7.3; it is implemented in
-`zaken_sema::layout` (D-56, open item 3), and `abi` keeps the per-instance
+`zaken_sema::layout` (D-56), and `abi` keeps the per-instance
 cache and all ABI lowering.
 
 ## 3. Interfaces
@@ -544,7 +544,7 @@ no dormant path).
 | DEL-CG-M0-1 | M0 | `zaken_codegen` skeleton; linker discovery and response-file invocation on the three targets | Links a C-compiled hello-world object on each host target |
 | DEL-CG-M1-1 | M1 | The stack-switch and stack-start routines for x86_64 Windows and Linux (aarch64 drafts), used by the runtime prototype | The prototype's measurements (07 §7.11) are taken with these routines; Windows TEB handling verified |
 | DEL-CG-M2-1 | M2 | `mono`: instance keys, normalization, the collector, `InstanceMir`, the instance-properties cache | The interpreter runs generic corpus programs through `InstanceMir`; INV-CG-8 (set determinism) |
-| DEL-CG-M2-2 | M2 | Layout rules of §7.3 (items 1–6, 8, 9) implemented where open item 3 places them | `TypeQuery` folds agree with C `sizeof`/`alignof` for `@repr(C)` types on all targets |
+| DEL-CG-M2-2 | M2 | Moved to RES (DEL-RES-M2-7, D-56): the layout rules of §7.3 (items 1–6, 8, 9) are implemented in `zaken_sema::layout`; CG reviews them against §7.3 | As DEL-RES-M2-7 |
 | DEL-CG-M3-1 | M3 | `abi`: Zaken lowering and the four C classifiers | ABI conformance suite against clang passes (INV-CG-14) |
 | DEL-CG-M4-1 | M4 | Cranelift backend over `CodegenOps` for every catalog row | Corpus and lattice: interpreter and Cranelift outputs agree |
 | DEL-CG-M4-2 | M4 | Partitions, symbols, the object cache, early cutoff | REQ-CG-6 work counts for E0–E7, E10, E12 |
