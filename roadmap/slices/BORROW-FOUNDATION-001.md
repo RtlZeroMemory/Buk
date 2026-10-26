@@ -84,14 +84,21 @@ The only parallelism kept: (a) one reviewer-run on the previous landed card whil
 findings return as the next card's first input or as a fix card inserted at the head of the queue; (b) long
 measurement runs (full generated families, matrix snapshot, soak) in the background at full machine power.
 
-Writer/reviewer mechanics: one fresh writer-run per card (cards are sized to one run; ~200k context guide,
-never rotate mid-card); one binding brief per role plus the task card, nothing else; reviewers at the highest
-effort for semantics surfaces until GENERATOR lands (reviewers are the only effective defect finder until
-then, W6); core cards (K-1, V-1..V-3, X-2, X-1) get the strongest available writer or the architect writes
-them directly — the card's acceptance cells are the protection, not the writer's effort level. A QUESTION
-blocks the serial chain until the architect rules; there is no timed auto-apply. A card not converged after
-its review stops the chain (OR5 restated at card level: split the card, land the clear part, the rest becomes
-a new card at the head of the queue); a wrong-code acceptance is never deferred past its card.
+Writer/reviewer mechanics: cards are the specification and verification units; **landings are batches**.
+One fresh writer-run executes one batch (below): a bounded context of consecutive cards sharing owner files
+and one mechanism, on one slice branch, with one commit per card, E-A per card inside the batch, E-B and one
+review and one S3 at the batch end. Batch budget: at most 1 L + 1 M, or 3 M, or 4-5 S (pure-move batches may
+pair two Ls: their proof is zero moved verdicts, not judgment). Core L cards (V-1, V-2, V-3, X-2, X-1) and
+every Stage-0 merge stay solo landings. No batch crosses a ◆ checkpoint, a design-note/QUESTION boundary or a
+`.bki` format step. A batch whose card fails E-A/E-B stops at that card: land the clear prefix, the rest
+re-queues at the head. One binding brief per role plus the batch's cards, nothing else; never rotate
+mid-batch (~200k-400k context guide by budget); reviewers at the highest effort for semantics surfaces until
+GENERATOR lands (reviewers are the only effective defect finder until then, W6); core batches get the
+strongest available writer or the architect writes them directly — the cards' acceptance cells are the
+protection, not the writer's effort level. A QUESTION blocks the serial chain until the architect rules;
+there is no timed auto-apply. A card not converged after its review stops the chain (OR5 restated at card
+level: split the card, land the clear part, the rest becomes a new card at the head of the queue); a
+wrong-code acceptance is never deferred past its card.
 
 File sequence (single writer, in card order; an edit outside the card's named files is a QUESTION):
 VIEWED-STORAGE cards own `BorrowViewedStorage.fs` (new), `BorrowIssue.fs`, `MirRelationInference.fs`,
@@ -113,6 +120,17 @@ eight list deletions, one landing each; sub-task 8 is V-2) → V-1 → V-2 → V
 G-5a → X-4 → X-2 → G-5b → K-6 → K-7 → X-1 → X-6 → X-3 → X-5 ◆S6 → A-3 → A-5 → A-2(close) ◆S7 →
 Q-1(T) ◆S8=T: full Std rewrite starts → R-1 → R-2 → R-3 → R-4 → R-5 → R-6 → R-7 → R-8a → R-8b → R-8c → R-9
 (pull-driven by Std after T) ◆S9 → G-7 → Q-2 → Q-3 → Q-4 → Q-5 ◆S10`
+
+Batches (each `[…]` is one writer-run, one review, one landing; unlisted cards are solo landings;
+43 landings to T for 72 sprint cards + E0b, 29 of them after Stage 0):
+
+`[H-1 H-2 H-3] ◆ | L-0 | L-1 | L-2 | L-3 | L-4 | L-4b | L-5 | L-6 | L-7 | L-8 | [L-9 L-10 L-12] | L-11 |
+[L-13 L-14] ◆S0 | E0b | Q-0 | [C-1 C-2] | [C-3 C-4] | C-5 ◆S1 | [K-1 K-2] | [A-1 K-4] ◆S2 |
+[G-0 G-1] | [G-2 G-6] | [G-3 G-4] | [K-3.1 K-3.2 K-3.3 K-3.4] | [K-3.5 K-3.6 K-3.7 K-3.9] | K-5 ◆S3 |
+V-1 | V-2 | V-3 | [V-4 V-5 P-1] ◆S4 | [P-2 P-3] | [P-4 P-5] | [P-6 P-7] ◆S5 |
+[G-5a X-4] | X-2 | [G-5b K-6] | K-7 | X-1 | [X-6 X-3 X-5] ◆S6 | [A-3 A-5] | A-2(close) ◆S7 | Q-1 ◆S8=T |
+R-* (solo by default after T; batch only cards one Std trigger pulls together, same budget) ◆S9 |
+[G-7 Q-2] | [Q-3 Q-4] | Q-5 ◆S10`
 
 H-1..H-3 are the residual harness cards specified in
 [BORROW-FINISH-PLAN-001](BORROW-FINISH-PLAN-001.md) (semantic golden classifier, work-count hash split,
@@ -243,30 +261,31 @@ ceiling), the reviews' P3s, the before-freeze list, and the seven defects #16-#2
 
 ## 10. Cost in agentic units (estimates; basis stated)
 
-Units: one **writer-run** = one fresh writer executing one card (cards carry Size S/M/L; L cards may take a
-second run); one **reviewer-run** = one review or delta recheck; **compute** = machine minutes at full power.
+Units: one **writer-run** = one fresh writer executing one batch (one commit per card inside it; cards
+carry Size S/M/L and the batch budget is §4's); one **reviewer-run** = one review or delta recheck;
+**compute** = machine minutes at full power.
 No human-calendar estimates: throughput is runs per quota window, which the coordinator sizes (§4). Measured
 compute (W6): S3 full suite 37-38 min; matrix sample 4-5 min; parity 40 min; soak 22 min. History, not a
 basis: CLOSEOUT-002 spent 69 writer instances + 28 reviewer instances to *find* 22 defects without closing
 ([w6-process D1](../assessments/borrow-audit-2026-10/findings/w6-process.md)) — its cost driver was rounds,
 rotations and integration, all removed by §4.
 
-| Serial step | Cards | Writer-runs | Reviewer-runs | S3 runs (compute) |
+| Serial step | Cards (landings) | Writer-runs | Reviewer-runs | S3 runs (compute) |
 | --- | --- | --- | --- | --- |
-| H (harness residuals) | 3 | 3-4 | 3 (Tier C surfaces at H-close) | 3 building |
-| S0 Stage 0 (incl. L-0 replication, L-4b) | 16 | 16-20 (L-11's 512 golden re-captures now run through `buk.ps1 goldens` classification, not by hand; the C1 re-merge is one conflict hunk by merge simulation) | 16 + 3 final Tier-C surfaces | 1 full at freeze + per-card profiles |
-| E0b + S1 CONTRACT (+Q-0) | 7 | 7 | 7 | docs profile (seconds) |
-| S2 CATALOG subset + GATES rules | 4 | 4-5 | 4 | 4 building |
-| S3 GENERATOR + G-4 + K-3.1-K-3.9 + K-5 | 15 | 15-17 | 15 | 15 building |
-| S4 VIEWED-STORAGE + P-1 (critical path K-1 → V-1 → V-2 → V-3) | 6 | 6-9 | 6 (highest effort) | 6 building |
-| S5 PROVENANCE rest | 6 | 6-8 | 6 | 6 building |
-| S6 VERIFIERS + G-5a/G-5b/K-6/K-7 | 10 | 10-13 | 10 | 10 building |
-| S7 GATES close | 3 | 3 | 3 | 3 building |
-| S8 = T (Std rewrite starts) | 1 | 1-2 | 3 surfaces | 1 full + snapshot + soak + parity (≈100 min) |
-| S9 RESIDUALS (Std-pull after T) | 11 | 11-16 | 11 | 11 building |
-| S10 full QUALIFY G1-G16 | 5 | 5-6 | 5 + 3 surfaces | 1 full set (≈100 min) |
-| **Total to T (S8)** | **73 (incl. E0b)** | **≈71-88 writer-runs** | **≈76 reviewer-runs** | **≈63 building S3 + 2 full freezes** |
-| **Total to S10** | **88 (incl. E0b)** | **≈87-110 writer-runs** | **≈95 reviewer-runs** | **≈79 building S3 + 3 full freezes** |
+| H (harness residuals, one golden-machinery batch) | 3 (1) | 1-2 | 1 + Tier-C surfaces at H-close | 1 building |
+| S0 Stage 0 (incl. L-0 replication, L-4b) | 16 (13) | 13-17 (merges stay solo; L-11's 512 golden re-captures run through `buk.ps1 goldens` classification; the C1 re-merge is one conflict hunk by merge simulation) | 13 + 3 final Tier-C surfaces | 1 full at freeze (integration-branch cards need no per-card S3) |
+| E0b + S1 CONTRACT (+Q-0) | 7 (5) | 5 | 5 | docs profile (seconds) |
+| S2 CATALOG subset + GATES rules | 4 (2) | 2-3 | 2 | 2 building |
+| S3 GENERATOR + G-4 + K-3.1-K-3.9 + K-5 | 15 (6) | 6-8 | 6 | 6 building |
+| S4 VIEWED-STORAGE + P-1 (critical path K-1 → V-1 → V-2 → V-3, solo) | 6 (4) | 4-6 | 4 (highest effort) | 4 building |
+| S5 PROVENANCE rest | 6 (3) | 3-4 | 3 | 3 building |
+| S6 VERIFIERS + G-5a/G-5b/K-6/K-7 | 10 (6) | 6-8 | 6 | 6 building |
+| S7 GATES close | 3 (2) | 2 | 2 | 2 building |
+| S8 = T (Std rewrite starts) | 1 (1) | 1-2 | 3 surfaces | 1 full + snapshot + soak + parity (≈100 min) |
+| S9 RESIDUALS (Std-pull after T, solo by default) | 11 (11) | 11-16 | 11 | 11 building |
+| S10 full QUALIFY G1-G16 | 5 (3) | 3-4 | 3 + 3 surfaces | 1 full set (≈100 min) |
+| **Total to T (S8)** | **73 cards, 43 landings (incl. E0b)** | **≈43-58 writer-runs** | **≈54 reviewer-runs** | **≈25 building S3 + 2 full freezes** |
+| **Total to S10** | **88 cards, 57 landings (incl. E0b)** | **≈57-78 writer-runs** | **≈71 reviewer-runs** | **≈39 building S3 + 3 full freezes** |
 
 Each building S3 is 37-38 compute-minutes on the single S3 slot; serial landings never queue behind another
 member of this sprint. Fix-round allowance is inside the run ranges: the second-P1 rule (§5) converts a

@@ -7,8 +7,9 @@ the durable rules move into `development/orchestration.md`, `development/slice-r
 
 ## 1. Principles
 
-- **Serial, one card at a time.** One writer lands one card on `origin/main` through the ordinary slice flow
-  before the next starts (sprint spec §4). No integration branch. The only parallelism kept: a reviewer-run
+- **Serial, batched landings.** One writer lands one bounded-context batch at a time (one commit per card,
+  one review and one S3 per batch; core Ls and Stage-0 merges solo; sprint spec §4) before the next starts;
+  Stage 0 lands once from its integration branch. The only parallelism kept: a reviewer-run
   on the previous landed card, and background measurement runs at full machine power.
 - **Design first per mechanism.** A NEW mechanism has a design note (at most 60 lines: invariant in one sentence,
   owning functions, data flow, inputs from other members, risks, kill plan, evidence plan), a ruling, and its
@@ -31,9 +32,9 @@ the durable rules move into `development/orchestration.md`, `development/slice-r
 
 ## 2. Runs, briefs and rotation
 
-One fresh writer-run per card (cards are sized to one run; ~200k context guide, CO-R163); never rotate
-mid-card; rotate only between cards (the repo rule is about 650k, OR3); verify before every push (two
-UNVERIFIED pushes happened at rotation gates). One binding brief per role plus the task card, nothing else —
+One fresh writer-run per batch (batches are sized by the sprint budget; ~200k-400k context guide, CO-R163);
+never rotate mid-batch; rotate only between batches (the repo rule is about 650k, OR3); verify before every push (two
+UNVERIFIED pushes happened at rotation gates). One binding brief per role plus the batch's task cards, nothing else —
 W6 measured 31 rotations, 47 handoffs and four limit changes in CLOSEOUT-002, each re-reading oversized
 briefs. Core cards (K-1, V-1..V-3, X-2, X-1) get the strongest available writer or the architect writes them;
 other cards run fully specified (CO-R155). Reviewers at the highest effort (CO-R2) until GENERATOR lands.
@@ -63,8 +64,9 @@ rulings journal (one line per ruling in a decisions summary, full text in the jo
 
 ## 5. Evidence cadence
 
-Per card: E-A + E-B, review, `validate`, `land -Rebase` — one S3 per landing (≈37-38 compute-minutes at full
-power), never queued behind another member of this sprint. At each §4 checkpoint: `test -Affected`
+Per card: E-A. Per batch: E-B, review, `validate`, `land -Rebase` — one S3 per landing (≈37-38
+compute-minutes at full power), never queued behind another member of this sprint. This is the grouping's
+whole point: an S card's fixed landing cost used to exceed its writing cost many times over. At each §4 checkpoint: `test -Affected`
 (Production; shadow-assert at S3 only), goldens re-captured and classified by `buk.ps1 goldens` in the same
 checkpoint (never carried: 466 known reds through three runs of 66-80 min was the audit's second-ranked
 bottleneck); the ledger in both modes after every census step; the full matrix snapshot against the Stage-0

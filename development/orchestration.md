@@ -30,7 +30,7 @@ from removing *repeated* and *idle* work:
 | One slice, or slices with no shared owner and no shared migration | Ordinary slice flow: `validate`, then `land -Rebase` |
 | Several independent, already-reviewed slices that are eligible for batching | The [merge train](validation-policy.md#merge-train): one combined S3 |
 | PRs that share semantic owners, depend on each other, or share a migration (the normal case for language, borrow and Std waves) | **Integration branch** (default, §2) |
-| A single serial programme whose cards share owner files and form one dependency chain (BORROW-FOUNDATION-001) | **Serial ordinary flow** (FOUNDATION-9, owner-decided 2026-10-26): one writer, one card at a time onto `origin/main`; a scoped exemption from the integration-branch default (OR1), which is unchanged for independent work |
+| A single serial programme whose cards share owner files and form one dependency chain (BORROW-FOUNDATION-001) | **Serial ordinary flow** (FOUNDATION-9, owner-decided 2026-10-26): one writer, cards landed in bounded-context batches onto `origin/main` (Stage 0 once from its integration branch); a scoped exemption from the integration-branch default (OR1), which is unchanged for independent work |
 | An urgent fix needed on `main` during a wave | Ordinary slice flow for the fix. The integration branch merges the new `main` once, at its next clean point (§5) |
 
 When unsure, use the integration branch. It costs one integration writer, and
