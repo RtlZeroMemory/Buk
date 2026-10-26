@@ -6,8 +6,9 @@ applies: a Std change names the `STD` IDs it delivers or touches.
 
 This document owns:
 - the architecture and layers of Std;
-- **the complete intrinsic list** (24 of the budget of 25) and **the complete
-  lang-item list** (19 of the budget of 20), each with its reason;
+- **the complete intrinsic list** (25 of the budget of 25) and **the complete
+  lang-item list** (20 of the budget of 20), each with its reason, reconciled
+  with the subsystem documents that reference them (§3.3, §3.4, §12);
 - the layer-1 API outline, as Zaken signatures;
 - the layer-2 and layer-3 module lists;
 - the performance baselines of the hot paths;
@@ -26,7 +27,7 @@ features only. The compiler knows Std only through the two lists in §3.
 
 **Non-goals:**
 - No Std type is known to the compiler by its spelling (INV-X-10).
-- No catch-all error type, no `DynError` (Q8 default).
+- No catch-all error type, no `DynError` (D-Q8).
 - No global mutable state visible to users. Process-wide state (stdout buffer,
   scheduler) lives behind runtime-owned handles.
 - No Std code written against a language feature that is not yet frozen
@@ -34,7 +35,7 @@ features only. The compiler knows Std only through the two lists in §3.
 - The extended packages (`sqlite`, `postgres`, `gpu`, `image`, `audio`,
   `protobuf`, `grpc`) are outside the toolchain and outside this document.
 - No in-process panic recovery (05 §5.2).
-- No generators (`yield`) in 1.0 (Q14).
+- No generators (`yield`) in 1.0 (D-Q14).
 
 ## 2. Owner
 
@@ -59,8 +60,8 @@ by declared identity during S3 ([00](00-architecture.md) §3), never by name.
 
 ```zaken
 // Zaken proposal (Std)
-@intrinsic(.MulWide)
-export func MulWide[T: Unsigned](a: T, b: T): (T, T)       // body-less; the catalog row is the semantics
+@intrinsic(.ArithOverflow)
+export func ArithOverflow[T: Integer](const op: ArithOp, a: T, b: T): (T, bool)   // body-less; the catalog row is the semantics
 
 @lang(.Option)
 export enum Option[T] {
@@ -78,148 +79,174 @@ code):
 #[repr(u8)]
 pub enum LangItem {
     Drop, Copy, Option, Result, Iterator, Cursor, Eq, Ordered,
-    Additive, Multiplicative, Index, FormatText, ListLiteral, Allocator,
-    Panic, Scope, CancelMask, MainEntry, TestEntry,
+    Additive, Multiplicative, Index, FormatText, ListLiteral, Box,
+    Allocator, Interior, Panic, Scope, CancelMask, RuntimeStart,
 }
-impl LangItem { pub const COUNT: usize = 19; }
+impl LangItem { pub const COUNT: usize = 20; }
 
 pub struct LangItemTable { decl: [Option<DeclId>; LangItem::COUNT] }  // a fact of S3 sig
 impl LangItemTable {
-    pub fn get(&self, item: LangItem) -> Option<DeclId>;                // None in --runtime none for runtime items
+    pub fn get(&self, item: LangItem) -> Option<DeclId>;                // None under --runtime none for runtime items
 }
 
-// zaken_mir::catalog (owner: MIR). Generated from catalog.toml; one row per intrinsic.
+// zaken_mir::catalog (owner: MIR). Generated from catalog.toml; one row per identity.
 #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
 #[repr(u8)]
-pub enum Intrinsic {
-    ArithOverflow, MulWide, BitOp, FloatOp,
-    AtomicLoad, AtomicStore, AtomicRmw, AtomicCompareSwap, Fence,
-    PtrRead, PtrWrite, MemCopy, MemFill, DropInPlace, TypeQuery,
-    SimdLanewise, SimdShuffle, SimdReduce,
-    CpuHas, MachineRegister, Trap, ContextSwitch, ThreadSlot, MetaQuery,
+pub enum IntrinsicId {
+    ArithOverflow, BitOp, FloatOp, Trap,
+    AtomicLoad, AtomicStore, AtomicRmw, AtomicCmpXchg, Fence,
+    MemCopy, Volatile, RawMove, HeapOp,
+    SimdLanewise, SimdShuffle, SimdMemory, SimdReduce,
+    TypeQuery, StackStart, StackSwitch, ThreadSlot, CpuHas,
+    MetaQuery, MetaEmit, BuildDeclare,
 }
-impl Intrinsic { pub const COUNT: usize = 24; }
+impl IntrinsicId { pub const COUNT: usize = 25; }
 ```
 
 **Facts read by Std's compilation:** none beyond ordinary module compilation.
 **Facts Std contributes to the compiler:** the `LangItemTable` (through S3 of
-`std/core`, `std/mem`, `std/fmt`, `std/task`, `std/test`) and the declaration
-IDs of the 24 intrinsic functions.
+`std/core`, `std/mem`, `std/fmt`, `std/task`) and the declaration IDs of the
+25 intrinsic functions.
 
 ### 3.2 The counting rule
 
 - **One identity is one entry.** Each `@intrinsic(.Name)` and each `@lang(.Name)`
   counts once.
-- **A `const` operator parameter does not create new entries only when the
-  catalog row is uniform**: the same places read and written, the same
-  may-fail, may-panic, may-block and may-trap columns, and the same purity.
-  `BitOp(.PopCount)` and `BitOp(.TrailingZeros)` share a row. An operation
-  whose row would differ gets its own identity.
+- **A compile-time selector does not create new entries** (05-mir §4.8.4). A
+  selector is allowed when every member has the same operand shape and the
+  same may-fail, may-panic and may-block columns; members may differ in
+  whether they read or write the pointed-to place, as `SimdMemory` (Load,
+  Store) already does in the MIR catalog. An operation that may block, may
+  call user code or has another shape gets its own identity.
 - **A type the compiler reaches only through the declared signature of a
-  lang-item function is not a lang item.** `Display` is reached through the
-  parameter type of `fmt.Text.FromPlan`; `Task[T, E]` through the result type
-  of `Scope.Spawn`. The compiler never resolves them on their own.
+  lang item is not a lang item.** `Display` is reached through the parameter
+  type of `fmt.Text.FromPlan`; `Task[T, E]` through the result type of
+  `Scope.Spawn`. The compiler never resolves them on their own.
+- **A lang item may have several members** when they serve one compiler
+  feature: `fmt.Text` with its constructor and plan type, `Scope` with `Enter`,
+  `Spawn`, `Join` and its `Drop`, `CancelMask` with `Enter` and `Exit`.
 - **Language-defined things are not lang items.** Builtin types (scalars, `str`,
-  `[]T`, `[N]T`, `view T`, `change T`, `*T`, tuples, function types, `Range` from
-  `..`/`..=`, and the compile-time handles `meta.Type`, `meta.Decl`,
-  `meta.Code`), builtin bounds (`Owned`, `Shareable`), predeclared functions
-  (`panic`, `assert`, `embed`) and language attributes (`@must_finish`,
-  `@local`, `@shareable`, `@derive`, `@deriver`, `@repr`, `@budget`,
-  `@cancellation`, `@intrinsic`, `@lang`, `@bench`) are owned by the language
-  reference. Std may add methods to builtin types (`extend int { … }` in
+  `[]T`, `[N]T`, `view T`, `change T`, `*T`, tuples, function types, `Range[T]`
+  built by `..`/`..=`, and the compile-time handles `meta.Type`, `meta.Decl`,
+  `meta.Code`), builtin bounds (`Owned`, `Shareable`, `NoDrop`), predeclared
+  functions (`panic`, `assert`, `embed`) and language attributes
+  (`@must_finish`, `@local`, `@shareable`, `@interior`, `@may_dangle`,
+  `@derive`, `@deriver`, `@repr`, `@budget`, `@cancellation`, `@intrinsic`,
+  `@lang`, `@bench`) are owned by the language reference. Std may add methods to
+  builtin types (`extend int { … }`, `extend[T: Integer] Range[T]: Iterator` in
   `std/core`), as Go and Zig libraries do.
 - **Codegen contracts are not lang items.** The platform entry symbol (which
-  calls the `MainEntry` lang item), the test table symbol `zaken_test_table`,
-  stack probes, the FFI counter bracket around extern calls, and the
-  `captures errno`/`captures LastError` read after an extern call are
-  obligations of CG ([09-codegen](09-codegen.md)) that Std relies on
+  calls `RuntimeStart`), the test table symbol `zaken_test_table`, stack
+  probes, the FFI counter bracket around extern calls, the error-return trace
+  write, and the `captures errno`/`captures LastError` read after an extern call
+  are obligations of CG ([09-codegen](09-codegen.md)) that Std relies on
   ([10-runtime](10-runtime.md) §3.3). None of them names a Std item. The test
   binary's `Main` is a source file generated by the driver
   (`.zaken/gen/testmain.zk`, as Go generates `_testmain.go`), which imports
   `std/test` by ordinary name resolution.
 
-### 3.3 The intrinsic list (24 of 25)
+### 3.3 The intrinsic list (25 of 25)
 
 Every intrinsic is body-less in Std and has one row in `catalog.toml`.
 "Irreducible" means it cannot be written in Zaken, even with `unsafe`, at
 acceptable cost. Zaken has no inline assembly, so anything that needs a
-specific instruction, register or linker feature is an intrinsic.
+specific instruction, register or linker feature is an intrinsic. The
+semantics columns (reads, writes, block, panic) are owned by
+[05-mir](05-mir.md) §4.8.4; this table owns the list, the public signatures
+and the reasons. The "05 row" column maps each entry to the MIR table as
+committed; §12 lists the amendments that table needs.
 
-| # | Identity and signature | Catalog row | Why irreducible | Main users |
+| # | Identity and signature | 05 row | Why irreducible | Main users |
 | --- | --- | --- | --- | --- |
-| I1 | `ArithOverflow[T: Integer](const op: ArithOp, a: T, b: T): (T, bool)`; `op` ∈ Add, Sub, Mul | pure | The language's `+ - *` trap and have no flag-returning form. Without a 128-bit type, a 64-bit overflowing multiply cannot be detected cheaply in source. | `CheckedAdd`, `TryAdd`, parsers, big integers |
-| I2 | `MulWide[T: Unsigned](a: T, b: T): (T, T)` (low, high) | pure | No 128-bit type (i128 is parked); one instruction (`MUL`, `UMULH`) | foldhash, Ryu, Eisel–Lemire, division by constants, big integers |
-| I3 | `BitOp[T: Integer](const op: BitOpKind, x: T): T`; PopCount, LeadingZeros, TrailingZeros, ByteSwap, BitReverse | pure | Single instructions; portable loops are an order of magnitude slower and LLVM does not reliably recognize them | Map group scan, UTF-8 decoding, Ryu, endian conversion |
-| I4 | `FloatOp[T: Float](const op: FloatOpKind, a: T, b: T, c: T): T`; Sqrt, MulAdd, Floor, Ceil, Trunc, RoundEven, Abs, CopySign, Min, Max (unused operands ignored) | pure | Exact IEEE results (a single-rounding `MulAdd`, correctly rounded `Sqrt`) in one instruction; freestanding targets have no libm | `std/math`, `simd`, formatting |
-| I5 | `AtomicLoad[T: AtomicScalar](p: *T, const order: MemOrder): T` | reads `*p`; atomic | The memory model: only the compiler may order or fuse memory accesses | `AtomicValue`, `Atomic`, locks, scheduler |
-| I6 | `AtomicStore[T: AtomicScalar](p: *T, v: T, const order: MemOrder)` | writes `*p`; atomic | As I5 | as I5 |
-| I7 | `AtomicRmw[T: AtomicScalar](const op: RmwOp, p: *T, v: T, const order: MemOrder): T`; Swap, Add, Sub, And, Or, Xor, Min, Max | reads and writes `*p`; atomic | As I5 | counts, run-queue indices |
-| I8 | `AtomicCompareSwap[T: AtomicScalar](p: *T, expected: T, desired: T, const success: MemOrder, const failure: MemOrder, const weak: bool): (T, bool)` | reads and writes `*p`; atomic | As I5 | deques, locks, first-failure claim |
-| I9 | `Fence(const order: MemOrder, const scope: FenceScope)`; Thread, CompilerOnly | none; ordering | As I5 | Chase–Lev deque, seqlocks |
-| I10 | `PtrRead[T](p: *T, const access: Access): T`; Aligned, Unaligned, Volatile | reads `*p`; moves out without dropping | The language's raw dereference copies Copy values only, and assignment drops the old value; containers need bitwise moves. Volatile access must not be elided or fused. | `List`, `Deque`, `Map`, `simd.Vec.Load`, MMIO, `test.BlackBox` |
-| I11 | `PtrWrite[T](p: *T, take v: T, const access: Access)` | writes `*p`; does not drop the old contents | As I10 | as I10 |
-| I12 | `MemCopy(dst: *u8, src: *u8, n: int, const overlapping: bool)` | reads `src[0..n]`, writes `dst[0..n]` | Lowers to the backend's `memcpy`/`memmove`; a Zaken loop is far slower in debug builds and depends on idiom recognition in release builds | List growth core, `String`, I/O buffers |
-| I13 | `MemFill(dst: *u8, value: u8, n: int)` | writes `dst[0..n]` | As I12 (`memset`) | zeroed buffers, `[4096]u8{}` helpers |
-| I14 | `DropInPlace[T](p: *T)` | consumes `*p`; may call user code; may block (inside a mask) | Drop glue (fields plus user `Drop`) is generated by the compiler and is known only to it | every container's `Drop`, `Clear`, `Truncate` |
-| I15 | `TypeQuery[T](const q: TypeQueryKind): int`; SizeOf, AlignOf, NeedsDrop (0 or 1), IsMustFinish (0 or 1) | pure; folded to a constant per instance at S8 | Layout is decided by CG's `abi`; needs-drop and must-finish are type properties (00 §5). Generic Std code must pass size and alignment to its non-generic cores. | List, Map, Pool, Arena, `meta.SizeOf` |
-| I16 | `SimdLanewise[V: SimdVector, W: SimdVector](const op: LaneOp, a: V, b: V, c: V): W`; arithmetic (no integer division), bitwise, compare (W is the mask), Select, conversions | pure; no trap | Vector instructions; lowering decides the target instruction | `simd.Vec`, hashing, UTF-8 validation, `Words` |
-| I17 | `SimdShuffle[V: SimdVector, const lanes: [N]int](a: V, b: V): V` | pure | As I16; the lane pattern must be a constant | `simd`, base64, hex |
-| I18 | `SimdReduce[V: SimdVector](const op: ReduceOp, a: V): V.Lane`; Add, Mul, Min, Max, And, Or, Xor | pure | Horizontal operations have target-specific lowerings | `Dot`, checksums |
-| I19 | `CpuHas(const feature: CpuFeature): bool` | reads CPU state; pure per process | `CPUID` has no source spelling (no inline assembly); on aarch64 Linux CG lowers it to `getauxval` | `simd` runtime dispatch, `crypto` |
-| I20 | `MachineRegister(const reg: Register): *u8`; StackPointer, FramePointer, ReturnAddress, ThreadPointer | reads a register | Registers have no source spelling | stack-overflow handler, backtraces, Windows TEB access ([10-runtime](10-runtime.md) §7.3) |
-| I21 | `Trap(): Never` | diverges | Must work with corrupted state and without any library (freestanding); lowers to `ud2`/`brk` | the `Panic` lang item's last step, `--runtime none` |
-| I22 | `ContextSwitch(from: *Context, to: *Context)` | reads and writes the register file; may resume another task | Saves callee-saved registers and the stack pointer into `from`, restores `to`; no source spelling. The initial frame image per target is specified in [10-runtime](10-runtime.md) §7.4. | the scheduler only |
-| I23 | `ThreadSlot(const op: SlotOp, v: *u8): *u8`; LoadWorker, StoreWorker (returns the previous value), FfiCounter (returns the address of the calling thread's FFI counter word, which CG increments around every extern call) | reads or writes the two CG-emitted native thread-local words | Native TLS models are linker and ABI features (initial-exec TLS on ELF and Mach-O, the static TLS slot on PE) | the scheduler's current-worker pointer; the blocked-worker monitor ([10-runtime](10-runtime.md) §7.9) |
-| I24 | `MetaQuery(const q: MetaQueryKind, subject: meta.Decl, arg: meta.Code): meta.Code`; Fields, Cases, Name, TypeOf, Attribute, Implements, ModuleDecls, Target, Option, Embed | compile-time only; each kind records its read in the evaluation key | The answers live in the compiler's tables; a run-time use is a compile error (catalog column `comptime_only`) | `std/meta`, `std/build`, derivers, `embed` |
+| I1 | `ArithOverflow[T: Integer](const op: ArithOp, a: T, b: T): (T, bool)`; Add, Sub, Mul | 1 | The language's `+ - *` trap and have no flag-returning form; without a 128-bit type, a 64-bit overflowing multiply cannot be detected cheaply in source | `CheckedAdd`, `TryAdd`, parsers, big integers |
+| I2 | `BitOp[T: Integer](const op: BitOpKind, x: T, n: int): T`; PopCount, LeadingZeros, TrailingZeros, ByteSwap, BitReverse, RotateLeft, RotateRight | 2 | Single instructions; portable loops are an order of magnitude slower and not reliably recognized | `Map` group scan, UTF-8 decoding, Ryu, endian conversion |
+| I3 | `FloatOp[T: Float](const op: FloatOpKind, a: T, b: T, c: T): T`; Sqrt, Fma, Floor, Ceil, Trunc, Round, Abs, CopySign, Min, Max (unused operands ignored) | 3 | Exact IEEE results (single-rounding `Fma`, correctly rounded `Sqrt`) in one instruction; no libm in `std/core` | `std/math`, `simd`, formatting |
+| I4 | `Trap(): Never` | 4 | Works with corrupted state and without any library; lowers to `ud2`/`brk` | the last step of the `Panic` lang item; `--runtime none` |
+| I5 | `AtomicLoad[T: AtomicScalar](p: *T, const order: MemOrder): T` | 5 | The memory model: only the compiler may order or fuse memory accesses | `AtomicValue`, `Atomic`, locks, the scheduler |
+| I6 | `AtomicStore[T: AtomicScalar](p: *T, v: T, const order: MemOrder)` | 6 | As I5 | as I5 |
+| I7 | `AtomicRmw[T: AtomicScalar](const op: RmwOp, p: *T, v: T, const order: MemOrder): T`; Xchg, Add, Sub, And, Or, Xor, Min, Max | 7 | As I5 | counts, run-queue indices |
+| I8 | `AtomicCmpXchg[T: AtomicScalar](p: *T, expected: T, desired: T, const success: MemOrder, const failure: MemOrder, const weak: bool): (T, bool)` | 8 | As I5 | deques, locks, the first-failure claim |
+| I9 | `Fence(const order: MemOrder)` | 9 | As I5 | Chase–Lev deque, seqlocks |
+| I10 | `MemCopy(dst: *u8, src: *u8, n: int, const overlapping: bool)` | 10 | Lowers to the backend's `memcpy`/`memmove`; a Zaken loop is far slower in debug builds and depends on idiom recognition in release builds | List growth core, `String`, I/O buffers |
+| I11 | `Volatile[T: Copy](const op: VolatileOp, p: *T, v: T): T`; Load, Store | 12 and 13, merged | Must not be elided or merged | MMIO, `test.BlackBox` |
+| I12 | `RawMove[T](const op: RawMoveOp, p: *T, v: ?T): ?T`; Read (moves the value out of `*p` without dropping anything), Write (moves `v` into `*p` without dropping the old contents) | new | Assignment through a raw place drops the old value (INV-MIR-9), and a move out of raw memory is invisible to the moves analysis. Containers need bitwise moves in and out of uninitialized storage. Dropping an element in place is `RawMove(.Read)` followed by the ordinary drop of the result | `List`, `Deque`, `Map`, `Pool`, `Box` |
+| I13 | `HeapOp(const op: HeapOpKind, p: *u8, size: int, align: int, newSize: int): *u8`; Allocate, Release, Resize (null means exhausted) | new | Allocation must behave the same in compile-time evaluation, where `extern` calls are refused (ZK0620), and the interpreter must see allocation boundaries for provenance ([08-interp-meta](08-interp-meta.md) §7.3); natively it lowers to the platform allocator | `mem.Heap`, arenas' page source |
+| I14 | `SimdLanewise[V: SimdVector, W: SimdVector](const op: LaneOp, a: V, b: V, c: V): W`; arithmetic (no integer division), bitwise, compare (W is the mask), Select, Fma, conversions | 14 | Vector registers have no Zaken spelling (10 §10.5) | `simd.Vec`, hashing, UTF-8 validation, `Words` |
+| I15 | `SimdShuffle[V: SimdVector, const lanes: [N]int](a: V, b: V): V` | 15 | As I14; the lane pattern must be a constant | `simd`, base64, hex |
+| I16 | `SimdMemory[V: SimdVector](const op: SimdMemOp, p: *V.Lane, v: V): V`; Load, Store (unaligned) | 16 | As I14 | `simd.Vec.Load`, `Store` |
+| I17 | `SimdReduce[V: SimdVector](const op: ReduceOp, a: V): V.Lane`; Sum, Min, Max, And, Or | 17 | Horizontal operations have target-specific lowerings | `Dot`, checksums |
+| I18 | `TypeQuery[T](const q: TypeQueryKind): int`; SizeOf, AlignOf, NeedsDrop (0 or 1) | 18 | Layout comes from `zaken_sema::layout` and needs-drop from type properties (decision D-56); generic Std code passes size and alignment to its non-generic cores; folded to a constant at S8 | `List`, `Map`, `Pool`, `Arena` |
+| I19 | `StackStart(ctx: *Context, stackTop: *u8, entry: *u8, arg: *u8)` | 19 | Writes a new task's initial register context; needs the target ABI's register conventions | the scheduler only ([10-runtime](10-runtime.md) §7.4) |
+| I20 | `StackSwitch(from: *Context, to: *Context)` | 20 | Saves and restores callee-saved registers, the stack pointer and, on Windows, the TEB stack bounds | the scheduler only |
+| I21 | `ThreadSlot(const op: SlotOp, v: *u8): *u8`; GetWorker, SetWorker, FfiCounter, GetTraceRing, SetTraceRing | 21, extended | Native TLS models are linker and ABI features (initial-exec TLS on ELF and Mach-O, the TLS directory on PE). `FfiCounter` returns the address of the calling thread's FFI counter word, which CG increments around every extern call; the trace-ring word is where CG writes error-return trace entries ([10-runtime](10-runtime.md) §3.3, C2, C3, C9) | the scheduler, the blocked-worker monitor, error-return traces |
+| I22 | `CpuHas(const feature: CpuFeature): bool` | 23 | `CPUID` has no source spelling; at compile time it answers from the target's baseline feature set (05 §4.8.4) | `simd` runtime dispatch, `crypto` |
+| I23 | `MetaQuery(const op: MetaOp, handle: meta.Decl, args: []meta.Value): meta.Value` (08's `meta_query`) | 24, renamed | Reflection, target and option queries (`build.Target`, `build.Options`, including the target's stack-probe interval) and `embed` answer from the compiler's tables; compile-time only | `std/meta`, `std/build`, derivers, `embed`, the runtime's guard size |
+| I24 | `MetaEmit(code: meta.Code): meta.Code` (08's `meta_emit`) | new (D-58) | Materializes `quote` fragments into typed declarations; only the compiler can produce them | the quote materializer only |
+| I25 | `BuildDeclare(action: build.Action): build.ActionOutput` (08's `build_declare`) | new (D-58) | Appends an action to the build graph; available only in `Mode::Build` | `std/build` |
 
-**Removed candidates, and why** (so they are not re-added by accident):
-- Lossy numeric conversions (`Truncate`, saturating float-to-int, `ToBits`) are
-  Std code over the language's checked conversion, masking and an `unsafe`
-  reinterpreting `PtrRead`. LLVM folds them.
+**Removed from the 05 table, and why** (so they are not re-added by accident):
+- `MemSet` (05 row 11): zero-initialization is a language operation, and
+  `Fill` is a Std loop that LLVM's idiom recognition turns into `memset`.
+- `StackProbeInterval` (05 row 22): a target constant, read at compile time
+  through `MetaQuery` (`const Guard = build.Target.StackProbeInterval()`).
+- `VolatileLoad` and `VolatileStore` (05 rows 12 and 13) are one identity
+  (I11), as `SimdMemory` is.
+
+**Not intrinsics, and why:**
+- A 64×64→128 multiply (`MulWide`) is Std code over 32-bit halves. If foldhash
+  or Ryu then misses its baseline by more than 10% (REQ-STD-21, REQ-STD-28),
+  an amendment must free a slot first, for example by merging `AtomicLoad` and
+  `AtomicStore` under the counting rule.
+- Lossy numeric conversions (`Truncate`, saturating float-to-int, `ToBits`)
+  are Std code over the language's checked conversion, masking and an `unsafe`
+  `RawMove(.Read)` of a reinterpreted pointer.
 - `MemCompare` is Std code over `simd`.
-- A separate context-creation intrinsic: a new task's context is a Std-written
-  frame image consumed by I22 ([10-runtime](10-runtime.md) §7.4).
-- Stack-probe "metadata" (00 §2) is not called from Std. It is a CG
-  obligation: every function whose frame may exceed the guard zone probes each
-  page ([09-codegen](09-codegen.md); [10-runtime](10-runtime.md) INV-RT-4).
-- `BlackBox` for benchmarks is a volatile `PtrRead`.
+- Backtraces on panic use the platform's unwinder-free APIs through `extern`
+  calls (`RtlCaptureStackBackTrace`, frame-pointer walking on ELF and Mach-O,
+  where CG keeps frame pointers); no register intrinsic is needed.
 
-**The spare slot.** One identity remains (25th). The candidates that would
-claim it are a `Prefetch` hint (only if a baseline in §6 misses by more than
-10% without it) and a `SimdConvert` split from I16 (only if its row stops
-being uniform). Either needs a design amendment (§7.6 rule 6).
+**The budget is full.** Adding an intrinsic needs a design amendment that
+retires or merges one (§7.6 rule 6).
 
-### 3.4 The lang-item list (19 of 20)
+### 3.4 The lang-item list (20 of 20)
 
-| # | Lang item | Kind, in module | Compiler feature that needs it | Stage | Under `--runtime none` |
+| # | Lang item | Kind, in module | Compiler feature that needs it | Read by | Under `--runtime none` |
 | --- | --- | --- | --- | --- | --- |
-| L1 | `Drop` | interface, `core` | Drop elaboration on every exit (04 §4.2) | S3 props, S6 moves | present |
-| L2 | `Copy` | marker interface, `core` | Copy versus move for user types (`@derive(Copy)`) | S3 props, S4, S6 | present |
-| L3 | `Option` | enum, `core` | `?T`, `none`, `??`, `?.`, postfix `!`, `?view T` results | S4, S5 | present |
-| L4 | `Result` | enum, `core` | `attempt`, and `try` applied to a `Result` value | S4, S5 | present |
-| L5 | `Iterator` | interface, `core` | `for`, `try for` | S4 desugar | present |
-| L6 | `Cursor` | interface, `core` | `for` over lending cursors (Q17) | S4 desugar | present |
-| L7 | `Eq` | interface, `core` | `==`, `!=` on non-scalar types; literal patterns of non-scalar types | S4 | present |
+| L1 | `Drop` | interface, `core` | Drop glue and elaboration on every exit (04 §4.2) | S3 props, S5, S6 | present |
+| L2 | `Copy` | marker interface, `core` | Copy versus move; the Copy bound; `with` updates | S3 props, S4, S6 | present |
+| L3 | `Option` | enum, `core` | `?T`, `none`, `??`, `?.`, postfix `!`, `?view T` results; must-finish propagation (07-analyses) | S4, S5 | present |
+| L4 | `Result` | enum, `core` | `attempt`, `try r` | S4, S5 | present |
+| L5 | `Iterator` | interface, `core` | `for`, `try for` | S4 | present |
+| L6 | `Cursor` | interface, `core` | `for` over lending cursors (D-Q17) | S4 | present |
+| L7 | `Eq` | interface, `core` | `==`, `!=` and literal patterns on non-scalar types | S4 | present |
 | L8 | `Ordered` | interface, `core` | `<`, `<=`, `>`, `>=` and range patterns on non-scalar types | S4 | present |
-| L9 | `Additive` | interface, `core` (`Add`, `Sub`, `Neg` static functions) | `+`, binary `-`, unary `-`, `+=`, `-=` on non-scalar types | S4 | present |
+| L9 | `Additive` | interface, `core` (`Add`, `Sub`, `Neg`) | `+`, binary `-`, unary `-`, `+=`, `-=` on non-scalar types (06 §6.3's "`+` to `Add`") | S4 | present |
 | L10 | `Multiplicative` | interface, `core` (`Mul`, `Div`, `Rem`) | `*`, `/`, `%` and compound forms on non-scalar types | S4 | present |
 | L11 | `Index` | interface, `core` | `a[i]`, `a[i..j]` on non-builtin types | S4 | present |
-| L12 | `FormatText` | `fmt.Text.FromPlan` function | `$"…"` lowers to one call taking a static plan and `[]view any Display` (08 §8.6a); `Display` is reached through its parameter type | S4, S5 | present |
-| L13 | `ListLiteral` | interface, `core` (`static func FromArray[const N: int](take items: [N]Self.Item, in alloc): Self`) | A list literal converted where a container is expected (03 §3.14) | S4 | present |
-| L14 | `Allocator` | interface, `mem` | `in alloc` parameters, `in: x` arguments, forwarding (04 §4.6) | S3, S4 | present |
-| L15 | `Panic` | function, `core` (`func Panic(msg: str, site: SourceSite): Never`) | `panic`, `assert`, bounds, overflow, `!` on `none`, unreachable arms | S5 | present (writes to a platform hook, then `Trap`) |
-| L16 | `Scope` | struct, `task` (`Enter`, `Spawn`, `Join`, `CancelChildren`, `ClaimFailure`) | `scope`, `spawn`, scope handles; `Task[T, E]` reached through `Spawn`'s result type | S4, S5 | **absent**: `scope` and `spawn` are rejected (ZK diagnostic from TYP) |
-| L17 | `CancelMask` | function, `task` (`func MaskAdjust(delta: int)`) | Drops and `defer`s run with cancellation masked (04 §4.2, 05 §5.12) | S5 drop elaboration | **absent**: no mask calls are emitted |
-| L18 | `MainEntry` | function, `task` (`func RunMain[E: Error](main: (args: []str, in alloc) => int fails E): int`) | The glue that calls `Main`, prints a failure leaving it and maps exit codes (05 §5.11) | S5 for the glue function | present, from `core` (no scheduler) |
-| L19 | `TestEntry` | function, `test` (`func RunTest[E: Error](name: str, body: () => void fails E)`) | `test` blocks: the compiler emits one thunk per block into the `zaken_tests` table | S5 | present |
+| L12 | `FormatText` | `fmt.Text` with `FromPlan` and `Plan` | `$"…"` lowers to one call taking a static plan and `[]view any Display` (08 §8.6a); `Display` is reached through that parameter type; string literals typed as `fmt.Text` (D-39) | S4, S5 | present |
+| L13 | `ListLiteral` | interface, `core` (`static func FromArray[const N: int](take items: [N]Item, in alloc): Self`) | Conversion C5: an array literal where a container is expected (03 §3.14). `List` conforms; the compiler never names `List` itself | S4 | present |
+| L14 | `Box` | struct, `mem` | Conversion C8, `Box[T]` to `Box[any I]` (04-types-hir) | S4, S9 | present |
+| L15 | `Allocator` | interface, `mem` | `in alloc` parameters, `in: x` arguments, forwarding (04 §4.6); its own diagnostic help (06-borrowck) | S3, S4 | present |
+| L16 | `Interior` | struct, `mem` (`Interior[T]`, the `UnsafeCell` analog) | No `readonly`/`noalias` on pointers to it; writes through look views permitted in the oracle (D-60, INV-CG-12) | S9, the interpreter | present |
+| L17 | `Panic` | function, `core` (`func Panic(kind: PanicKind, site: SourceSite, msg: str): Never`) | `panic`, `assert`, bounds, overflow, `!` on `none`, unreachable arms | S5, S9 | present (writes to a platform hook, then `Trap`) |
+| L18 | `Scope` | struct, `task` (`Enter`, `Spawn`, `SpawnOwned`, `Join`, `ClaimFailure`, `CountLateFailure`, and its `Drop`, which cancels and joins) | `scope`, `spawn`, scope handles; `Task[T, E]` reached through `Spawn`'s result | S4, S5, S9 | **absent**: `scope` and `spawn` are rejected by S4 |
+| L19 | `CancelMask` | struct, `task` (`Enter`, `Exit`) | Cleanup runs execute with cancellation masked (04 §4.2, INV-ANL-4) | S5, S9 | **absent**: the brackets lower to nothing |
+| L20 | `RuntimeStart` | function, `task` (`func Start[E: Error](kind: EntryKind, name: str, body: (args: []str, in alloc) => int fails E): int`) | The platform entry calls it with `Main` (`.Main`); each `test` block's compiler-generated thunk calls it with `.Test` and the test's name; it prints a failure and maps exit codes (05 §5.11) | S5, S9 | present, from `std/core/freestanding` (no scheduler; the program supplies the platform entry) |
 
-**The spare slot.** One lang item remains. Before using it, the amendment must
-show that the need cannot be met by a signature-reached type (§3.2).
+**The budget is full.** Before a 21st lang item, an amendment must show that
+the need cannot be met by a signature-reached type (§3.2) and must retire one.
 
-**Freestanding mode.** `std/core`, `std/mem` (without `Heap`), `std/fmt` and
-`std/collections` are available. L16 and L17 are absent, and `scope`/`spawn`
-are rejected with a diagnostic naming `--runtime none`. L15 and L18 come from
-`std/core/freestanding`, which needs one platform hook supplied by the program
+**Reconciliation with the subsystem documents.** [04-types-hir](04-types-hir.md)
+lists `Range`, `Display`, `List` and `Task`, and [05-mir](05-mir.md) lists
+`Task` and `ErrorTrace`. In this list `Range` is a builtin type, `Display` and
+`Task` are reached through signatures, `List` is reached through `ListLiteral`,
+and the error-return trace is a CG write through the `ThreadSlot` trace-ring
+word (I21) instead of a call. §12 records the amendments.
+
+**Freestanding mode.** `std/core`, `std/mem` (with `Heap` only where the
+platform hook provides pages), `std/fmt` and `std/collections` are available.
+L18 and L19 are absent. L17 and L20 come from `std/core/freestanding`, which
+needs one platform hook supplied by the program
 (`@export func PlatformWrite(bytes: []u8)`), or traps silently.
 
 ## 4. Data structures: architecture and APIs
@@ -350,7 +377,14 @@ export interface Error: Display {
     func IsCancelled(self): bool { return false }
     func ExitCode(self): int { return 1 }
 }
-@lang(.Panic) export func Panic(msg: str, site: SourceSite): Never
+@lang(.Panic) export func Panic(kind: PanicKind, site: SourceSite, msg: str): Never
+export enum PanicKind { Explicit
+    Assert
+    Bounds
+    Overflow
+    UnwrapNone
+    Unreachable
+    OutOfMemory }
 export struct SourceSite { export file: str
     export line: int
     export col: int }
@@ -407,6 +441,11 @@ export func Swap[T](change a: T, change b: T)
 export func Replace[T](change dst: T, take v: T): T
 export func TakeOut[T](change dst: ?T): ?T                    // rule 9 of 03 §3.6
 
+// std/core/iter: adapters (Map, Filter, Take, Skip, Zip, Chain, Enumerate) as methods of Iterator,
+//   ToList(take self, in alloc), Sum, Count, and export func FromFn[S, T](take state: S, next: change (S) => ?T): FromFnIter[S, T]  (D-Q14)
+// std/core/unchecked: unsafe unchecked arithmetic for audited hot loops (D-Q9)
+// extend[T: Integer] Range[T]: Iterator                          // Range is a builtin type (§3.2)
+
 // std/core/simd
 export struct Vec[T: Copy, const N: int] {                    // conforms to Additive, Multiplicative, Eq
     export func Splat(v: T): Self
@@ -433,8 +472,8 @@ export enum AllocError { Exhausted(requested: int) }
 export const Heap: HeapAllocator                              // static, uncounted; Main receives it
 export struct Arena {                                          // state in the first page, owned by the count
     export func WithCapacity(bytes: int, in alloc): Arena      // the constructor; `New` allocates (04 §4.6), no overloading
-    export func New[T: Owned](self, take v: T): view T requires not meta.HasDrop[T]()   // H23
-    export func TryNew[T: Owned](self, take v: T): view T fails AllocError requires not meta.HasDrop[T]()
+    export func New[T: Owned + NoDrop](self, take v: T): view T                 // H23; NoDrop per D-54
+    export func TryNew[T: Owned + NoDrop](self, take v: T): view T fails AllocError
     export func Reset(change self)                             // aborts while counted handles exist
     export func Len(self): int                                 // bytes in use
 }
@@ -452,7 +491,12 @@ export struct Pool[T: Owned] {
     export func Len(self): int
     export func Items(self): PoolItems[T]
 }
-export struct Box[T] {
+@lang(.Interior) export struct Interior[T] { … }              // the UnsafeCell analog (D-60); Cell, RefCell, Mutex and scope state wrap it
+export struct StaticCell[T: Owned] {                           // once-initialized; hands out one change T (D-37)
+    export func New(): StaticCell[T]
+    export func Init(self, take v: T): ?change T                // none if already initialized
+}
+@lang(.Box) export struct Box[T] {
     export func New(take v: T, in alloc): Box[T]
     export func Value(self): view T
     export func ValueMut(change self): change T
@@ -516,7 +560,7 @@ export struct List[T] {
     export func ItemsMut(change self): ListItemsMut[T]
     export func AsSlice(self): []T
     export func AsSliceMut(change self): change []T
-    export func First(self, n: int): []T                       // 03 §3.1 uses `top.Take(10)`; see open item O-4
+    export func First(self, n: int): []T                       // 03 §3.1 uses `top.Take(10)`; see open item O-3
     export func Clear(change self)
     export func Truncate(change self, n: int)
     export func Extend(change self, take other: List[T])
@@ -588,6 +632,10 @@ export struct String {
     export func Clear(change self)
 }
 extend String: HashKey, Display, Ordered, Clone
+export enum Text { Static(s: static str)                          // D-38: owned text that is either static or allocated
+    Owned(s: String) }                                          // (see open item O-7 on the name)
+export view enum Cow { Borrowed(s: str)
+    Owned(s: String) }
 export func Words(s: str): Words                                // view struct iterator of str, from(s)
 export func Lines(s: str): Lines
 export func Lower(s: str, in alloc): String
@@ -654,9 +702,9 @@ extend[W: Writer] BufWriter[W]: Writer, Drop
 export const Out: Stdout
 export const Err: Stderr
 export const In: Stdin
-extend Stdout { export func WriteText[D: Display](self, value: D) fails IoError }
-export func Print[D: Display](value: D)                          // panics if stdout fails
-export func PrintErr[D: Display](value: D)
+extend Stdout { export func WriteText(self, text: fmt.Text) fails IoError }
+export func Print(text: fmt.Text)                                // panics if stdout fails (D-32)
+export func PrintErr(text: fmt.Text)                             // a string literal is typed fmt.Text here (D-39)
 ```
 
 **`std/fs`**
@@ -702,7 +750,8 @@ extend Child: Drop                                               // abandonment 
 **`std/test`**
 
 ```zaken
-@lang(.TestEntry) export func RunTest[E: Error](name: str, body: () => void fails E)
+export func Main(args: []str, in alloc): int                     // called by the driver-generated testmain; runs the table
+// Each `test` block's thunk calls task.Start(.Test, name, body) (lang item L20), which records the outcome.
 // test/expect: Eq[T: Eq + Debug](a: T, b: T); True(cond: bool); Fails[E](f: () => void fails E)
 //   A failed expectation records a failure in the running test and returns; it never panics.
 // test/prop:   Check[A: Arbitrary](f: (A) => void); seed printed on failure, rerun with --seed
@@ -752,7 +801,7 @@ extend Child: Drop                                               // abandonment 
 | ID | Invariant | Checked by |
 | --- | --- | --- |
 | INV-STD-1 | One owner per public name; no re-exports | `zaken lint` duplicate-concept rule over Std's `.zki` |
-| INV-STD-2 | The intrinsic set equals the 24 rows of §3.3 and the lang-item set the 19 rows of §3.4; counts ≤ 25 and ≤ 20 | Repository check: `@intrinsic` and `@lang` attributes in `std/` versus `std/BUDGET.toml` versus `catalog.toml` (INV-X-9, INV-X-10) |
+| INV-STD-2 | The intrinsic set equals the 25 rows of §3.3 and the lang-item set the 20 rows of §3.4; counts ≤ 25 and ≤ 20 | Repository check: `@intrinsic` and `@lang` attributes in `std/` versus `std/BUDGET.toml` versus `catalog.toml` (INV-X-9, INV-X-10) |
 | INV-STD-3 | The compiler names Std items only through `LangItem` and `Intrinsic`; never by spelling | Architecture test: no string literal naming a Std path in `zaken_sema`, `zaken_mir`, `zaken_codegen` (INV-X-10) |
 | INV-STD-4 | `std/core` and `std/fmt` never allocate and never call `extern` functions | Compiler check on these modules: no `in` parameter, no `extern` import; a test builds them for `--runtime none` |
 | INV-STD-5 | The module graph is the DAG of §4.1 | Architecture test over Std's import graph |
@@ -760,7 +809,7 @@ extend Child: Drop                                               // abandonment 
 | INV-STD-7 | Every exported item has a documentation example compiled and run as a test | `zaken test --doc std` fails on a missing or failing example |
 | INV-STD-8 | The naming grammar holds with zero violations | `zaken lint --naming std` |
 | INV-STD-9 | Every blocking operation's error type has an `@cancellation` case; the operation checks cancellation on entry and when woken | The cancellation lattice family ([13-testing](13-testing.md) TEST-L5) |
-| INV-STD-10 | Allocation is explicit: an allocating function has `in alloc`, or allocates through a counted handle stored by a container created with one; `mem.Heap` is named only in `task.RunMain` and `test` | Lint over Std sources; the leak-checking allocator in tests |
+| INV-STD-10 | Allocation is explicit: an allocating function has `in alloc`, or allocates through a counted handle stored by a container created with one; `mem.Heap` is named only in `task.Start` and `test` | Lint over Std sources; the leak-checking allocator in tests |
 | INV-STD-11 | The exported interface of every module is identical on every supported target; behavioural differences are written in the item's documentation | The compiler's per-target interface check (09 §9.5); a doc lint for `platform:` notes on items with target files |
 | INV-STD-12 | Std at milestone *k* uses only language features frozen at *k*−1 or earlier (§7.6) | The compiler's feature ceiling: Std is compiled with `--feature-ceiling M<k-1>` |
 | INV-STD-13 | An exported Std item is frozen at the milestone that publishes it; later changes are additive unless an amendment lists the break | `zaken api diff` against the previous milestone's Std `.zki` at every milestone exit |
@@ -796,14 +845,14 @@ rows are measured and reported from the milestone where the module lands.
 | REQ-STD-22 | `Map.Remove` then iterate | tombstones, order-preserving compaction | Rust `indexmap::shift_remove` and `swap_remove` reported | 10⁶ keys, 30% removed |
 | REQ-STD-23 | Unstable sort, 10⁷ `u64`, random and pre-sorted | pdqsort | Rust `slice::sort_unstable` | |
 | REQ-STD-24 | Stable sort, 10⁷ `(u32, u32)` | merge sort with a buffer | Rust `slice::sort` | |
-| REQ-STD-25 | UTF-8 validation, 100 MB | SIMD validation over I16 | Rust `std::str::from_utf8` | |
+| REQ-STD-25 | UTF-8 validation, 100 MB | SIMD validation over I14 | Rust `std::str::from_utf8` | |
 | REQ-STD-26 | `text.Words` plus `Map.Update` over 100 MB (wordfreq) | byte classes over `simd` | the Rust wordfreq port with `split_whitespace` and `indexmap` | flagship 1 |
 | REQ-STD-27 | Integer formatting | two-digit table | Rust `itoa` | |
 | REQ-STD-28 | Float formatting, shortest round trip | Ryu | Rust `ryu` | |
 | REQ-STD-29 | Float parsing | Eisel–Lemire with a slow path | Rust `str::parse::<f64>` | |
 | REQ-STD-30 | Buffered file read and line splitting, 1 GB | 64 KiB buffer, SIMD newline search | Rust `BufReader::lines` | bsum |
 | REQ-STD-31 | Buffered write of 10⁷ formatted lines | `BufWriter` 64 KiB | Rust `BufWriter` plus `write!` | |
-| REQ-STD-32 | foldhash of 8-byte and 64-byte keys | foldhash over I2 | Rust `foldhash` crate | |
+| REQ-STD-32 | foldhash of 8-byte and 64-byte keys | foldhash, with the 64×64→128 multiply in 32-bit halves (O-6) | Rust `foldhash` crate | |
 | REQ-STD-33 | Uncontended `Mutex` lock and unlock | futex-style word, task-aware parking | Rust `parking_lot::Mutex` | M5 |
 | REQ-STD-34 | Bounded channel, 1 producer and 1 consumer, 10⁷ messages | ring buffer with parked waiters | Rust `crossbeam-channel` (threads) and Go channels (goroutines) | M5 |
 | REQ-STD-35 | Spawn and join of an empty task | [10-runtime](10-runtime.md) REQ-RT-6 | Go `go` plus `WaitGroup` | M4 |
@@ -824,8 +873,8 @@ reason and the measured gap. It is never carried silently (12 §12.5).
 `Push` checks `len < cap` inline. Growth calls one non-generic routine over raw
 bytes: new capacity `max(2·cap, minCap, 4)`, `Resize` on the stored allocator,
 `MemCopy` when the allocator cannot resize in place. Element moves use
-`PtrRead`/`PtrWrite`; drops use `DropInPlace` only when `TypeQuery(.NeedsDrop)`
-is 1, a constant per instance. Complexity: amortized O(1). Rejected: growth
+`RawMove(.Read)`/`RawMove(.Write)`; element drops (a `RawMove(.Read)` followed by
+the ordinary drop) run only when `TypeQuery(.NeedsDrop)` is 1, a constant per instance. Complexity: amortized O(1). Rejected: growth
 factor 1.5 (more copies in the common short-list case; the measured case for it
 is allocator reuse, which a per-container allocator does not need).
 
@@ -834,7 +883,7 @@ is allocator reuse, which a per-container allocator does not need).
 - **Entries** are a dense `List` of `(hash: u32, key, value)` in insertion
   order. Removal writes a tombstone; iteration skips tombstones.
 - **The index** is a SwissTable of `u32` entry positions: 16-byte control
-  groups with 7-bit hash tags, matched with I16/I3 (SSE2 or NEON), quadratic
+  groups with 7-bit hash tags, matched with I14/I2 (SSE2 or NEON), quadratic
   probing over groups, load factor 7/8.
 - **Removal** marks the index slot deleted and the entry a tombstone, O(1).
   When tombstones exceed half of the entries, one compaction pass removes them
@@ -856,9 +905,8 @@ is allocator reuse, which a per-container allocator does not need).
 At run time, the process seed comes from the OS random source on first use and
 is mixed with a per-`Map` counter. Because iteration follows insertion order,
 no output depends on the seed; only timing does. In the interpreter (compile
-time) the seed is a fixed constant, so evaluation stays deterministic. This
-follows the W5 assignment and departs from Q16's default (deterministic
-foldhash); see open item O-1.
+time) the seed is a fixed constant, so evaluation stays deterministic. This is
+decision D-Q16 of [../17-open-questions.md](../17-open-questions.md).
 
 ### 7.4 Formatting
 
@@ -873,7 +921,9 @@ for floats. Parsing: Eisel–Lemire with the big-decimal fallback.
 
 ### 7.5 Allocators and handles
 
-- `mem.Heap` calls the platform allocator (`malloc`/`HeapAlloc`) at M4. A
+- `mem.Heap` allocates through I13 `HeapOp`, which lowers to the platform
+  allocator (`malloc`/`HeapAlloc`) in native code and to the emulated heap in
+  the interpreter, so a `const` `List` runs the same Std code. A
   Zaken size-class allocator replaces it only if REQ-STD-20/21 miss because of
   it, measured at M6.
 - `Arena`: a bump pointer in chunk pages; the header in the first page holds
@@ -897,6 +947,13 @@ for floats. Parsing: Eisel–Lemire with the big-decimal fallback.
    (INV-STD-12). The Std *seed* written at M2–M3 (the lang items and the parts
    of `core` that front-end tests need) uses only the Zaken-0 core frozen at M1
    and becomes the M4 `core` after review; it is never rewritten.
+   **The one recorded exception is basic derive (decision D-57).** The minimal
+   reflection and `quote` subset arrives at M4 together with the four basic
+   derivers (`Eq`, `Hash`, `Copy`, `Debug`), which are Std code. Layer-1 modules
+   may use `@derive` within M4, but only after the INT deliverable for that
+   subset and the derivers' corpus family are green; the feature table marks
+   the subset `frozen-at: M4 (D-57)`, and no other same-milestone use is
+   allowed.
 3. **A language change migrates Std in the same change.** A change that alters
    a frozen rule and breaks existing Std or flagship code fixes that code in the
    same change, or it is rejected. Where the change is mechanical, it ships a
@@ -926,7 +983,9 @@ for floats. Parsing: Eisel–Lemire with the big-decimal fallback.
 | Alternative | Why rejected |
 | --- | --- |
 | Containers as compiler builtins (Buk) | 72 Buk MIR operators and 136 `GetDisjointMut` references (research/02 §5) |
-| An `Error` lang item with compiler-generated failure printing | `MainEntry`/`TestEntry` take the error generically; `Error` is reached through their bounds |
+| An `Error` lang item with compiler-generated failure printing | `RuntimeStart` takes the error generically; `Error` is reached through its bound |
+| Separate lang items for the `Main` glue and for test entries | One `RuntimeStart` with an entry-kind selector serves both |
+| An `ErrorTrace` lang-item call per `fail` and `try` | A store through the `ThreadSlot` trace-ring word is cheaper than a call and needs no lang item |
 | A `Deref` lang item for `Box`/`Shared` | Adds an implicit operation on every access; `Value()`/`ValueMut()` keep it visible |
 | Bitwise operator interfaces | One more lang item for SIMD and bit sets; methods suffice |
 | A separate `Display` lang item | Reached through `FromPlan`'s parameter type |
@@ -949,18 +1008,19 @@ for floats. Parsing: Eisel–Lemire with the big-decimal fallback.
 
 | ID | Milestone | Deliverable | Acceptance |
 | --- | --- | --- | --- |
-| DEL-STD-M0-1 | M0 | `std/BUDGET.toml` with the 24 intrinsics and 19 lang items of §3, and its repository check | The check fails when a test fixture adds a 26th intrinsic or a 21st lang item |
+| DEL-STD-M0-1 | M0 | `std/BUDGET.toml` with the 25 intrinsics and 20 lang items of §3, and its repository check | The check fails when a test fixture adds a 26th intrinsic or a 21st lang item |
 | DEL-STD-M0-2 | M0 | The naming-grammar lint rules as data (spellings, prefixes) | Lint unit tests over good and bad names |
-| DEL-STD-M1-1 | M1 | The lang items L1–L6, L15–L17 expressed in the Zaken-0 toy IR used by the borrow and runtime prototypes | Prototypes run H1–H23 with these declarations; no extra compiler-known type was needed |
-| DEL-STD-M2-1 | M2 | Std seed: `core` (L1–L15, slices, `str` basics, integer methods) checked by the front end and run by the interpreter | Corpus family `std/core` green under `run --interp` |
+| DEL-STD-M1-1 | M1 | The lang items L1–L6, L17–L19 expressed in the Zaken-0 toy IR used by the borrow and runtime prototypes | Prototypes run H1–H23 with these declarations; no extra compiler-known type was needed |
+| DEL-STD-M2-1 | M2 | Std seed: `core` (L1–L13 and L17, slices, `str` basics, integer methods) checked by the front end and run by the interpreter | Corpus family `std/core` green under `run --interp` |
 | DEL-STD-M2-2 | M2 | Lang-item resolution through Std's `.zki` (with RES) | A corpus case renaming a lang item's spelling still compiles; removing `@lang` gives a diagnostic |
 | DEL-STD-M3-1 | M3 | `mem` (Heap via an interpreter shim, `Arena`, `Pool`, `Box`, `Shared`, `Cell`, `RefCell`) and `collections` `List`/`Map` running on the interpreter's provenance heap | The dynamic oracle reports no violation on the Std tests; lattice cells using `List[str]` and `Arena` (H15, H17, H23) pass |
 | DEL-STD-M4-1 | M4 | Layer 1 complete: `core mem collections text fmt io fs os test` | INV-STD-1..14 green; every exported item has a run example |
 | DEL-STD-M4-2 | M4 | Std precompiled and shipped in the toolchain cache | T14 ≤ 20 ms; REQ-STD-5 |
 | DEL-STD-M4-3 | M4 | Flagship 1: bsum and wordfreq ported, with `FRICTION.md` | Output identical to Buk's bsum goldens; REQ-STD-26 and REQ-STD-30 measured and reported |
 | DEL-STD-M4-4 | M4 | The public `std/task` surface needed by layer 1 (`scope` support, `Mutex`, `Blocking`, `Check`, `Shield`) over the runtime of DEL-RT-M4-* | Concurrency corpus family green natively |
+| DEL-STD-M4-5 | M4 | The derivers for `Eq`, `Hash`, `Copy` and `Debug` in Std, over INT's M4 reflection and `quote` subset (D-57) | `derive/` corpus family green; layer-1 types use `@derive` only after it is |
 | DEL-STD-M5-1 | M5 | Layer 2: `task` (channels, `Select`, `RwLock`, `WaitGroup`, `Within`), `time` (Instant, Duration, clocks, dates), `net` (TCP, UDP, DNS, IP), `log`, `cli`, `encoding/json` | Flagship 2 serves 10K concurrent connections; JSON round trip through derive |
-| DEL-STD-M5-2 | M5 | Derive migration: layer-1 hand-written `Eq`, `Hash`, `Debug`, `Copy` conformances replaced by `@derive` once derive is frozen at M4 (open item O-3) | `zaken api diff` shows no change to layer 1 |
+| DEL-STD-M5-2 | M5 | The `json.Serialize`/`json.Deserialize` and `cli.Args` derivers over the full reflection of M5 | JSON round trip through derive; `cli` corpus family |
 | DEL-STD-M5-3 | M5 | Flagship 2 friction log; every M4 entry resolved or carried at most once | INV-STD-16 |
 | DEL-STD-M6-1 | M6 | Layer 3: `net/tls` (TLS 1.3), `net/http` (HTTP/1.1, HTTP/2), `crypto`, `compress` (deflate, gzip, zstd), `regex`, `math`, `time/zones` (embedded tzdb), `hash`, `encoding` (csv, toml, base64, hex) | Flagship 3 runs; REQ-STD-37..41 measured |
 | DEL-STD-M6-2 | M6 | The 10% baseline gate over §6.2 | INV-STD-17 green or written exceptions |
@@ -1017,11 +1077,17 @@ coverage, 10 §10.7): layer 1 25–35K lines of Zaken; layer 2 20–30K; layer 3
 
 ## 12. Open items
 
+Decisions D-Q16 (seeded, insertion-ordered `Map`), D-56 (layout in
+`zaken_sema::layout`) and D-57 (basic derive at M4) settled the first drafts'
+open items on those points. What remains is reconciliation with documents
+written in parallel, each with its exact decision:
+
 | ID | Item | Decision needed |
 | --- | --- | --- |
-| O-1 | **Map hash seed.** The W5 assignment specifies a randomized seed; [17](../17-open-questions.md) Q16's default is deterministic foldhash. This design follows the assignment: with insertion-ordered iteration (08 §8.2), the seed no longer affects any output, which removes Q16's reproducibility objection. | Owner ratifies Q16 as "randomized per process, insertion-ordered iteration, fixed seed at compile time", or keeps the default and §7.3 becomes a fixed seed |
-| O-2 | **`TypeQuery(.SizeOf)` at compile time.** 00 §5 lists `Layout` as produced by S9 `abi` and read by S9 only, but `meta.SizeOf` in `const assert` (08 §8.2) and Std's generic cores (folded at S8) need layout earlier | Amend 00 §5: layout is a pure function of `TypeProps`, layouts and type arguments, owned by `zaken_codegen::abi` and callable by S7/S8 as `mono::props` is |
-| O-3 | **Basic derive at M4.** 00 §9 and 16 Phase 3 put `@derive(Eq, Hash, Copy, Debug)` at M4, but derivers are Std code over reflection and `quote` (08 §8.5), which land at M5. Under rule 2 of §7.6, layer 1 cannot use `@derive` at M4. This design writes those conformances by hand at M4 and migrates them at M5 (DEL-STD-M5-2), and requires INT to deliver at M4 the reflection and `quote` subset the four derivers need | INT confirms the M4 subset; or the owner allows Std to use derive in the milestone that freezes it |
-| O-4 | **`top.Take(10)`** in 03 §3.1 conflicts with the grammar's `Take` meaning "move out" (`Option.Take`). This design names the List method `First(n)` | 03 §3.1 example updated to `top.First(10)` |
-| O-5 | **`Atomic[T]` has two meanings in the chapters**: atomically counted shared ownership (04 §4.8) and an atomic scalar (07 §7.6). This design keeps 04's meaning and names the scalar `AtomicValue[T]` | Owner confirms the names |
-| O-6 | **`Display` placement.** 10 §10.2 lists `Display` both in `core` and in `fmt`; INV-STD-1 allows one owner. This design puts it in `core` | none if accepted |
+| O-1 | **Intrinsic table of [05-mir](05-mir.md) §4.8.4.** It lists 24 identities without `meta_emit` and `build_declare`, which D-58 counts, and without the allocation and raw-move operations that [08-interp-meta](08-interp-meta.md) §7.3 and Std's containers need. §3.3 brings the list to 25 by merging `VolatileLoad`/`VolatileStore`, dropping `MemSet` and `StackProbeInterval`, renaming `ReflectQuery` to `MetaQuery`, adding `RawMove`, `HeapOp`, `MetaEmit` and `BuildDeclare`, and adding three `ThreadSlot` selectors | MIR amends §4.8.4 to the 25 rows of §3.3; CG amends [09-codegen](09-codegen.md) §7.8 to read the probe interval as a target constant |
+| O-2 | **Lang items in [04-types-hir](04-types-hir.md) and [05-mir](05-mir.md) §4.8.5.** 04 lists `Range`, `Display`, `List` and `Task`; 05 lists `Task` and `ErrorTrace`; 05's REQ-MIR-10 expects nine items referenced from MIR and codegen. Under §3.2, `Range` is builtin, `Display` and `Task` are signature-reached, `List` is reached through `ListLiteral`, and the error-return trace is a CG store through the `ThreadSlot` trace ring | TYP and MIR amend their tables to §3.4; REQ-MIR-10 counts seven items (`Drop`, `Result`, `Scope`, `CancelMask`, `Panic`, `RuntimeStart`, `Interior`) |
+| O-3 | **`top.Take(10)`** in 03 §3.1 conflicts with the naming grammar's `Take` meaning "move out" (`Option.Take`). This design names the method `First(n)` | 03 §3.1 example updated to `top.First(10)` |
+| O-4 | **`Atomic[T]` has two meanings in the chapters**: atomically counted shared ownership (04 §4.8) and an atomic scalar (07 §7.6). This design keeps 04's meaning and names the scalar `AtomicValue[T]` | Owner confirms the names |
+| O-5 | **`Display` placement.** 10 §10.2 lists `Display` both in `core` and in `fmt`; INV-STD-1 allows one owner. This design puts it in `core` | 10 §10.2 updated |
+| O-6 | **`MulWide` is not an intrinsic** (§3.3), so foldhash and Ryu use 32-bit halves | Settled by REQ-STD-21 and REQ-STD-28 at M6: a miss beyond 10% triggers an amendment that frees a slot |
+| O-7 | **D-38's `Text`** shares its name with the lang item `fmt.Text`. Both are legal (different modules) but confusing for readers and agents; D-38 also names the view form `Cow[str]`, which this outline spells as the non-generic `text.Cow` | Owner picks a name for D-38's type (suggestion: `text.SharedText`) and confirms the non-generic `Cow` |

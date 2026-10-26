@@ -68,7 +68,7 @@ still resolve.
 | D-35 | A generator, deriver or type function used in a signature must live in an upstream module |
 | D-36 | A `view struct` may own non-view fields; views of them borrow the struct (census: removes most compiler-domain rewrites) |
 | D-37 | No static mutable views; embedded code uses Std `StaticCell[T]` (once-initialized, hands out one `change T`) |
-| D-38 | Std `Text` = owned enum of `static str` or `String` (replaces Rust's `Cow<'static, str>` idiom); a borrowed-or-owned view type is `Cow[str]`, a view enum |
+| D-38 | Std `text.StaticOrString` = owned enum of `static str` or `String` (renamed from `Text` by D-72) (replaces Rust's `Cow<'static, str>` idiom); a borrowed-or-owned view type is `Cow[str]`, a view enum |
 | D-39 | A string literal in a position that expects `fmt.Text` is typed as `fmt.Text` (literal typing, like integer literals), so `io.Print("hi\n")` and `io.Print($"…")` both work without overloading or conversions |
 | D-40 | No default parameter values in 1.0. Named arguments only reorder. Optional settings use an options struct with `with` updates. |
 | D-41 | An ambiguous method call (two interfaces provide the same name) is written `I.M(x, …)` |
@@ -101,6 +101,12 @@ still resolve.
 | D-68 | Lint findings use a separate `ZL` code namespace outside the diagnostic budget. JSON columns count UTF-8 bytes, 1-based, with exclusive ends. The optional `origin` field carries generated-code traces. |
 | D-69 | Diagnostic code ownership: the analyses own ZK0150–ZK0153 (moves and drops); the borrow checker's drop-check is ZK0129; ZK0141/ZK0142 (task borrow crossings) belong to the borrow checker |
 | D-70 | The toolchain command set adds `lint`, `doc`, `affected`, `watch`, `run --interp` and `build --runtime none` to the list in [09-modules-build](09-modules-build.md) §9.9 |
+| D-71 | Shared-ownership names: `Shared[T]` (non-atomic count, `local`), `AtomicShared[T]` (atomic count, `Shareable`), `Atomic[T]` (an atomic scalar value) |
+| D-72 | The owned static-or-heap string is `text.StaticOrString`; `fmt.Text` remains the lazy formatting value |
+| D-73 | Taking the first n items of a sequence is `First(n)`; `Take` always means moving a value out (`opt.Take()`) |
+| D-74 | The compiler budgets are full: 25 of 25 intrinsics, 20 of 20 lang items ([design/12-std](design/12-std.md)). Pre-approved fallback: if foldhash or Ryu miss their baseline by more than 10% at M6 without a wide-multiply intrinsic, `MulWide` is added and the intrinsic budget becomes 26 by amendment. |
+| D-75 | Two test runs: the full suite (≤ 10 min) for every change, and a milestone-exit deep run (≤ 3 h: full lattice, fuzzing, benchmarks, oracle over everything) |
+| D-76 | `task.Within` is a deadline cancel scope on the current task (no child task); `Range[T]` is a builtin type; `Display` lives in `std/core` |
 
 ## 17.4 What remains uncertain, and why it does not block starting
 

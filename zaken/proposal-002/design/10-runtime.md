@@ -9,7 +9,7 @@ semantics it commits to are fixed: no colour, structured `scope`, typed and
 level-triggered cancellation, `local` instead of `Send`/`Sync`. This document
 specifies the **first runtime** that implements those semantics: stackful
 tasks on an M:N work-stealing scheduler, written in Zaken in `std/task`, over
-four compiler intrinsics. It also fixes the **pre-decided fallback**, so that
+a handful of compiler intrinsics. It also fixes the **pre-decided fallback**, so that
 an abandonment at M1 changes no program.
 
 ## 1. Purpose and scope
@@ -46,17 +46,17 @@ The runtime owns:
 | --- | --- |
 | `std/task/rt/sched.zk`, `slot.zk`, `worker.zk` | Slots, workers, run queues, stealing, idle protocol |
 | `std/task/rt/stack.zk`, `stack_windows.zk`, `stack_posix.zk` | Reservation, commit, guards, pools, overflow handlers |
-| `std/task/rt/context_x86_64.zk`, `context_aarch64.zk`, `teb_windows.zk` | Initial frame images; TEB maintenance on Windows |
+| `std/task/rt/context.zk` | Contexts for `StackStart`/`StackSwitch`; Windows TEB values for new stacks |
 | `std/task/rt/park.zk` | `Waiter`, `Park`, `Wake` |
 | `std/task/rt/poll_iocp.zk`, `poll_epoll.zk`, `poll_kqueue.zk`, (M6) `poll_uring.zk` | Per-slot pollers |
 | `std/task/rt/timer.zk` | Hierarchical timer wheel per slot |
 | `std/task/rt/blocking.zk`, `monitor.zk` | Blocking pool; blocked-worker monitor |
-| `std/task/rt/entry.zk` | `RunMain` (lang item L18), start-up, shutdown |
-| `std/task/scope.zk` | `Scope` (lang item L16), `Task[T, E]`, failure claim |
-| `std/task/cancel.zk` | `MaskAdjust` (lang item L17), `Check`, `Shield`, `Within` |
+| `std/task/rt/entry.zk` | `Start` (lang item L20), start-up, shutdown |
+| `std/task/scope.zk` | `Scope` (lang item L18), `Task[T, E]`, failure claim |
+| `std/task/cancel.zk` | `CancelMask` (lang item L19), `Check`, `Shield`, `Within` |
 | `std/task/local.zk`, `pin.zk` | Task-local storage; `PinToThread` |
 
-The intrinsics I20–I23 ([12-std](12-std.md) §3.3) are lowered by CG
+The intrinsics I19–I21 ([12-std](12-std.md) §3.3) are lowered by CG
 ([09-codegen](09-codegen.md)); their contracts are fixed here. The MIR shape of
 `scope` and `spawn` is owned by [05-mir](05-mir.md), and the scope borrow
 region and `Shareable` checks by [06-borrowck](06-borrowck.md) and
@@ -103,8 +103,13 @@ export struct Local[T: Owned] {                              // task-local stora
     export func Set(self, take v: T)
     export func Remove(self): ?T
 }
-@lang(.CancelMask) export func MaskAdjust(delta: int)        // emitted by drop elaboration only
-@lang(.MainEntry) export func RunMain[E: Error](main: (args: []str, in alloc) => int fails E): int
+@lang(.CancelMask) export struct CancelMask {               // brackets emitted around cleanup runs only (C7)
+    export func Enter()
+    export func Exit()
+}
+export enum EntryKind { Main
+    Test }
+@lang(.RuntimeStart) export func Start[E: Error](kind: EntryKind, name: str, body: (args: []str, in alloc) => int fails E): int
 ```
 
 `Mutex`, `RwLock`, `Channel`, `Select` and `WaitGroup` are public Std types
@@ -139,18 +144,19 @@ export func RegisterIo(handle: os.RawHandle): IoBinding     // binds to the curr
 
 | Contract | Compiler side (owner) | Runtime side | Checked by |
 | --- | --- | --- | --- |
-| **C1 Context switch** | CG emits I22 `ContextSwitch(from, to)` per target: save the callee-saved set of §7.4 and SP into `*from`, restore from `*to`, return into `to`'s saved PC | Std writes the initial frame image of §7.4 for a new task | `runtime/context` corpus family; a per-target image test |
-| **C2 Thread slot** | CG emits two native TLS words per OS thread: the worker pointer (I23 LoadWorker/StoreWorker) and the FFI counter (I23 FfiCounter) | Each worker stores its `Worker` address at start; the monitor reads registered counter addresses | `runtime/ffi-monitor` cases |
-| **C3 FFI bracket** | Around every `extern` call, CG increments the calling thread's FFI counter with a release store before the call and after it (odd = inside a foreign call) | The monitor hands a slot away when the counter stays odd across two ticks while the slot has work (§7.9) | as C2 |
-| **C4 Error capture** | For `captures errno` / `captures LastError`, CG reads `errno` (`__errno_location`, `__error`) or the TEB's `LastErrorValue` immediately after the call, before any other call, into a hidden local of the caller | Tasks migrate only at park points (INV-RT-1), so the read happens on the calling thread | `ffi/errno` cases that clobber errno between two extern calls |
-| **C5 Stack probes** | Every function whose frame may exceed 4 KiB touches each page in order (inline probes; `__chkstk` on Windows); C code compiled by `build.CompileC` gets `-fstack-clash-protection` | Guard zone ≥ 64 KiB below every stack (§7.3) | `runtime/stack` overflow cases with 100 KiB frames |
-| **C6 Scope lowering** | MIR lowers `scope`, `spawn` and scope handles to the call sequence of §7.12, with a compiler-typed first-failure local | `Scope` (L16) methods implement claim, cancel and join | `concurrency/` corpus family; lattice TEST-L4 and TEST-L5 |
-| **C7 Drop masking** | Drop elaboration emits `MaskAdjust(+1)` before and `MaskAdjust(-1)` after each drop or `defer` sequence that calls user code (L17), on every exit | `MaskAdjust` updates the task's `maskDepth`; `CancelPending` reads it | lattice TEST-L5 (drop that locks a `Mutex` while cancelled) |
-| **C8 Entry** | CG emits the platform entry (`main`, `wmain`) that calls `RunMain[E](Main)` (L18); in test builds `Main` is the driver-generated `.zaken/gen/testmain.zk` | `RunMain` starts the runtime, runs `Main` as the first task on the process's main thread, prints a failure, returns the exit code (05 §5.11) | `runtime/entry` cases for exit codes 0, 1, `ExitCode`, 101 |
+| **C1 Context switch** | I19 `StackStart(ctx, stackTop, entry, arg)` writes a new task's initial context; I20 `StackSwitch(from, to)` saves the callee-saved set of §7.4, the stack pointer and, on Windows, the TEB's `StackBase`, `StackLimit` and `DeallocationStack` into `*from` and restores them from `*to`. Both are shipped assembly routines ([09-codegen](09-codegen.md) §7.8) | Std passes the stack top, the generic entry `rt.TaskMain` and the `*TaskRecord` | `runtime/context` corpus family; a per-target context test |
+| **C2 Thread slot** | I21 `ThreadSlot` accesses three native TLS words per OS thread in the runtime object: the worker pointer (`GetWorker`/`SetWorker`), the FFI counter (`FfiCounter` returns its address) and the trace-ring pointer (`GetTraceRing`/`SetTraceRing`) | Each worker stores its `Worker` address at start and registers its counter address; the scheduler sets the trace-ring word to the running task's ring on every switch | `runtime/ffi-monitor` and `runtime/trace` cases |
+| **C3 FFI bracket** | Around every `extern` call, CG increments the calling thread's FFI counter with a release store before the call and after it (odd = inside a foreign call) | The monitor hands a slot away when the counter stays odd across two ticks while the slot has work (§7.9) | as C2; see open item O-4 |
+| **C4 Error capture** | For `captures errno` / `captures LastError`, CG reads `errno` (`__errno_location`, `__error`, `_errno`) or `GetLastError()` immediately after the call, in the same machine basic block (INV-MIR-11, INV-CG-9) | Tasks migrate only at park points (INV-RT-1), so the read happens on the calling thread | `ffi/errno` cases that clobber `errno` between two extern calls |
+| **C5 Stack probes** | Every function whose frame exceeds the target's probe interval (4 KiB) probes each page in order (inline probes; `__chkstk` on Windows); C code compiled by `build.CompileC` gets `-fstack-clash-protection` | Guard zone ≥ 64 KiB below every stack (§7.3); the runtime checks at start-up that the zone is at least the probe interval, read as the compile-time target constant `build.Target.StackProbeInterval()` | `runtime/stack` overflow cases with 100 KiB frames |
+| **C6 Scope lowering** | MIR lowers `scope`, `spawn` and scope handles as in [05-mir](05-mir.md) §7.9 (`Scope.Enter`; `Spawn`/`SpawnOwned` catalog operations; `Scope.Join` on the normal exit; the cancelling `Drop` of the scope state on every other exit, before the scope's own locals), plus the first-failure slot of §7.12 | `Scope` (L18) implements enter, spawn, claim, cancel and join | `concurrency/` corpus family; lattice TEST-L4 and TEST-L5; see open item O-5 |
+| **C7 Drop masking** | Every cleanup run that still contains a drop or `defer` after elaboration is bracketed by `CancelMask.Enter()`/`CancelMask.Exit()` (L19; INV-ANL-4) | `Enter`/`Exit` adjust the task's `maskDepth`; `CancelPending` reads it | lattice TEST-L5 (a drop that locks a `Mutex` while cancelled) |
+| **C8 Entry** | CG emits the platform entry (`main`, `wmain`) that calls `task.Start(.Main, "main", Main)` (L20). Each `test` block becomes a thunk calling `task.Start(.Test, name, body)`, listed in the CG data symbol `zaken_test_table`; the test binary's `Main` is the driver-generated `.zaken/gen/testmain.zk` | `Start` starts the runtime (once), runs the body as the first task on the process's main thread, prints a failure, returns the exit code (05 §5.11) | `runtime/entry` cases for exit codes 0, 1, `ExitCode`, 101 |
+| **C9 Error-return traces** | In debug and test builds, each `fail` and propagating `try` (05-mir `TraceRecord`) stores its return address into the ring addressed by the trace-ring word: load the word, store at the ring's cursor, advance the cursor modulo 32 | The ring lives in the `TaskHeader` (05 §5.10); `Start` prints it when a failure leaves `Main`. Under `--runtime none`, the freestanding `Start` points the word at one static ring before calling the body, so a debug freestanding build never writes through null | `runtime/trace` cases, including a freestanding one |
 
 **Facts:** the runtime produces no compiler fact and reads none. Task
-crossing (`Shareable`, the scope region) is checked statically by ANL and BCK
-before any of this code runs.
+crossing (`Shareable`) and the scope region are checked statically by ANL and
+BCK before any of this code runs.
 
 ## 4. Data structures
 
@@ -164,9 +170,9 @@ export struct TaskHeader {                       // at the top of the task's sta
     stack: StackRegion
     context: Context                             // saved SP (and Windows TEB values)
     scopes: ?*ScopeState                         // innermost open scope of this task (a stack through `outer`)
+    traceRing: TraceRing                         // error-return trace (05 §5.10): 32 return addresses and a cursor (C9)
     record: *TaskRecord
     locals: ?*LocalTable                         // task-local storage, allocated on first Set
-    traceRing: [32]usize                         // error-return trace (05 §5.10), debug and test builds
 }
 export struct TaskRecord {                       // runtime slab; lives until its scope ends
     header: *TaskHeader
@@ -178,7 +184,7 @@ export struct TaskRecord {                       // runtime slab; lives until it
     argsBlock: RawSlot                           // the moved argument tuple
     entry: *u8                                   // compiler-generated thunk
 }
-export struct ScopeState {                       // L16 `Scope`; lives in the parent's frame
+export struct ScopeState {                       // L18 `Scope`; lives in the parent's frame
     owner: *TaskHeader
     outer: ?*ScopeState
     live: AtomicValue[u32]                       // unfinished children
@@ -203,7 +209,7 @@ export struct Worker {                           // one per OS thread running ta
     parkFutex: AtomicValue[u32]
     role: WorkerRole                             // Active, Spare, Pinned, Blocking
 }
-export struct Scheduler {                        // one per process, created by RunMain
+export struct Scheduler {                        // one per process, created by Start
     slots: []Slot
     injector: MpmcQueue[*TaskHeader]
     searching: AtomicValue[u32]                  // workers looking for work (anti-thundering-herd)
@@ -234,7 +240,7 @@ result can be read after the child's stack has been pooled.
 | INV-RT-9 | The first failure of a scope is claimed exactly once; later failures are counted and dropped | `concurrency/first-failure` cases with many failing children |
 | INV-RT-10 | Park, wake, mutex and channel fast paths allocate nothing | The leak-checking allocator's count over the runtime microbenchmarks |
 | INV-RT-11 | With `--runtime single --sched-seed s`, a program's interleaving is a function of `s` | Double-run test on the `concurrency/` corpus |
-| INV-RT-12 | When `Main` returns, exactly one task (Main's) exists; the runtime never tears down a live task | Assertion in `RunMain`; `runtime/entry` cases |
+| INV-RT-12 | When `Main` returns, exactly one task (Main's) exists; the runtime never tears down a live task | Assertion in `Start`; `runtime/entry` cases |
 | INV-RT-13 | A wake is never lost: a `Wake` racing with `Park` either prevents the park or resumes the task | Seeded stress over `Park`/`Wake` pairs (10⁸ iterations at milestone exits) |
 
 ## 6. Requirements
@@ -244,7 +250,7 @@ All budgets are targets. "Gate" names the milestone whose exit requires it.
 | ID | Requirement | Measure | Gate |
 | --- | --- | --- | --- |
 | REQ-RT-1 | **Idle task ≤ 16 KiB committed** | Commit charge (Windows) or resident set (Linux, macOS) of 100K tasks parked in `Channel.Recv`, minus the baseline, divided by 100K. Expected about 8 KiB on 4 KiB-page targets; one 16 KiB page on macOS arm64 | M1 (prototype), M4 (Zaken runtime) |
-| REQ-RT-2 | **Switch ≤ 1 µs** (the abandonment criterion), target ≤ 100 ns | The switch is defined as: task A parks on a waiter, the worker selects task B from its own run queue, and B resumes. Measured as the per-round-trip time of two tasks ping-ponging over a channel on one worker, divided by two. The raw I22 switch alone is reported separately (target ≤ 20 ns on x86-64 SysV, ≤ 40 ns on Windows x64 with the TEB update) | M1, M4 |
+| REQ-RT-2 | **Switch ≤ 1 µs** (the abandonment criterion), target ≤ 100 ns | The switch is defined as: task A parks on a waiter, the worker selects task B from its own run queue, and B resumes. Measured as the per-round-trip time of two tasks ping-ponging over a channel on one worker, divided by two. The raw `StackSwitch` alone is reported separately (target ≤ 20 ns on x86-64 SysV, ≤ 40 ns on Windows x64 with the TEB update) | M1, M4 |
 | REQ-RT-3 | Cross-worker wake latency ≤ 10 µs p99 on an idle machine | Ping-pong between tasks pinned to two slots | M4 (reported), M6 (gated) |
 | REQ-RT-4 | **100K tasks on a 16 GB machine** | A 100,000-connection accept-and-echo server on Windows and Linux, each connection one task, total commit ≤ 2 GB, no failure | M1 (prototype), M5 (Zaken runtime with `net`) |
 | REQ-RT-5 | Foreign-call overhead ≤ 5 ns per call (C3 bracket); a blocked foreign call loses its slot within 100 µs | Microbenchmark of an empty `extern` call; a `sleep(1)` foreign call with queued work measures the handoff delay | M1, M4 |
@@ -254,7 +260,7 @@ All budgets are targets. "Gate" names the milestone whose exit requires it.
 | REQ-RT-9 | Pollers give the same observable behaviour on IOCP, epoll and kqueue for TCP, UDP, pipes and files | The `net/` and `fs/` families pass on all hosts | M5 |
 | REQ-RT-10 | `--runtime none` binaries contain no scheduler code | Symbol check on a freestanding hello-world | M4 |
 | REQ-RT-11 | `--runtime single` runs every `concurrency/` case with one worker and no stealing | Corpus run | M4 |
-| REQ-RT-12 | Process start of `RunMain` to the first instruction of `Main` ≤ 1 ms | Measurement on the three hosts | M4 |
+| REQ-RT-12 | Process start of `Start` to the first instruction of `Main` ≤ 1 ms | Measurement on the three hosts | M4 |
 
 ## 7. Algorithms
 
@@ -324,22 +330,25 @@ Notified`, in which case the parking task does not sleep (INV-RT-13).
   state and are slower; they are the M1 fallback for Windows if TEB maintenance
   proves unreliable, DEL-RT-M1-3).
 
-### 7.4 Context switch and initial frame images
+### 7.4 Context switch and initial contexts
 
-I22 saves only callee-saved state, because the switch is an ordinary call from
-the compiler's point of view (everything caller-saved is already spilled).
+I20 `StackSwitch` saves only callee-saved state, because the switch is an
+ordinary call from the compiler's point of view (everything caller-saved is
+already spilled). I19 `StackStart` writes the context a new task starts from.
+Both are shipped assembly routines ([09-codegen](09-codegen.md) §7.8); this
+table is the contract they implement.
 
-| Target ABI | Saved by I22 | Initial frame image written by Std for a new task |
+| Target ABI | Saved and restored by `StackSwitch` | Initial context written by `StackStart` |
 | --- | --- | --- |
-| x86-64 SysV (Linux, macOS x86-64 not supported) | `rbx rbp r12 r13 r14 r15`, `rsp`, MXCSR, x87 control word | Top of usable stack, 16-byte aligned: return address = CG's `zaken_task_trampoline`; `r12` = `*TaskRecord`; `r13` = address of `rt.TaskMain`; other slots zero |
-| x86-64 Windows | `rbx rbp rdi rsi r12–r15`, `xmm6–xmm15`, `rsp`, MXCSR, x87 control word | As SysV plus 32 bytes of shadow space; Std's switch wrapper writes the TEB's `StackBase`, `StackLimit` and `DeallocationStack` for the target task immediately before I22 |
-| AArch64 (Linux, macOS) | `x19–x28`, `x29`, `x30`, `sp`, `d8–d15`; `x18` untouched on macOS | `x30` = trampoline; `x19` = `*TaskRecord`; `x20` = `rt.TaskMain`; `sp` 16-byte aligned |
+| x86-64 SysV (Linux) | `rbx rbp r12 r13 r14 r15`, `rsp`, MXCSR, x87 control word | Stack top 16-byte aligned; resume address = the routine's start trampoline; `r12` = `arg` (the `*TaskRecord`); `r13` = `entry` (`rt.TaskMain`); other slots zero |
+| x86-64 Windows | `rbx rbp rdi rsi r12–r15`, `xmm6–xmm15`, `rsp`, MXCSR, x87 control word, and the TEB's `StackBase`, `StackLimit`, `DeallocationStack` | As SysV plus 32 bytes of shadow space; the TEB values describe the new stack's reservation and committed top |
+| AArch64 (Linux, macOS) | `x19–x28`, `x29`, `x30`, `sp`, `d8–d15`; `x18` untouched on macOS | Resume address = trampoline; `x19` = `arg`; `x20` = `entry`; `sp` 16-byte aligned |
 
-The trampoline is generic CG code: it moves the record pointer into the first
-argument register, calls the function pointer, and traps if that returns. It
-names no Std item. The `TaskMain` address comes from Std itself, so the
-compiler still knows only I22's register set. A per-target test builds an
-image, switches into it, and checks the argument and the alignment.
+The trampoline moves `arg` into the first argument register, calls `entry`,
+and traps if that returns. It names no Std item: `entry` comes from Std. A
+per-target test starts a context, switches into it, and checks the argument,
+the alignment and, on Windows, that a guard-page fault in the new task grows
+its stack.
 
 ### 7.5 Waiters, mutexes, channels
 
@@ -401,7 +410,7 @@ All blocking Std types use intrusive `Waiter` nodes in the waiting task's frame
 
    `CancelPending()` is `cancelled and maskDepth == 0`. A cancellable `Park`
    returns `Cancelled` at once if it is pending.
-3. **`Shield(f)`** is `MaskAdjust(+1)`, `f()`, `MaskAdjust(-1)` on every exit.
+3. **`Shield(f)`** is `CancelMask.Enter()`, `f()`, `CancelMask.Exit()` on every exit.
 4. **Masking during drops** (contract C7). `maskDepth` is task-private, so the
    mask costs one load of the current task and one non-atomic add. Drops and
    `defer`s that block (a `Mutex.Lock` in a `Drop`, a channel send that returns
@@ -479,50 +488,63 @@ inherited contexts (hidden data flow; the parent passes values explicitly).
 
 ### 7.12 Lowering contract of `scope`, `spawn`, `Wait` (C6)
 
-For `let v = try scope { body }` with spawn sites whose callees fail with
-`E1 … En`, the compiler computes the scope's error set `Es = Ebody | E1 | … | En`
-(07 §7.4) and lowers:
+The MIR shape is [05-mir](05-mir.md) §7.9: `_s = Scope.Enter()`; spawns are
+`Spawn`/`SpawnOwned` catalog operations; the normal exit calls
+`Scope.Join(take _s)`; every other exit drops `_s`, and `Scope`'s `Drop`
+cancels and joins; both come before the drops of the scope's own locals
+(SCOPE-ORDER, INV-MIR-10). The runtime adds one element to that shape: the
+**first-failure slot**, which makes the scope fail with the *first* failure
+(07 §7.4) rather than with whichever error the body happens to propagate.
+
+For `let v = try scope { body }` whose spawn sites fail with `E1 … En`, S4
+computes `Es = Ebody | E1 | … | En` (07 §7.4), and lowering adds:
 
 ```
-// pseudo-MIR; the exact MIR forms are owned by 05-mir
-__scope: task.Scope = task.Scope.Enter()          // ScopeState in the parent's frame; links into the task's scope stack
-__failure: ?Es = none                             // compiler-typed first-failure local, in the parent's frame
-<body, with every failure edge e going to FAIL(e)>
-on normal end:   __scope.Join()                   // masked, uncancellable; INV-RT-5
-                 if __failure is .Some(e) { DROP-AND-EXIT(fail e) }
-                 DROP-AND-EXIT(value)
-FAIL(e):         if __scope.ClaimFailure() { __failure = widen(e) } else { drop e; __scope.CountLateFailure() }
-                 __scope.CancelChildren()
-                 __scope.Join()
-                 DROP-AND-EXIT(fail take __failure!)
-DROP-AND-EXIT:   drop un-waited task results in reverse spawn order (masked), then the block's own locals (masked), then leave
+// pseudo-MIR over 05-mir §7.9
+_s:  task.Scope = Scope.Enter()            // ScopeState in the parent's frame; linked into the task's scope stack
+_ff: ?Es = none                            // compiler-typed first-failure slot, in the parent's frame
+<body>
+normal end:      Scope.Join(take _s)       // masked; waits for every child
+                 if _ff is .Some(e) { fail e }   // a child failed first; drops of the scope's locals follow
+                 value
+failure edge e leaving the Task scope (body failure, including a Cancelled caused by a child's failure):
+                 if Scope.ClaimFailure(_s) { _ff = widen(e) } else { drop e; Scope.CountLateFailure(_s) }
+                 Drop(_s)                  // cancels the children, joins them (masked)
+                 drops of the scope's locals, then: fail take _ff!
+return / break edges leaving the Task scope:
+                 Drop(_s)                  // cancels and joins; the scope's value is not produced
 ```
 
-For `spawn F(a1, …, ak)` inside that scope:
-1. The arguments are evaluated in the parent and moved into a tuple
-   `A = (A1, …, Ak)`. View arguments are copied as views; BCK has already
-   checked them against the scope region.
-2. The compiler emits a thunk `__spawn_j(rec: *TaskRecord)`, which takes `A`
-   from `rec.argsBlock` and calls `attempt F(args…)`. It stores `.Ok(v)` in
-   `rec.slot`. For `.Err(e)` it calls `ClaimFailure()`: if the claim succeeds,
-   it writes `widen(e)` into the parent's `__failure` through a pointer stored
-   in the record and marks the outcome `ErrorClaimed`; otherwise it stores `e`
-   in `rec.slot` and counts a late failure. The exception is a cancellation case
-   (an `@cancellation` case, known statically) in a child that was explicitly
-   cancelled with `Task.Cancel()`: it never claims and stays in the record
-   (07 §7.4). The thunk is compiler-generated glue below the borrow checker; its
-   single unsynchronized write to `__failure` is ordered by the claim CAS, and
+For `spawn F(a1, …, ak)`:
+1. The arguments are evaluated in the parent by their declared modes into an
+   environment tuple (05 §7.9). BCK has checked the borrowed ones against the
+   scope region.
+2. The compiler emits a thunk `__spawn_j(rec: *TaskRecord)`. It takes the
+   environment from `rec.argsBlock` and calls `attempt F(args…)`.
+   - `.Ok(v)` is stored in `rec.slot`.
+   - For `.Err(e)`, it calls `Scope.ClaimFailure`. If the claim wins, it writes
+     `widen(e)` into the parent's `_ff` through a pointer stored in the record,
+     marks the outcome `ErrorClaimed`, and cancels the siblings and the
+     parent's body (level-triggered, so the body's next blocking call fails and
+     takes the failure edge above). Otherwise it stores `e` in `rec.slot` and
+     counts a late failure.
+   - A cancellation case (an `@cancellation` case, `TypeProps.cancel_case`,
+     D-59) from a child that was explicitly cancelled with `Task.Cancel()`
+     never claims and stays in the record (07 §7.4).
+
+   The thunk is compiler-generated glue below the borrow checker; its single
+   unsynchronized write to `_ff` is ordered by the claim's compare-and-swap, and
    the oracle runs it (TEST-O1).
-3. The call is `__scope.Spawn[A, T, E](take args, __spawn_j, &__failure)`. This
-   is a thin generic shell over a non-generic `SpawnRaw(size and alignment of
-   the record's slots, entry, options)`, which returns `Task[T, E]`.
+3. The `Spawn` operation calls `Scope.Spawn[A, T, E](_s, take env, __spawn_j, &_ff)`,
+   a thin generic shell over a non-generic `SpawnRaw` (sizes and alignments of
+   the record's slots, entry, options), which returns `Task[T, E]`.
 
 `Task.Wait(take self)` parks until the child is done, then moves the value out
 of the slot, fails with `E` from the slot, or fails with `Cancelled` when the
 error was claimed by the scope or the child never started. A scope handle
-(`scope s { … }`) gives `s` as a view of `__scope`; `s.Spawn(f)` follows step 3
-with a `take () => void` lambda that fails with `Never`, so no failure path
-exists.
+(`scope s { … }`) gives `s` as a view of `_s`; `s.Spawn(f)` is `SpawnOwned`
+with a `take () => void` lambda that fails with `Never`, so it has no failure
+path.
 
 ### 7.13 Modes
 
@@ -531,7 +553,7 @@ exists.
 | Multi-thread (default) | — | §7.1 | yes | parks the task |
 | Single-thread | `--runtime single` | one slot, one worker, no stealing, no monitor handoff (foreign calls simply block) | yes | parks the task |
 | Seeded | `--runtime single --sched-seed s` (tests) | as single, with seeded selection and injected yields at park points | yes | parks the task |
-| Freestanding | `--runtime none` | none; L16 and L17 absent | rejected with a diagnostic | calls the platform directly |
+| Freestanding | `--runtime none` | none; L18 and L19 absent | rejected with a diagnostic | calls the platform directly |
 
 ### 7.14 The M1 prototype and its abandonment criteria
 
@@ -595,12 +617,12 @@ carry forward.
 | DEL-RT-M1-2 | M1 | Measurements against REQ-RT-1, -2, -4, -5 | One summary line per requirement in the decision log; raw data in the evidence store |
 | DEL-RT-M1-3 | M1 | Windows guard verification: deep recursion in a task aborts cleanly; growth across 1,000 pages; growth after stack reuse from the pool; overflow inside a foreign call; vectored and SEH handlers present; TEB approach, and the fiber fallback if needed | Every case passes or the criterion 3 failure is recorded |
 | DEL-RT-M1-4 | M1 | The decision: stackful runtime, or fallback F1 | A one-line ruling in the decision log; this document amended if F1 |
-| DEL-RT-M1-5 | M1 | Contracts C1–C8 frozen, signed off by MIR, ANL and CG | The table of §3.3 has no open cell |
+| DEL-RT-M1-5 | M1 | Contracts C1–C9 frozen, signed off by MIR, ANL and CG | The table of §3.3 has no open cell |
 | DEL-RT-M2-1 | M2 | The reference semantics of `scope`, `spawn`, `Wait`, `Cancel`, `Shield`, `Within` and masking, as executable rules for the interpreter's seeded task model (INT) | `concurrency/` corpus green under `run --interp` with three seeds |
 | DEL-RT-M3-1 | M3 | Cancellation and masking verified on real MIR by lattice family TEST-L5 under the oracle | Zero oracle violations; expected verdicts met |
 | DEL-RT-M3-2 | M3 | First-failure, late-failure and explicit-cancel semantics cases | INV-RT-9 cases green under the interpreter |
-| DEL-RT-M4-1 | M4 | The runtime in Zaken on Windows x64 and Linux x86-64: scheduler, stacks and guards, I22/I23 with CG, parking, `Mutex`, blocking pool, monitor, IOCP and epoll for pipes, console and files, internal timers | `runtime/` and `concurrency/` families green natively and under `--runtime single` |
-| DEL-RT-M4-2 | M4 | Native lowering contracts C1–C8 live | Interpreter and native outputs agree on `concurrency/` |
+| DEL-RT-M4-1 | M4 | The runtime in Zaken on Windows x64 and Linux x86-64: scheduler, stacks and guards, I19–I21 with CG, parking, `Mutex`, blocking pool, monitor, IOCP and epoll for pipes, console and files, internal timers | `runtime/` and `concurrency/` families green natively and under `--runtime single` |
+| DEL-RT-M4-2 | M4 | Native lowering contracts C1–C9 live | Interpreter and native outputs agree on `concurrency/` |
 | DEL-RT-M4-3 | M4 | Freestanding and single-thread modes | REQ-RT-10, REQ-RT-11 |
 | DEL-RT-M4-4 | M4 | Budgets on the Zaken runtime | REQ-RT-1, -2, -5, -6, -12 met (gate); REQ-RT-3, -8 reported |
 | DEL-RT-M5-1 | M5 | Network I/O on all pollers (TCP, UDP, accept, connect) and kqueue on macOS; Linux aarch64 and macOS aarch64 stacks and switch | REQ-RT-9; flagship 2 serves 10K connections |
@@ -643,7 +665,7 @@ carry forward.
 5. Is the park/wake protocol free of lost wakeups (INV-RT-13)? Is there a seeded
    stress case for the new interleaving?
 6. Do fast paths allocate (INV-RT-10)?
-7. Does the change alter contracts C1–C8? Then it is an amendment, signed off by
+7. Does the change alter contracts C1–C9? Then it is an amendment, signed off by
    MIR, ANL and CG.
 8. Are per-target differences (page size, TEB, `x18`) handled on all three
    hosts?
@@ -653,6 +675,8 @@ carry forward.
 
 | ID | Item | Decision needed |
 | --- | --- | --- |
-| O-1 | **Fallback wording.** 07 §7.11 says the fallback is "threads plus a stackless lowering, and that compiler cost is re-planned". The W5 assignment fixes "an OS-thread-per-task runtime with identical semantics". This design makes F1 (thread per task) the pre-decided fallback and F2 (stackless lowering) a later optimization | Owner confirms; 07 §7.11 is updated to the two stages |
+| O-1 | **Fallback wording.** Decision D-Q4 fixes the fallback as "an OS-thread-per-task runtime with identical semantics", which this design implements as F1. 07 §7.11 still says "threads plus a stackless lowering, and that compiler cost is re-planned" | 07 §7.11 is updated to D-Q4's wording, with the stackless lowering as the later optimization F2 |
 | O-2 | **`Within` without a child task.** 07 §7.3 describes `Within` as cancelling and joining a child. This design implements it as a deadline cancel scope on the current task (no task, no stack, `f` may borrow freely). The observable results (value, `none`, error set, level-triggering inside `f`) are the same | Owner confirms that 07's wording describes semantics, not mechanism |
-| O-3 | **Stack-probe "metadata".** 00 §2 lists "stack-probe metadata" among the intrinsics. In this design it is contract C5, a CG obligation with no Std-callable identity | 00 §2 wording amended to "stack probes (a codegen contract)" |
+| O-3 | **Stack-probe "metadata".** 00 §2 lists "stack-probe metadata" among the intrinsics, and 05 §4.8.4 has a `StackProbeInterval` intrinsic. In this design probes are contract C5 and the interval is a compile-time target constant read through `MetaQuery` ([12-std](12-std.md) §3.3) | 00 §2 wording amended to "stack probes (a codegen contract)"; 05 row 22 removed |
+| O-4 | **Who marks foreign calls.** [09-codegen](09-codegen.md) §7.11 says the "in FFI" marker is a store Std performs in its own wrappers. Then user `extern` calls (in packages allowed by `[unsafe] allow`) would never be seen by the monitor, against 07 §7.7, which promises handoff for any foreign call that blocks. This design makes the bracket a CG obligation on every extern call (C3), at about one store before and after | CG amends §7.11 to contract C3 |
+| O-5 | **First failure versus the propagated error.** [05-mir](05-mir.md) §7.9 propagates the body's own error on a failure exit of a task scope. When a child fails first, the body is cancelled and its error is a `Cancelled` case, so the scope would fail with `Cancelled` instead of the child's error, against 07 §7.4. §7.12 adds the first-failure slot `_ff` and routes failure exits through it | MIR amends §7.9 with the `_ff` slot and the claim on failure edges |

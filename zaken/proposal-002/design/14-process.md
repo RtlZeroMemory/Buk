@@ -132,7 +132,7 @@ Every exit also requires the **standing exit checks**:
 
 | Milestone | Entry | Exit (beyond the standing checks) |
 | --- | --- | --- |
-| **M0** | The owner has read the proposal | Decisions D1–D12 recorded (16 §16.1), including Q3; implementation language Rust (owner decision of 26 October 2026), with the loop budgets measured on a 50K-line synthetic crate (`cargo check` ≤ 3 s after a one-file edit; one crate's tests ≤ 15 s), or a written response; census spikes 2 (Q2) and 3 (Q26) reported; the workspace of 00 §2 builds; `zaken dev check` enforces the budgets; the corpus runner and benchmark skeleton run |
+| **M0** | The owner has approved the proposal, which ratifies the decision record ([../17-open-questions.md](../17-open-questions.md)) | Decisions D1–D12 (16 §16.1) and D-Q1–D-64 entered in the decision log; implementation language Rust (D-Q5), with its loop budgets measured on a 50K-line synthetic crate (`cargo check` ≤ 3 s after a one-file edit; one crate's tests ≤ 15 s), or a written response; the workspace of 00 §2 builds; `zaken dev check` enforces the budgets; the corpus runner and benchmark skeleton run |
 | **M1** | M0 exit | The Zaken-0 rule table frozen at ≤ 30 rules (review-notes, "Rule budget"); zero unsound acceptances across the generated lattice under the toy oracle; H1–H23 meet their designed verdicts or the design is amended in writing; the runtime prototype meets the criteria of [10-runtime](10-runtime.md) §7.14, or fallback F1 is chosen and recorded |
 | **M2** | M1 exit (parser and formatter may already be in progress) | Corpus ≥ 500; E0–E3 gated; AF-C1–AF-C3 harness green; the reference ≤ 35K tokens; `zaken run --interp` runs the corpus |
 | **M3** | M2 exit | Zero unsound acceptances under the oracle on real MIR; corpus ≥ 1,000; **T1, T2, T3 met** on generated 100K-line programs; E0–E6 (and their b/c variants, E10, locality) gated; zero unmodeled cells in lattices L1–L3 |
@@ -153,13 +153,13 @@ subsystem delivers nothing at that milestone beyond maintenance.
 | **DRV** | Workspace, `zaken_base` (IDs, arenas, interner, BLAKE3, pool, counters), CLI skeleton; loop budgets measured | — | Query engine with per-item read-set keys, persisted cache, `zaken check`, `run --interp`, `--timings` | Per-function parallelism tuned to T1–T3; early cutoff at every level | `zaken build`, object cache, relink path, path dependencies, lock file | Build program runner, `CImport`, `expand`, options and lazy dependencies; T6, T9 | Daemon with one shared graph; LSP and MCP hosting; T10–T13, T15 | Registry client, checksum log, reproducible builds audited |
 | **SYN** | Keyword and token tables under budget | Lexer, parser, lossless tree, formatter (may start here) | Full grammar, error recovery, foreign-idiom diagnostics and fixes | Parser throughput budget | — | — | Formatter in LSP; `zaken fix` integration | Edition-aware parsing and migrations (AF-D2) |
 | **RES** | `.zki` section format draft | — | Module index, resolution, signatures, type properties, coherence, `.zki` writer and reader | Read-set recording for conformances and aliases (E5–E6c) | Package graph; MVS on path dependencies | Splice registry keys (E13); signature fan-out (T9) | `zaken api diff` with witness programs | Edition policy in `.zki`; registry publication |
-| **TYP** | — | — | Body checker, local inference, generics checked once, the HIR specification, desugaring | Lambda capture and error-set inference inside bodies | — | Checking of generated code; `const if` per target (Q11) | Type and hover queries for tools | — |
-| **MIR** | — | `catalog.toml` format and the toy-IR rows | MIR structures, lowering, the generated catalog | Catalog complete for every language operation and the 24 intrinsics; monomorphization keyed build-wide | Instances placed by hash for partitions | — | Release MIR passes (tiny inlining, dead drops, copy simplification) | — |
-| **BCK** | First draft of the semantics table | Zaken-0 rule table frozen (≤ 30 rules); prototype checker on the toy IR; H1–H23 | Rule tables as data (`design/rules/views.toml`) | Loan analysis on real MIR; ownership diagnostics naming both operations | — | — | `loans-at` query | Mechanized Zaken-0 proof |
+| **TYP** | — | — | Body checker, local inference, generics checked once, the HIR specification, desugaring | Lambda capture and error-set inference inside bodies | — | Checking of generated code; `const if` per target (D-Q11) | Type and hover queries for tools | — |
+| **MIR** | — | `catalog.toml` format and the toy-IR rows | MIR structures, lowering, the generated catalog | Catalog complete for every language operation and the 25 intrinsics; monomorphization keyed build-wide | Instances placed by hash for partitions | — | Release MIR passes (tiny inlining, dead drops, copy simplification) | — |
+| **BCK** | First draft of the semantics table | Zaken-0 rule table frozen (≤ 30 rules); prototype checker on the toy IR; H1–H23 | Rule table as data (`rules.toml`) and the lattice expectations (`lattice/expect.toml`) | Loan analysis on real MIR; ownership diagnostics naming both operations | — | — | `loans-at` query | Mechanized Zaken-0 proof |
 | **ANL** | — | Error model, drops on every exit and `@must_finish` in the toy IR | Moves, initialization and drop elaboration on real MIR | Must-finish, `try` and error sets, cancellation (ZK0419), task crossing | Drop masking contract C7 live natively | — | `can-fail` query | — |
 | **INT** | — | Toy-IR reference interpreter as oracle | MIR interpreter, emulated heap, `run --interp`, minimal `const` | Checking (oracle) mode on real MIR; catalog conformance; seeded task model | Reflection and `quote` subset for the four basic derivers | Full reflection, `quote`, splices, derive drivers, build program, `embed` | — | — |
 | **CG** | — | — | — | ABI and the pure layout function (open item O-2 of [12-std](12-std.md)) | Cranelift, partitions, objects, linking, line tables, FFI, stack probes, intrinsic lowering; T4, T7, T8 | aarch64 Linux and macOS | LLVM release per partition; full DWARF/PDB; T5 | — |
-| **RT** | Runtime microbenchmark definitions | Prototype, measurements, Windows guard verification, decision, contracts C1–C8 | Reference semantics for the interpreter | Cancellation and first-failure semantics verified | Runtime in Zaken on Windows and Linux x86-64; modes; budgets | Network I/O, timers, pinning, task-local storage, aarch64; 100K tasks | io_uring decision; latency and scaling gates; stress suite | API freeze |
+| **RT** | Runtime microbenchmark definitions | Prototype, measurements, Windows guard verification, decision, contracts C1–C9 | Reference semantics for the interpreter | Cancellation and first-failure semantics verified | Runtime in Zaken on Windows and Linux x86-64; modes; budgets | Network I/O, timers, pinning, task-local storage, aarch64; 100K tasks | io_uring decision; latency and scaling gates; stress suite | API freeze |
 | **DIAG** | Diagnostic model, code registry, JSON schema v1, renderer | — | JSON contract, `explain` for every code, AF-C1–AF-C3 | Structured `facts` (AF-C4), cascade suppression (AF-C8) | — | Origin traces in generated code (AF-L5) | LSP code actions, MCP tools, SARIF mapping | Generated documentation and agent guide (AF-D1, AF-D3) |
 | **STD** | `std/BUDGET.toml`, naming lint data | Lang items in the toy IR | Std seed `core` on the interpreter | `mem`, `List`, `Map` on the provenance heap | Layer 1; precompiled Std (T14); flagship 1 | Layer 2; derive migration; flagship 2 | Layer 3; baseline gate; API review; flagship 3 | 1.0 freeze; extended packages out of tree |
 | **TEST** | Corpus runner, `zaken dev check`, benchmark skeleton | Lattice, reference model and judge on the toy IR | Corpus ≥ 500; fix-it harness; first fuzz targets; E0–E3 | Lattices L1–L5 on real MIR; corpus ≥ 1,000; E0–E6; T1–T3; seeds | Differential (interpreter and Cranelift); T4, T7, T8, T14; ZAB smoke | E7, E8, E11–E13; T6, T9; meta fuzzing | LLVM differential; T5, T10–T15; full ZAB; layer review | 1.0 suite budgets |
@@ -175,12 +175,12 @@ subsystem delivers nothing at that milestone beyond maintenance.
 | `zaken_sema::{check, hir, generics}` | [04-types-hir](04-types-hir.md) | 1 |
 | `zaken_mir::{mir, lower, mono}` | [05-mir](05-mir.md) | 1 |
 | `zaken_mir::catalog` (and `catalog.toml`) | [05-mir](05-mir.md) | **3** |
-| `zaken_mir::analysis::borrow`, `design/rules/views.toml` | [06-borrowck](06-borrowck.md) | **3** |
+| `zaken_mir::analysis::borrow`, `rules.toml`, `lattice/expect.toml` | [06-borrowck](06-borrowck.md) | **3** |
 | `zaken_mir::analysis::moves` (drops and drop elaboration) | [07-analyses](07-analyses.md) | **3** |
 | `zaken_mir::analysis::{musfinish, errors, tasks}` | [07-analyses](07-analyses.md) | 1 |
 | `zaken_interp::heap` (the provenance model) | [08-interp-meta](08-interp-meta.md) | **3** |
 | `zaken_interp` (rest) | [08-interp-meta](08-interp-meta.md) | 1 |
-| `zaken_codegen` (lowering of I22, I23 and contracts C1–C5: **3**; rest: 1) | [09-codegen](09-codegen.md) | 1 / **3** |
+| `zaken_codegen` (lowering of I19–I21 and contracts C1–C5, C9: **3**; rest: 1) | [09-codegen](09-codegen.md) | 1 / **3** |
 | `std/task` | [10-runtime](10-runtime.md) | **3** |
 | `zaken_diag`, `zaken_driver::{lsp, mcp, query}` | [11-diagnostics-tooling](11-diagnostics-tooling.md) | 1 |
 | `std/*` modules with `unsafe` blocks; `std/BUDGET.toml` | [12-std](12-std.md) | **3** |
@@ -198,7 +198,7 @@ touches (`review_floor`, §3.2). A coordinator may raise it, never lower it.
 240 characters, rationale linked, never inlined.
 
 ```
-| R-0042 | 2027-02-11 | Map iterates in insertion order with a per-process random seed | STD §7.2, Q16 | amendment !312 |
+| R-0042 | 2027-02-11 | Map iterates in insertion order with a per-process random seed | STD §7.2, D-Q16 | amendment !312 |
 ```
 
 **Defect ledger** (`process/defects.tsv`): one line per defect found after a
@@ -450,7 +450,8 @@ finding (11 §11.10 rule 6). Buk's context file quoted a 168K-line compiler
 - One row per ruling (§4.5), appended, never rewritten. A superseding ruling
   names the one it replaces.
 - The first rows record the owner's decisions D1–D12 (16 §16.1) and the
-  defaults of [../17-open-questions.md](../17-open-questions.md) as decisions.
+  decision record of [../17-open-questions.md](../17-open-questions.md)
+  (D-Q1–D-Q27, D-28 onward), one row each.
 - Rationale lives in the amendment that carried it or in the design section it
   cites, never in the log.
 - Routine coordinator rulings within a settled design are logged the same way,
@@ -489,7 +490,7 @@ finding (11 §11.10 rule 6). Buk's context file quoted a 168K-line compiler
 
 | ID | Milestone | Deliverable | Acceptance |
 | --- | --- | --- | --- |
-| DEL-PROC-M0-1 | M0 | `process/decisions.md` with D1–D12 and the Q defaults | One row per ruling; line check passes |
+| DEL-PROC-M0-1 | M0 | `process/decisions.md` with D1–D12 and the decision record of chapter 17 | One row per ruling; line check passes |
 | DEL-PROC-M0-2 | M0 | `zaken dev ids` (change-ID checker) and the `DesignIndex` parser | Rejects unknown, retired and wrong-milestone IDs in fixtures |
 | DEL-PROC-M0-3 | M0 | The evidence store writer and INV-PROC-6 check | A tracked log in a fixture fails the check |
 | DEL-PROC-M0-4 | M0 | The review report schema and summary trailer | Schema validation in `zaken dev check` |
@@ -525,5 +526,4 @@ finding (11 §11.10 rule 6). Buk's context file quoted a 168K-line compiler
 
 | ID | Item | Decision needed |
 | --- | --- | --- |
-| O-1 | **M0 versus the Phase 0 spike.** [../11-compiler.md](../11-compiler.md) §11.1 and [../16-roadmap.md](../16-roadmap.md) Phase 0 still describe a Rust-versus-Go spike, while 00 records Rust as an owner decision. This document keeps the spike's loop-budget measurements as an M0 exit check with a written response on a miss, not as a language choice | Owner confirms; 11 §11.1 and 16 Phase 0 are updated |
-| O-2 | **Milestone-exit run time.** 3 h ([13-testing](13-testing.md) REQ-TEST-4) is this design's figure | Owner accepts |
+| O-1 | **Milestone-exit run time.** 3 h ([13-testing](13-testing.md) REQ-TEST-4) is this design's figure | Owner accepts |

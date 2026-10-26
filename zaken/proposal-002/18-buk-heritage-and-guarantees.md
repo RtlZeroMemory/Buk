@@ -30,7 +30,7 @@ Buk repository.
 | --- | --- | --- | --- |
 | Look / Change / Take, with `change` and `take` visible at the call | ledger `lang.ownership-modes`; `language/ownership.md:14-19` | The three modes ([03](03-language.md) §3.5) | `take` on a Copy value just copies; argument passing depends only on the declared mode (04 §4.2) |
 | Receiver modes `self`, `change self`, `take self` | `grammar.md:75` | Same | — |
-| `take x with { … }`, the consuming product update | `grammar.md:224` | `take p with { … }`, desugared in HIR ([design/00](design/00-architecture.md) §4) | — |
+| `take x with { … }`, the consuming product update | `grammar.md:224` | `take p with { … }`, desugared in HIR ([design/00](design/00-architecture.md) §4), plus `p with { … }` for Copy structs (D-30) | — |
 | Name-first declarations (`value: T`) | ledger `lang.name-first-declarations` | `func Name(x: T): R`, `name: T` fields | Function shape respelled (03 §3.12) |
 | Word operators `and`, `or`, `not` | `grammar.md:211-222` | Same | — |
 | Value `if`, block arms, exhaustive `match`, `is`, or-patterns | ledger `lang.value-control`, `lang.pattern-alternatives` | Same | `match` arms use `=>` |
@@ -169,7 +169,7 @@ are estimates.** The reasoning column gives the basis for each.
 - **Where the difference comes from:** borrow code 5–8K against ≈ 33.5K;
   verification held to ≤ 10% (at most 15–23K) against ≈ 43.6K; two IRs against
   four; no projection of inferred facts; no containers or intrinsic dispatch in
-  the compiler (24 intrinsics against 72 unary MIR operators).
+  the compiler (25 intrinsics against 72 unary MIR operators).
 
 ### 18.3.3 Standard library, per layer
 

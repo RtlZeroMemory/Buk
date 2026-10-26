@@ -63,8 +63,7 @@ zaken_base ← zaken_diag ← zaken_syntax ← zaken_sema ← zaken_mir ← zake
 | `zaken_driver` | The query engine, the persisted cache, the CLI, the daemon, LSP and MCP servers, the test runner, the formatter command | Any semantic rule |
 
 The runtime (scheduler, stacks, I/O poller, timers) is **Zaken code in Std**
-([10-runtime](10-runtime.md)). The compiler contributes only intrinsics: stack
-switch, stack-probe metadata, atomics, and the thread pointer.
+([10-runtime](10-runtime.md)). The compiler contributes only intrinsics (stack switch, atomics, the thread slot) and the stack-probe codegen contract; the full list of 25 intrinsics and 20 lang items is in [12-std](12-std.md).
 
 ## 3. Pipeline, products and keys
 

@@ -56,10 +56,12 @@ change (§7.12). Reviews stay, but a review is not the first line of defence.
 | `tests/corpus/` | Corpus cases |
 | `tests/seeds/` | Seeded-defect patches (§7.11) |
 
-The rule tables that the lattice reads are owned by their subsystems:
-[06-borrowck](06-borrowck.md) (views, ≤ 30 rules) and
-[07-analyses](07-analyses.md) (moves and drops, must-finish, errors,
-cancellation, task crossing). TEST owns only the interface to them (§3.3).
+The rule tables, lattice axes and expectation tables that the lattice reads
+are owned by their subsystems: [06-borrowck](06-borrowck.md) (views, ≤ 30
+rules), [07-analyses](07-analyses.md) (moves and drops, must-finish,
+errors, task crossing) and [10-runtime](10-runtime.md) (cancellation). TEST
+owns the generator, the reference model that evaluates the expectation
+tables, and the judge (§3.3).
 
 **Writers.** One writer per `testkit` subdirectory per wave. Tier 1 review,
 except the lattice reference model and the oracle driver, which are Tier 3
@@ -135,37 +137,41 @@ pub enum Verdict {
 pub struct Contract { pub result_deps: BTreeSet<ParamName>,   // the view dependency set
                       pub error_set: BTreeSet<TypeName>,
                       pub must_finish_discharged: bool }
-pub trait ReferenceModel { fn decide(&self, cell: &Cell, rules: &RuleTable) -> Verdict; }
+pub trait ReferenceModel { fn decide(&self, cell: &Cell, table: &ExpectationTable) -> Verdict; }
 pub fn generate(cell: &Cell) -> GeneratedProgram;      // Zaken source text plus Expectations
 pub fn judge(cell: &Cell, expected: &Verdict, actual: &CompileAndRun) -> Judgement;
 pub enum Judgement { Pass, WrongVerdict, WrongContract(Understated), WrongValue, OracleViolation(Violation), Unmodeled }
 ```
 
-### 3.3 Interface to the rule tables
+### 3.3 Interface to the rule tables and expectation tables
 
-The rule tables are data files owned by BCK and ANL:
-`design/rules/views.toml` (06-borrowck) and `design/rules/{moves,errors,
-mustfinish,cancel,tasks}.toml` (07-analyses). Each rule row has:
+Each family's axes and expected verdicts are owned by the subsystem whose rules
+it tests; TEST owns the generator, the templates, the evaluator of the
+expectation tables (the **reference model**) and the judge.
 
-```toml
-[[rule]]
-id = "V7"                                # stable; never reused
-construct = "method-call"                # the construct column of the per-construct table
-when = { receiver = "change", result_kind = "view" }
-effect = "result_deps = {self}; loan(self, exclusive) until result dead"
-rejects = ["ZK0120"]                     # diagnostic codes this rule can produce
-```
+| Family | Axes owned by | Rule table | Expectation table (declarative, never generated from the checker) |
+| --- | --- | --- | --- |
+| TEST-L1 views | [06-borrowck](06-borrowck.md) §10.2 | `rules.toml` (R1–R27) | `lattice/expect.toml` (BCK): per (producer, holder, route) the dependency mode (borrow or inherit) and the protected place; per conflict-op the conflict class; "abort" for R26's dynamic cells |
+| TEST-L2 errors | [07-analyses](07-analyses.md) §10 | the errors rules of 07 | `lattice/expect-errors.toml` (ANL) |
+| TEST-L3 moves, drops, must-finish | 07-analyses §10 | the moves, drops and must-finish rules of 07 | `lattice/expect-moves.toml` (ANL), including the expected drop order |
+| TEST-L4 task crossing | 07-analyses §10 and 06-borrowck R27 | 07's tasks rules; R27 | `lattice/expect-tasks.toml` (ANL with BCK) |
+| TEST-L5 cancellation | [10-runtime](10-runtime.md) §7.7 with 07-analyses (ZK0419) | RT §7.7 rules; INV-ANL-9 | `lattice/expect-cancel.toml` (RT with ANL) |
 
-- The generator reads `construct`, `when` and `effect` through the reference
-  model's own interpreter of the `effect` mini-language, which TEST owns and
-  documents next to the model.
-- **Independence.** The reference model links no compiler crate except
-  `zaken_base` and `zaken_diag` (for codes). An architecture test (TEST-A2)
-  fails if `testkit::lattice::model` imports `zaken_sema`, `zaken_mir` or
-  `zaken_interp`.
-- **Agreement.** A rule ID that the compiler cites in a diagnostic's `facts`
-  (DIAG) must exist in the table; a rule that no cell exercises is reported as
-  uncovered.
+- **The reference model** is the evaluator of these tables: given a cell, it
+  derives the expected verdict, the expected contract (dependency set, error
+  set, must-finish discharge), the expected exit value and the expected drop
+  order. It is a small decision procedure over the tables' columns, written
+  in `testkit::lattice::model`, and documented next to its code.
+- **Independence.** The model links no compiler crate except `zaken_base` and
+  `zaken_diag` (for codes). TEST-A2 fails if `testkit::lattice::model` imports
+  `zaken_sema`, `zaken_mir` or `zaken_interp`.
+- **Agreement.** Every `RuleId` the compiler cites in a diagnostic's `facts`
+  must exist in its table; a rule that no cell exercises is reported as
+  uncovered; an expectation row that names an unknown rule fails the
+  generator.
+- **Triage** of a disagreement follows 06-borrowck §10.2: the oracle decides
+  between a soundness bug, a wrong expectation or template, and a false
+  rejection.
 
 ### 3.4 Facts read
 
@@ -322,27 +328,27 @@ pub struct Counters { pub files_parsed: u32, pub modules_indexed: u32, pub signa
 
 #### 7.3.1 Families and axes
 
-| Family | Rule table | Axes (values) |
-| --- | --- | --- |
-| **TEST-L1 views** | `views.toml` | **backing** (local, parameter, arena, static); **producer** (slice, method, lambda, split, generic instance, view-struct method over a `change` field, call through a function value, interface method); **holder** (local, view struct, `List`, `Map`, lambda, task, `change` parameter written by the callee, `Cell`/`RefCell`/`Mutex` with a view `T`); **route** (direct, helper, interface, generic, function value); **passing** (by value, by-reference Copy receiver); **multiplicity** (one definition, two-path definition through `if`, `match`, reassignment, loop); **declared contract** (default rule, explicit `from`, `from` too narrow, `like`); **scope** (outside, inside the scope block); **drop** (none, view kind with a user `Drop`); **exit** (return, failure, cancellation, scope end, read after the source dies, store into a `change` parameter, capture into a returned lambda) |
-| **TEST-L2 errors** | `errors.toml` | **set** (one type, union, `Never`, generic `E`, alias of a set); **handler** (`try`, exhaustive `catch`, partial `catch` plus `try`, `attempt`, wildcard arm, typed arm, missing); **path** (direct, helper, lambda, generic instantiated with `Never`, `try for`, interface method, `defer`) |
-| **TEST-L3 moves, drops, must-finish** | `moves.toml`, `mustfinish.toml` | **value** (Copy, owned, owned with `Drop`, `@must_finish`, `?T` of must-finish); **transfer** (`take` argument, `return`, field store, `match take`, capture, `take p with {}`); **exit** (return, failure, cancellation, `break`, scope end); expected value includes the **drop trace** |
-| **TEST-L4 task crossing** | `tasks.toml` | **type** (Shareable, `local`, view kind, `Task`, scope handle); **route** (`spawn` argument, capture, `s.Spawn`, `Channel.Send`, `Mutex`); **access** (look, change, take); **owner placement** (outside, inside the scope expression); **exit** (normal, child failure, parent cancellation, explicit `Cancel`) |
-| **TEST-L5 cancellation** | `cancel.toml` | **operation** (`Recv`, `Lock`, `Read`, `Sleep`, `Wait`, `Blocking`); **catch shape** (propagate, explicit `.Cancelled`, wildcard, typed arm); **mask context** (none, `Shield`, `Drop`, `defer`); **trigger** (cancelled before entry, during the park, sibling failure, `Within` deadline); **exit** |
+The axes are those fixed by the owning documents (§3.3). TEST adds the axes
+marked **(TEST)**, which come from the Buk audit's missing dimensions
+(research/02 §8, cause 8); they need the owner's expectation-table rows before
+they are generated (open item O-1).
 
-The axes of L1 are those of the Phase 1 gate (04 §4.13), plus the two the Buk
-audit found missing: multiplicity and declared contract (research/02 §8, cause
-8).
+| Family | Axes (values) |
+| --- | --- |
+| **TEST-L1 views** | From 06-borrowck §10.2: **backing** (local, parameter, arena, static); **producer** (slice, method, lambda, split, generic instance, view-struct method over a `change` field, call through a function value); **holder** (local, view struct, view struct with owned fields, list, lambda, task, `change` parameter written by the callee, interior cell); **route** (direct, helper, `any I`, generic); **conflict-op** (none, read, write, move, drop, reset or clear); **timing** (before or after the view's last use); **exit** (return, failure, cancellation, scope end); **passing**; **scope**; **drop**; **interior**; **dynamic**; **static**. Added: **multiplicity (TEST)** (one definition, two-path definition through `if`, `match`, reassignment or a loop) and **declared contract (TEST)** (default rule, explicit `from`, a `from` narrower than the body needs, `like`) |
+| **TEST-L2 errors** | From 07-analyses §10: **set** (one member, several, generic `E`, cancel-carrying); **handler** (`try`, full catch, partial catch, wildcard, member-type arm, `attempt`); **path** (success, failure, cancellation). Added: **route (TEST)** (direct, helper, lambda, generic instantiated with `Never`, `try for`, interface method) |
+| **TEST-L3 moves, drops, must-finish** | From 07-analyses §10: moves (value kind × move site × control shape × later use); drops (exit × holder × nesting 0–3); must-finish (holder × discharge × exit). The expected value includes the **drop trace** |
+| **TEST-L4 task crossing** | From 07-analyses §10: **crossing type** (owned, view, function value, `local`, generic with and without `Shareable`) × **capture mode** × **owner placement** (inside or outside the scope expression). Added: **exit (TEST)** (normal, child failure, parent cancellation, explicit `Cancel`) |
+| **TEST-L5 cancellation** | From 10-runtime §7.7: **operation** (`Recv`, `Lock`, `Read`, `Sleep`, `Wait`, `Blocking`); **catch shape** (propagate, explicit `.Cancelled`, wildcard, member-type arm); **mask context** (none, `Shield`, `Drop`, `defer`); **trigger** (cancelled before entry, during the park, sibling failure, `Within` deadline); **exit** |
 
 #### 7.3.2 Expected verdicts
 
-1. The generator instantiates the family's template at the cell's point,
-   producing a small program and its expected output.
-2. The reference model evaluates the program's skeleton (not the Zaken source)
-   with the rows of the rule table. It tracks origins and loans per value as the
-   table's `effect` column states, and decides `Accept` (with the expected exit
-   value and the expected contract), `Reject` (with the codes and the rule IDs
-   that reject), or `Unmodeled`.
+1. The generator instantiates the family's per-axis templates at the cell's
+   point, producing a program of 30–80 lines (06-borrowck §10.2).
+2. The reference model reads the cell's axis values and the family's
+   expectation table and decides `Accept` (with the expected exit value, drop
+   trace and contract), `Reject` (with the codes and the rule IDs that
+   reject), or `Unmodeled` when no row covers the cell.
 3. The compiler checks the program; accepted programs run on the interpreter
    in oracle mode and on each native backend.
 4. The judge compares (§7.3.3).
@@ -471,7 +477,7 @@ S9 partitions emitted.
 | ID | Edit | Invariant | Gated from |
 | --- | --- | --- | --- |
 | E0 | Nothing | 0 files parsed, 0 bodies, 0 evaluations, 0 instances, 0 objects, 0 links | M2 |
-| E1 | Whitespace, a comment, or a line inserted above a function | As E0, except: 1 file parsed, ≤ 1 line table emitted | M2 |
+| E1 | Whitespace, a comment, or a line inserted above a function | As E0, except 1 file parsed. Per target (D-62): on ELF, ≤ 1 line-table product and 0 code objects; on PE/COFF and Mach-O, where line tables live in code objects, objects ≤ the partitions of the touched file | M2 |
 | E2 | Private function body | 1 body, ≤ 1 object, 0 dependent bodies, 1 link | M2 |
 | E3 | Exported non-generic body | As E2, plus exactly the compile-time evaluations that called it | M2 |
 | E3b | Exported body that importers evaluate at compile time | Evaluations = callers of the item's `comptime` entry; if their results are unchanged, 0 further bodies (early cutoff) | M3 |
@@ -485,7 +491,7 @@ S9 partitions emitted.
 | E7 | Option toggled | Bodies and evaluations ≤ declarations that read the option | M5 |
 | E8 | Dependency bumped | Work ≤ items whose read-sets contain changed `api` hashes of the dependency; unchanged packages' objects reused | M5 |
 | E9 | Branch switch, then switch back | Forward: as applying the diff; back: 0 bodies, 0 objects (cache hits) | M4 |
-| E10 | File renamed within its module | 0 bodies, 0 objects; ≤ 1 line table | M3 |
+| E10 | File renamed within its module | 0 bodies; objects as E1 for the renamed file (D-62) | M3 |
 | E11 | Generator body | The generator runs once per annotated declaration; identical outputs stop invalidation; otherwise only the emitted conformances and their readers | M5 |
 | E12 | Embedded asset | The `const` that embedded it, then its readers | M5 |
 | E13 | Declaration added to a module with a registry splice | The splice runs once (keyed by declaration names and attributes); bodies ≤ the new declaration plus readers of the splice output | M5 |
@@ -585,7 +591,7 @@ ledger, then a design amendment (11 §11.10 rule 4).
 | DEL-TEST-M0-1 | M0 | Header parser and corpus runner with Buk's strictness rules and JSON-lines events | Header unit tests for every directive rule of §4.1; 20 seed cases run |
 | DEL-TEST-M0-2 | M0 | `zaken dev check` with TEST-A3, A4, A5 (counts available at M0), A6, A10 | A fixture violating each budget fails |
 | DEL-TEST-M0-3 | M0 | Benchmark harness skeleton: program generator for the five shapes, `Counters` schema, record format | Generates 10K/100K/1M programs deterministically from a seed |
-| DEL-TEST-M1-1 | M1 | Lattice generator and reference model for TEST-L1 on the Phase 1 toy IR; the rule-table file format agreed with BCK | Zero unsound acceptances across the full L1 lattice under the toy oracle (16 Phase 1 gate) |
+| DEL-TEST-M1-1 | M1 | Lattice generator and reference model for TEST-L1 on the Phase 1 toy IR; the expectation-table format (`lattice/expect.toml`) agreed with BCK | Zero unsound acceptances across the full L1 lattice under the toy oracle (16 Phase 1 gate) |
 | DEL-TEST-M1-2 | M1 | Toy-IR oracle driver; the `wrong-contract` judge | H1–H23 judged; seeded understated contracts are caught |
 | DEL-TEST-M2-1 | M2 | Corpus ≥ 500 cases across the M2 families | REQ-TEST-5 |
 | DEL-TEST-M2-2 | M2 | Fix-it harness (AF-C1–AF-C3 green) | REQ-TEST-6 |
@@ -640,5 +646,5 @@ The test system tests itself:
 
 | ID | Item | Decision needed |
 | --- | --- | --- |
-| O-1 | **Rule-table file paths and the `effect` mini-language.** This design assumes `design/rules/*.toml` owned by BCK and ANL, with the row shape of §3.3 | BCK (06-borrowck) and ANL (07-analyses) confirm the format; TEST adapts the model's interpreter if the column names differ |
+| O-1 | **Axes added by TEST** (multiplicity and declared contract in L1, route in L2, exit in L4) are not in 06-borrowck §10.2 or 07-analyses §10, and the expectation tables for L2–L5 (`lattice/expect-errors.toml`, `expect-moves.toml`, `expect-tasks.toml`, `expect-cancel.toml`) are not yet named there | BCK, ANL and RT add the axes and name their expectation tables, or reject the axes with a reason recorded in the decision log |
 | O-2 | **Milestone-exit run budget.** REQ-TEST-4 sets 3 h, which no proposal chapter fixes | Owner accepts or sets another bound |
