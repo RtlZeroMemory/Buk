@@ -610,7 +610,7 @@ pub enum Role {
     Flag, Cond,                        // DropIf's flag; Check, Branch and Switch operands
     Fields,                            // every aggregate field operand
     CapCopy, CapBorrow, CapBorrowChange, CapMove, EnvAlloc,   // closure captures by mode; the env allocator
-    Env, ScopeState, FirstFailure, SpawnFn, SpawnScope,       // Spawn and SpawnOwned
+    Env, ScopeState, SpawnFn, SpawnScope,                     // Spawn and SpawnOwned
     ArgsLook, ArgsChange, ArgsTake,    // call arguments by declared mode
     FnValue, Receiver,                 // Callee::Indirect operand; Callee::Dyn receiver
     Ret, Err,                          // _0 and _err at Return and Fail
@@ -837,7 +837,7 @@ row, D-91 and amendment A6)
 | `MakeDyn` | A | Dest | `{A, Inherit, Result}` | M: A for `change any I`; Copy for `view any I` | |
 | `RawAddr` | — | Dest | none | — | safe (A6); no loan, by design |
 | `PtrOffset` | A, B | Dest | none | — | `unsafe_only` (U2); no bounds check |
-| `Spawn` | Env, ScopeState, FirstFailure | Dest; scope state (runtime) | `{ScopeState, Shared, Result}` | M: Env | Ab: `{Env, ScopeState}`; X: Env |
+| `Spawn` | Env, ScopeState | Dest; scope state (runtime) | `{ScopeState, Shared, Result}` | M: Env | Ab: `{Env, ScopeState}`; X: Env; lowered with the spawn site's glue `__glue_j` (10 §7.12.1) |
 | `SpawnOwned` | SpawnFn, SpawnScope | Dest; scope state (runtime) | none | M: SpawnFn | X: SpawnFn |
 
 `Spawn` and `SpawnOwned` lower to calls of the lang item `Scope` protocol
@@ -907,7 +907,7 @@ lowering and code generation reference exactly this subset of eight:
 | --- | --- | --- | --- |
 | `Drop` | interface | lowering (drop glue), elaboration | Drop glue calls `Drop.Drop(take self)` |
 | `Result` | enum | lowering of `attempt` | `attempt` builds `Ok`/`Err` |
-| `Scope` | type with `Enter`, `Spawn`, `SpawnOwned`, `Join`, `ClaimFailure`, `CountLateFailure` | lowering of `scope`, `spawn`, `s.Spawn`, the first-failure slot (§7.9) | The runtime is Std code (07 §7.7). `Task[T, E]` is not a lang item: it is reached through `Scope.Spawn`'s result type |
+| `Scope` | type with `Enter`, `Spawn`, `SpawnOwned`, `Join`, `Leave` | lowering of `scope`, `spawn`, `s.Spawn`, the claim slot (§7.9) | The runtime is Std code (07 §7.7). `Task[T, E]` is not a lang item: it is reached through `Scope.Spawn`'s result type |
 | `CancelMask` | function pair | code generation of `CancelMask`/`CancelUnmask` | Masking is runtime state (07 §7.5) |
 | `Panic` | function | code generation of `Check`, `Trap` paths | Std prints the message and trace, then aborts |
 | `RuntimeStart` | function | code generation of the entry point | `Main` runs as the first task (07 §7.7) |
@@ -972,7 +972,7 @@ Positions never enter it (INV-MIR-5).
 | INV-MIR-7 | **Cleanup runs have no failure edges.** A block of kind `Cleanup` contains no `Call` with a `FailEdge`, no `Fail` and no `Return`; every path from a run's entry reaches the run's single exit. Defer bodies are `fails Never` and drops cannot fail. | `verify` |
 | INV-MIR-8 | Phase rules. `Built`: no `DropIf`, no `DropFlag` locals, `Drop` means drop-if-initialized. `Elaborated`: a rebuild of the Built body (§7.5.1); every `Drop` is on a place the moves analysis proved definitely initialized; maybe-initialized places use `DropIf`; open drops of partially moved enums are a `Switch` on `Discriminant` into per-case blocks. `Optimized` exists only in release instances. | `verify` per phase; the oracle compares `Built` (dynamic flags) with `Elaborated` |
 | INV-MIR-9 | In `Built` MIR, an assignment to a place of a type that may need drop and that is not freshly `StorageLive` is immediately preceded by `Drop { cause: Overwrite }` on that place. | `verify` (a local pattern check) |
-| INV-MIR-10 | **Task scope ordering.** On every edge that leaves a `Task` scope, the scope state is joined (normal exit: `Call` of `Scope.Join`) or dropped (failure exit: `Drop` of the state, which cancels and joins) **before** any local declared inside that scope is dropped. | `verify` walks each exit chain; the drop lattice axis "exit × scope" (§10) |
+| INV-MIR-10 | **Task scope ordering (D-135).** On every exit from a task scope, `_s` is joined (normal end), left (`return`, `break`, `continue`) or dropped (failure) at its reverse-declaration position: after the drops of the scope's inner locals, before the drops of everything declared outside it. | `verify` walks each exit chain; the drop lattice axis "exit × scope" (§10) |
 | INV-MIR-11 | A `Call` with `capture ≠ None` writes the captured value as part of the terminator; no statement, call or switch point lies between the foreign call and the capture (04 §4.10, 07 §7.7). | `verify` (structural: the capture is a field of `CallData`); code generation test that the read is emitted in the same machine basic block |
 | INV-MIR-12 | Lowering is deterministic. Locals, blocks and places are numbered in HIR traversal order; no hash-map iteration affects numbering; identical HIR and identical reads give a byte-identical canonical encoding. | INV-X-1 double-run test on the benchmark suite; randomized-thread-count test |
 | INV-MIR-13 | Every MIR node maps to exactly one catalog row, and every row has an `InterpOps` method and a `CodegenOps` method. | `gen_catalog` (fails on a gap); Rust exhaustiveness in the generated mappings; the repository check |
@@ -1268,42 +1268,40 @@ scope { body }           lowers to
 
   StorageLive(_s: ScopeState)
   _s = Call Scope.Enter()                    // lang item; cannot fail
-  StorageLive(_ff: ?Es); _ff = none          // first-failure slot; Es = body set | children's sets
+  StorageLive(_ff: ?Es); _ff = none          // claim slot; written only by the parent, inside Join and Leave
   [Task scope { state: _s }]
-    body…                                    // spawns: _t = Spawn(id, &_ff) with env built in the parent
-    // normal end of the body, value v computed into a temporary:
-    Call Scope.Join(take _s)                 // masked; waits for every child
-    if _ff is .Some(e) { fail e }            // a child failed first
+    body…                                    // spawns: _t = Spawn(id) with the environment built in the parent
+    // normal end, value v computed into a temporary:
     drops of locals declared inside the scope (inner to outer)
+    Call Scope.Join(take _s, &_ff)           // masked; waits for every child; claims (10 §7.12.2)
+    if _ff is .Some(e) { fail take e }
   [/Task scope]
-  // a failure edge e leaving the Task scope (including a Cancelled caused by a child's failure):
-  if Scope.ClaimFailure(_s) { _ff = widen(e) } else { drop e; Scope.CountLateFailure(_s) }
-  Drop(_s, cause)                            // Scope's Drop cancels and joins; cannot fail
-  then the drops of locals declared inside the scope, then: fail take _ff!
-  // return and break edges leaving the Task scope:
-  Drop(_s, cause), then the drops of locals declared inside the scope, then the outer drop tree
+  // return, break and continue edges leaving the Task scope:
+  drops of locals declared inside the scope, then Call Scope.Leave(take _s, &_ff)   // cancels, waits, claims
+  then: if _ff is .Some(e) { fail take e }, else the exit continues with the outer drop tree
+  // a failure edge e leaving the Task scope:
+  drops of locals declared inside the scope (cause Failure), then Drop(_s, cause)    // cancels, waits, drops outcomes
+  then: fail e
 ```
 
-**The first-failure slot `_ff`.** A child that fails claims the scope through
-`Scope.ClaimFailure` and writes its error into the parent's `_ff` through a
-pointer in its task record; it then cancels the siblings and the body. The
-body's resulting `Cancelled` takes the failure edge, loses the claim and is
-dropped, so the scope fails with the child's error, not with the body's
-`Cancelled` (07 §7.4). A body failure that wins the claim is reported itself.
-The runtime side, the spawn thunk and the ordering argument are in
-[10-runtime](10-runtime.md) §7.12.
+**The claim slot `_ff`.** A child never claims and never cancels anything: its
+thunk stores its outcome in its task record. `Scope.Join` (normal end) and
+`Scope.Leave` (`return`, `break`, `continue`) wait for the children and claim
+the first unconsumed failure in spawn order into `_ff` through the spawn
+site's glue; the failure edge's `Drop(_s)` claims nothing, and the body's error
+wins. Only the parent writes `_ff`, so no cross-task write exists (D-130; the
+runtime side and the glue are [10-runtime](10-runtime.md) §7.12).
 
-**Lowering rule SCOPE-ORDER (INV-MIR-10).** On every exit from a task scope,
-the join (normal) or the cancelling drop (every other exit) of `_s` comes
-**before** the drops of every local declared inside the scope expression,
-including locals of nested blocks. This is the one deliberate exception to
-reverse declaration order, required by 07 §7.2 ("the join happens before the
-block's own drops on every exit"). Drop-tree construction implements it by
-emitting the `_s` node at the leaf end of every chain whose exit crosses the
-task scope, instead of at its declaration position.
+**Scope state order (INV-MIR-10, D-135).** `_s` is an ordinary local in
+reverse declaration order. It is declared first in the scope, so on every exit
+its join, `Leave` or cancelling drop follows the drops of every local declared
+inside the scope and precedes the drops of everything declared outside it.
+Children borrow only owners declared outside the scope (R27), so no inner local
+needs to outlive the join, and a lock guard or `defer` inside the scope body
+runs before the join.
 
 **Spawn.** `spawn F(args)` evaluates `args` in the parent by their declared
-modes into an environment tuple (look → `Borrow` Shared, change → `Borrow`
+modes, left to right in written order (D-290), into an environment tuple (look → `Borrow` Shared, change → `Borrow`
 Exclusive, take → `Move`); `spawn () => { … }` builds the lambda's
 environment. Then `_t = Spawn(id)`. Its catalog row:
 - **moves** the environment into the child;
@@ -1312,7 +1310,7 @@ environment. Then `_t = Spawn(id)`. Its catalog row:
   given to one child excludes every other access until the scope ends"
   (07 §7.2) from ordinary liveness, with no task-specific rule;
 - creates a **shared loan of `_s`** held by `_t`, so `Task[T, E]` is a view of
-  its scope (07 §7.2) and cannot outlive it, again by ordinary liveness;
+  its scope (07 §7.2; `Task` is `@local`, D-132) and cannot outlive it, again by ordinary liveness;
 - lists the environment in **crosses**, so `analysis::tasks` checks it is
   `Shareable`.
 
@@ -1323,8 +1321,9 @@ the scope enclosing the lambda; the lambda captures `_s` by `Borrow` Shared,
 and `SpawnInfo.scope_state` names the captured copy.
 
 **The scope's error set** is the union of the body's set and the spawned
-children's sets, computed by S4 from the spawn sites (07 §7.4); `Scope.Join`'s
-failure edge carries it.
+children's sets, computed by S4 from the spawn sites (07 §7.4). `Scope.Join`
+and `Scope.Leave` cannot fail; the claimed error is raised by the
+`fail take e` that follows them.
 
 ### 7.10 Lambdas and function values
 
@@ -1413,7 +1412,7 @@ path and is left to `place` and LLVM.
 | ID | Class | What goes wrong | Detection | Response |
 | --- | --- | --- | --- | --- |
 | FAIL-MIR-1 | wrong code | A drop tree runs drops or defers in the wrong order, or misses an exit class | Oracle (pre-elaboration order vs observed destructor trace); drop lattice axis exit × holder | Fix in `lower::drop_tree`; regression in the drop lattice |
-| FAIL-MIR-2 | wrong code | SCOPE-ORDER violated: a local inside a scope is dropped before the join while a child still runs | INV-MIR-10 verifier; scope lattice cell "local declared inside the scope, failure exit" | Fix; the verifier rule stays |
+| FAIL-MIR-2 | wrong code | Scope state out of order: `_s` joined or dropped out of its reverse-declaration position, or `_ff` written by a child | INV-MIR-10 verifier; scope lattice cell "local declared inside the scope, failure exit" | Fix; the verifier rule stays |
 | FAIL-MIR-3 | wrong code | `errno` captured after an intervening call or switch | INV-MIR-11; FFI corpus test that calls a function clobbering `errno` in drop glue | Fix in code generation's capture emission |
 | FAIL-MIR-4 | wrong code | A catalog row understates reads, writes or loans, so an analysis accepts an unsound program | Oracle compares observed accesses with the row (11 §11.7) | Row fix is a design amendment with 3 reviewers |
 | FAIL-MIR-5 | wrong code | Error-tag collision inside one set | S3 and S8 checks (§7.3) | Internal error naming both types; salt amendment |
@@ -1442,7 +1441,7 @@ milestone may only name it in an acceptance criterion.
 | DEL-MIR-M2-3 | M2 | Catalog rows of §4.8.3 and the rows of intrinsics I1–I18, I22 and I23 | INV-MIR-13; the interpreter and both backends (09 DEL-CG-M2-3) run the M2 corpus |
 | DEL-MIR-M2-4 | M2 | `ir::verify` | All verifier invariants checked; ≤ 1,500 lines |
 | DEL-MIR-M2-5 | M2 | `zki_body` encoding and decoding (§4.9); the `ModuleBodies` product (D-200) | E3 and E4 invariants on the benchmark suite; decode∘encode is the identity on the corpus |
-| DEL-MIR-M3-1 | M3 | `scope`/`spawn`/`SpawnOwned` lowering with SCOPE-ORDER; boxed lambda environments through `Allocator` (§7.10) | INV-MIR-10 verified; scope lattice axis passes under the oracle; INV-MIR-20 corpus |
+| DEL-MIR-M3-1 | M3 | `scope`/`spawn`/`SpawnOwned` lowering with the scope-state order (INV-MIR-10); boxed lambda environments through `Allocator` (§7.10) | INV-MIR-10 verified; scope lattice axis passes under the oracle; INV-MIR-20 corpus |
 | DEL-MIR-M3-2 | M3 | Catch metadata, trace records, capture slots | ZK0417/ZK0419 corpus passes through `analysis::errors`; FFI capture test |
 | DEL-MIR-M3-3 | M3 | Performance: REQ-MIR-2, 4, 5, 7, 8 | Gated at the M3 exit with T1–T3 |
 | DEL-MIR-M4-1 | M4 | Rows of intrinsics I19–I21 (stack start and switch, thread slot with its FFI-counter and trace-ring selectors) and I24; lang items `Scope`, `CancelMask`, `RuntimeStart` | Runtime in Std runs the M4 corpus natively; REQ-MIR-10; acceptance also covers I12–I13 connected to Std's containers and `HeapOp` (delivered at M2) and minimal `MetaQuery` reflection for basic derive (D-57) |
@@ -1457,7 +1456,7 @@ its verifier rules are part of DEL-MIR-M2-4.
 - **Corpus families:** `corpus/mir/lower/*` (one directory per HIR construct of
   §7.2), `corpus/mir/order/*` (D-290 cases: receiver before arguments, named
   arguments out of order, assignment with a fallible right-hand side),
-  `corpus/mir/drops/*` (order, defers, exit classes, SCOPE-ORDER,
+  `corpus/mir/drops/*` (order, defers, exit classes, scope-state order,
   `partial-enum`), `corpus/mir/errors/*` (try, catch, partial catch, attempt,
   traces), `corpus/mir/ffi/*` (captures), `corpus/mir/intrinsics/*` (one per
   identity), `corpus/codegen/placement/*` (one per RP rule).
@@ -1490,7 +1489,7 @@ its verifier rules are part of DEL-MIR-M2-4.
 5. Does lowering read anything besides HIR, the three readers, lang items and
    `LowerOptions`? If so, it is a key-completeness bug (INV-X-2).
 6. Do drop trees keep one reverse order across drops and defers, and does
-   SCOPE-ORDER hold on every exit?
+   the scope-state order (INV-MIR-10) hold on every exit?
 7. Is every cleanup run free of failure edges and correctly bracketed by
    `CancelMask`/`CancelUnmask`?
 8. Does any output depend on hash-map order or thread scheduling (INV-X-1)?
@@ -1507,6 +1506,6 @@ None. The former items are closed by 00 or by decisions in
 [../17-open-questions.md](../17-open-questions.md): `InstanceProps` is the pure
 `zaken_sema::props::instance_props` (00 §5); the cancellation case is
 `@cancellation` (D-59); interior mutability is `mem.Interior[T]` (D-60); the
-intrinsic table is 12-std's I1–I25 and failure exits of a task scope go
-through `_ff` (§7.9); owned function values are D-201; the `.zki` body
+intrinsic table is 12-std's I1–I25 and the claim slot `_ff` is written only by
+the parent (§7.9, D-130); owned function values are D-201; the `.zki` body
 sections are D-200.

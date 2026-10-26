@@ -563,9 +563,12 @@ cache directory. One pinned LLVM major version per
 toolchain release, the same as the bundled clang (15 §7.1). `zaken_llvm::sys`
 is the only `unsafe` wrapper, ≤ 3,000 lines.
 
-**C and Zaken LTO.** Shim bitcode is linked into each calling partition's
-module in every `release` build (`LLVMLinkModules2`, keyed in
-`ObjectKeyInputs.inlined`), so shims inline without LTO (15 §7.4). ThinLTO
+**C and Zaken LTO.** Each shim has one definition, in the shim object, in
+every profile. In `release` its bitcode is also linked into each calling
+partition (`LLVMLinkModules2`, keyed in `ObjectKeyInputs.inlined`) with every
+function marked `available_externally`, so it can be inlined but is never
+defined twice; a shim whose bitcode references an internal-linkage global is
+not linked into partitions (15 §7.4, INV-FFI-25, D-236). ThinLTO
 across `[native]` C sources is opt-in in 1.0 (D-91): `--lto-native` compiles
 them to bitcode with the bundled clang and adds them to the thin link.
 
@@ -919,10 +922,11 @@ measured in D1.
   libraries in the same order; platform libraries. lld, mold and ld64.lld
   resolve archives without `--start-group`, so the order only chooses between
   duplicate archive definitions; two strong definitions are ZK0802.
-- **rpath.** Non-system shared libraries are copied next to the output, which
-  gets `RUNPATH $ORIGIN` on Linux and `@executable_path`/`@loader_path` with
-  `@rpath` install names on macOS; Windows finds DLLs in the executable's
-  directory (15 §7.12).
+- **rpath.** The copied closure of non-system shared libraries goes next to
+  the output, each as a direct `DT_NEEDED` with `RUNPATH $ORIGIN` on Linux, and
+  with `@rpath` install names rewritten and ad-hoc re-signing on macOS
+  (`@executable_path`/`@loader_path`); Windows finds DLLs in the executable's
+  directory (15 §7.12, D-239).
 - **The link key (R8-7).** The `Link` product is keyed by `LinkKey` (§4): the
   linker's identity (flavour, executable hash, version), the exact arguments,
   and the content hashes of every input in link order. Changing the linker or a
@@ -1000,17 +1004,24 @@ tables. Optimized builds keep variable locations by INV-CG-25.
   (REQ-RT-5: ≤ 5 ns, **E**), measured in D7.
 - **Callbacks (D-83).** C function pointers are values of `extern "C" (A) => R`
   type: Zaken `extern "C" func` definitions, and C pointers. A definition is
-  emitted with the C convention, exported by name, and its **prologue and
-  epilogue each increment the FFI counter once** (INV-FFI-11), so Zaken code
-  inside a nested callback runs with an even counter; the callback depth and
-  the pinned-park rule of contract C10 are Std code ([15-ffi-unsafe](15-ffi-unsafe.md)
-  §7.10). `ffi.Callback` trampolines are generated Zaken `extern "C"`
+  emitted with the C convention and exported by name. Every such body gets the
+  **C10 prologue and epilogue**: when the thread slot's worker word is set,
+  increment the FFI counter and the task's `callbackDepth` on entry, and the
+  reverse on exit (INV-FFI-11); when it is null, nothing
+  ([10-runtime](10-runtime.md) C10, D-145). The pinned-park rule is Std code
+  ([15-ffi-unsafe](15-ffi-unsafe.md) §7.10). `ffi.Callback` trampolines are generated Zaken `extern "C"`
   functions, so they need nothing more from codegen. S4 guarantees that a
   C-callable definition's signature is C-representable and `fails Never`. A
   panic aborts; nothing unwinds into C (B12). Under `--runtime none` the bracket
   and the prologue increments are not emitted.
 - **Variadic functions** are called through the fixed-arity shims of 15 §7.4;
   their bitcode is linked into calling partitions in `release` (§7.6).
+- **Error-return traces (C9, D-144).** Per `TraceRecord` (05 §7.8), CG emits
+  `p = ThreadSlot.GetTraceRing()`; `c = load u32 [p + 0]`;
+  `store u64 [p + 8 + 8·c] = return address`; `store u32 [p + 0] = (c + 1) & 31`,
+  against `rt.TraceRing` layout version 1 ([10-runtime](10-runtime.md) §4), and
+  emits the data symbol `zaken_trace_ring_version` = 1. A CG test compares
+  these offsets with `zaken_sema::layout` of `rt.TraceRing` (INV-RT-15).
 
 ## 8. Failure modes
 

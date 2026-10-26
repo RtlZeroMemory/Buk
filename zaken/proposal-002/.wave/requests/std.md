@@ -32,8 +32,8 @@ Each request names the target file and section, the exact change, and why. The n
   - MEM is written to hold either way. If projections are not admitted, reply and MEM §3.2 switches to a named type
     parameter for the failure.
 - **RQ-std-4. design/04 §7.10, the `@noalloc`/`@no_panic` check: keep D-164's rules, and add D-215's three refinements.**
-  - `Allocator.Release` and `Drop.Drop` are declared `@noalloc` in layer 0. Every type is therefore `drop_noalloc`
-    (freeing is not allocating).
+  - `Allocator.Release` is declared `@noalloc` in layer 0. Container drop glue is therefore `drop_noalloc`
+    (freeing is not allocating). `Drop.Drop` itself is not `@noalloc`.
   - The layer-0 interface members of MEM §3.7 carry `@noalloc`, and conformances inherit them (ZK0116).
   - The body-violation codes are ZK0171 (`@noalloc`) and ZK0172 (`@no_panic`), in the 0170 sub-block. If you have
     already allocated others, reply and MEM's corpus markers change.
@@ -142,7 +142,7 @@ Each request names the target file and section, the exact change, and why. The n
 ## To `concurrency` (design/10-runtime.md; 05-errors.md; 07-concurrency.md)
 
 - **RQ-std-24. design/10:112 and the L20 signature.** `RuntimeStart` becomes
-  `func Start[E: Error, R: Allocator](kind: EntryKind, name: str, take root: R, body: (args: str[], view R) => int fails E): int`.
+  `func Start[E: Error, R: Allocator](kind: EntryKind, name: str, take root: R, body: (str[], view R) => int fails E): int`.
   The driver-generated entry thunk (`.zaken/gen/entry.zk`) builds `root`: `mem.Heap.Over(mem.Page.Os())` for a `Main`
   with an `in` slot, or `mem.Never{}` for a `Main` without one (D-214, MEM §3.6). The test thunk passes a fresh
   `mem.Test`.

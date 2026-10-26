@@ -4,7 +4,29 @@ Date: 2026-10-26. Research input for `F:\Buk-worktrees\zaken-proposal-002\zaken\
 "How often do real programs need a borrow inside an owned struct?", with its decision rule
 "if more than 10% of structs would need restructuring, revisit the restriction".
 
-All numbers are regex/brace-matching counts. They are approximate (see §1.3). No code was built or run.
+All numbers are regex/brace-matching counts of **type declarations and function signatures**. They are approximate
+(see §1.3). No code was built or run, and no body, call site or value placement was counted.
+
+**Amendments of the review-and-fix cycle (2026-10-26, D-120).** This report is kept as measured. Read it with these
+corrections, which chapter 19 applies:
+- **Scope.** Every figure is about declarations. Bodies, call sites and placement are unmeasured until the parsed
+  audit of §6 runs (before M2). D-Q2 is decided, with verification pending.
+- **bevy share.** bevy is 4,291 of the 7,600 types (56%) and 18,529 of the 45,308 functions (41%). Every "all types"
+  percentage must be read beside that share.
+- **Stale after D-36.** D-36 lets a view struct own fields, so the "needs split" column of §2.3, pattern 3 of §4.1 and
+  the 1.0–2.1% totals of §2.9 describe the first draft. After D-29 and D-36 the declarations that need more than a
+  keyword are the 8 borrowed errors, the separation-reliant types and the 1 self-reference: about 12–17 of 7,600.
+- **Separation-reliant types.** §0 said "2–5", §2.4 names 3, and §2.9 sums "≈8". The reconciled figure is 3 named
+  from declarations (clap_lex `Split`, syn `StepCursor`, typst's flow layout), with about 8 as an upper estimate (E).
+- **101 of 117 collapse.** That is "no loss visible in the declarations". Their bodies were not read, and pattern 1
+  of §4.1 (clap `Split`) itself shows a loss when the needle is a temporary.
+- **Buk Std.** The 9 declarations are 6 distinct types: `CStr`, `DirectoryEntryValue` and `NativeTextValue` are each
+  declared twice (once per platform file), plus the 3 guards. "6 are already view structs" counted 3 types twice.
+- **Buk showcase provenance.** `showcase/` is an untracked working-tree directory at Buk `3cf422e1c` (20 `.buk`
+  files at the time of the fix cycle). Its "24" is 24 type declarations, not 24 sketches, and cannot be reproduced
+  from a commit. dogfood is 1,246 lines at `3cf422e1c` (§3.1 said 1,198).
+- **Default modes.** D-111 makes every view struct borrow by default; the `like(self)` mappings of §2.2 and §4.1
+  (iterators, patterns 1 and 8) are the explicit opt-in.
 
 ## 0. Summary
 
@@ -58,7 +80,7 @@ Buk: `F:\Buk\lib` (Std), `F:\Buk\dogfood` (bsum, Rift, Weave), `F:\Buk\showcase\
 - **Functions**: signature from `fn` to `{`/`;`. A borrow result means the return type has `&` or a non-static lifetime. Elision fails when a free function has two or more reference-or-lifetime inputs and a borrow result. Those are split into the output tied to two or more inputs ("union", Zaken `from(a, b)`) and tied to one input (Zaken `from(a)`).
 - **Self-reference markers**: `PhantomPinned`, `ouroboros`, `self_cell`, `yoke`, `rental`, and manual `'static` laundering found by inspection.
 
-Scripts and raw JSON: `C:\Users\k3nig\AppData\Local\Temp\claude\F--Buk\e45a9db7-89dd-4077-b359-85778daadc6e\scratchpad\census\` (`rust_census.py`, `viewfit.py`, `table.py`, `e3.py`, `buk_census.py`, `r_*.json`, `buk_full.txt`).
+Scripts and raw JSON: `C:\Users\k3nig\AppData\Local\Temp\claude\F--Buk\e45a9db7-89dd-4077-b359-85778daadc6e\scratchpad\census\` (`rust_census.py`, `viewfit.py`, `table.py`, `e3.py`, `buk_census.py`, `r_*.json`, `buk_full.txt`). That is a temporary directory; committing the scripts beside this report is a request to the coordinator, and §6 states what they do so that the counts can be replicated without them.
 
 ### 1.3 Limits (read before quoting a number)
 
@@ -97,7 +119,7 @@ The library crates (core, alloc) are iterator-heavy, which is why they reach 27�
 | builder/formatter/adapter/sink | 12 | 1 | 6 | 11 | 3 | 7 | 8 | 12 | 49 | **109** | `view struct` holding `change` views; split if it owns buffers |
 | guard (Drop + borrow) | 13 | 24 | 25 | 1 | 0 | 0 | 0 | 7 | 36 | **106** | `view struct` with `Drop` (allowed: §4.4 "Drops and views") |
 | ECS accessor (`Res`, `Query`, `Mut`, `EntityRef`) | 1 | 1 | 0 | 0 | 0 | 2 | 0 | 1 | 83 | **88** | `view struct`; scoped to a system run |
-| parser/lexer/view over input | 5 | 0 | 14 | 3 | 3 | 7 | 3 | 21 | 32 | **88** | `view struct` over `str`/`[]T` |
+| parser/lexer/view over input | 5 | 0 | 14 | 3 | 3 | 7 | 3 | 21 | 32 | **88** | `view struct` over `str`/`T[]` |
 | IR node / record over input | 1 | 0 | 3 | 1 | 0 | 0 | 1 | 56 | 21 | **83** | `view struct`/`view enum`; `List[Item]` of views |
 | context/state (compiler pass, layouter) | 1 | 1 | 3 | 0 | 1 | 2 | 0 | 37 | 30 | **75** | `view struct` **only if it owns nothing**; otherwise split (§4.1 example 3) |
 | other | 1 | 0 | 5 | 0 | 0 | 4 | 1 | 7 | 32 | 50 | mostly view-over-input |
@@ -285,7 +307,7 @@ No union in any tree has a view payload. dogfood mentions views 28 times, all in
 
 | Case | Location | Fields | Zaken verdict | Rewrite |
 |---|---|---|---|---|
-| `CStr` | `F:\Buk\lib\Std.Platform\src\linux.buk:345`, `windows.buk:442` | `Bytes: Span[u8]` | accept as-is | `view struct CStr { bytes: []byte }` |
+| `CStr` | `F:\Buk\lib\Std.Platform\src\linux.buk:345`, `windows.buk:442` | `Bytes: Span[u8]` | accept as-is | `view struct CStr { bytes: byte[] }` |
 | `DirectoryEntryValue` | `Std.Platform\src\linux.buk:524`, `windows.buk:685` | `Name: Span[u8/u16]`, two `bool` | accept as-is | `view struct` |
 | `NativeTextValue` | `Std.Sys.Arguments\src\linux.buk:14`, `windows.buk:16` | `Units: Span`, `Start`, `Count` | accept as-is | `view struct` |
 | `MutexGuard[T]` | `Std.Sync\src\sync.buk:162` | `Native: NativeMutex` (opaque i64/pointer handle), `Protected: MutView[T]` | needs `view struct` | `view struct MutexGuard[T] { native: NativeMutex; protected: change T }` with `Drop`. 04-memory §4.8: "Guards are views". |
@@ -324,6 +346,7 @@ pub struct Split<'s, 'n> { haystack: Option<&'s OsStr>, needle: &'n str }
 impl<'s> Iterator for Split<'s, '_> { type Item = &'s OsStr; /* … */ }
 ```
 ```zaken
+// corpus: accept
 view struct Split {
     haystack: ?str
     needle: str
@@ -338,6 +361,7 @@ Cost: 0 lines beyond syntax, no runtime cost. The loss is that items now also de
 pub struct DebugStruct<'a, 'b: 'a> { fmt: &'a mut Formatter<'b>, result: Result, has_fields: bool }
 ```
 ```zaken
+// corpus: accept
 view struct DebugStruct {
     fmt: change Formatter
     result: ?FmtError
@@ -357,6 +381,7 @@ pub struct StandardSink<'p, 's, M: Matcher, W> {
 }
 ```
 ```zaken
+// corpus: accept
 struct SinkState[M] {                 // owned: survives the search
     matcher: M
     replacer: Replacer[M]
@@ -383,6 +408,7 @@ pub struct NativeFuncData { pub name: &'static str, pub title: &'static str,
 ```
 Zaken today, with no static views in owned structs:
 ```zaken
+// corpus: accept
 struct NativeFuncData {
     name: String                 // allocated once at registration
     title: String
@@ -392,11 +418,12 @@ struct NativeFuncData {
 ```
 Zaken with the extension:
 ```zaken
+// corpus: accept
 struct NativeFuncData {
     name: static str
     title: static str
     docs: static str
-    keywords: static []static str
+    keywords: static (static str)[]
 }
 ```
 Cost without the extension:
@@ -413,6 +440,7 @@ struct FontInner { index: u32, info: FontInfo, ttf: ttf_parser::Face<'static>, d
 // `ttf` points into `data` via unsafe slice::from_raw_parts
 ```
 ```zaken
+// corpus: accept
 struct FontInner {
     index: int
     info: FontInfo
@@ -433,6 +461,7 @@ struct Map { Names: List[StringView]; Ids: HashMap[StringView, usize]; Roads: Li
 ```
 Option A, owned copy (simplest):
 ```zaken
+// corpus: accept
 struct Map {
     names: List[String]
     ids: Map[String, int]
@@ -441,6 +470,7 @@ struct Map {
 ```
 Option B, keep zero-copy by splitting:
 ```zaken
+// corpus: parse
 struct Roads { adj: List[List[Road]] }
 view struct Cities { names: List[str]; ids: Map[str, int] }
 func Load(text: str, in alloc): (Cities, Roads) fails … { … }   // E3: text is the only source
@@ -453,6 +483,7 @@ Cost: Option A is about 3 lines plus `String.From(name)` in `City()`, and one al
 @move_only @must_drop … export struct MutexGuard[T] { Native: NativeMutex; Protected: MutView[T]; … }
 ```
 ```zaken
+// corpus: accept
 export view struct MutexGuard[T] {
     native: NativeMutex
     protected: change T
@@ -468,6 +499,7 @@ pub struct Query<'world, 'state, D: QueryData, F: QueryFilter = ()> {
     world: UnsafeWorldCell<'world>, state: &'state QueryState<D, F>, last_run: Tick, this_run: Tick }
 ```
 ```zaken
+// corpus: accept
 view struct Query[D, F] {
     world: WorldCell          // view of the World
     state: view QueryState[D, F]
@@ -511,7 +543,7 @@ Cost: 0. Items would depend on both world and state. Both live for the system ru
    - The pattern is 2.1% of all types, but it is the only form of metadata tables: typst's native registry, bevy reflection, clap and ripgrep flag tables, std error messages.
    - Without it, Zaken loses `const` tables, not just a few allocations.
    - It is cheap to make sound: `from()` already denotes static storage, and Containment already allows it in constants.
-   - Recommended shape: allow `static str`, `static []T` and `static view T` fields in owned structs, with `from()` checked at construction.
+   - Recommended shape: allow `static str`, `static T[]` and `static view T` fields in owned structs, with `from()` checked at construction.
    - Consider a Std `Text` enum (`static str | String`) to replace clap's hand-rolled `Str` and Rust's `Cow<'static, str>` (51 fields).
    - `static change T` (embedded) should be a separate, later decision.
 2. **A view struct that may own non-view fields: the extension the data supports most.**
@@ -541,3 +573,49 @@ Uncertainty:
 - the Copy-ness of external types widens the split range by a factor of 2;
 - GUI and embedded are argued, not measured;
 - Rust code is pre-shaped by Rust's rules, so latent demand for views in long-lived structs (the Buk freedom) is underestimated. The only direct measure of that demand is the small Buk showcase.
+
+## 6. Replication protocol and the parsed follow-up audit (R2-4)
+
+### 6.1 Replicating this census
+
+| Input | Pin |
+| --- | --- |
+| Rust `core`, `alloc`, `std` | `library/` of the rustc 1.93.0 (2026-01-19) `rust-src` component |
+| `syn`, `clap` | crates.io `syn-3.0.3`; `clap-4.6.6`, `clap_builder-4.6.6`, `clap_lex-1.1.0` |
+| ripgrep, axum, typst, bevy | `git clone --depth 1`, then check out `6892bc2`, `86aa615`, `64c5e8c`, `fe54404` |
+| Buk | `F:\Buk` at `3cf422e1c`: `lib/`, `dogfood/`, `tests/corpus/run` from `git ls-files`; `showcase/` is untracked and is recorded with its file list and SHA-256 hashes, or excluded |
+
+Procedure, per corpus:
+1. Walk the source tree. Skip the directories `tests`, `benches`, `examples`, `fuzz`, `test-data`, `testdata`, `ui`,
+   `target`, `.git` and `docs`, and the files `tests.rs` and `*_tests.rs`.
+2. Remove block comments, then `//` comments outside strings. Replace string literal contents with `""` and char
+   literals with `'c'`. Remove `#[cfg(test)] mod name { … }` blocks by brace matching.
+3. **Type declarations:** every `struct`, `enum` and `union` with its generic list. A lifetime parameter is a
+   top-level `'x` other than `'static` in that list. Split fields at top-level commas, and classify each field as in
+   §1.2.
+4. **Functions:** each `fn` signature up to `{` or `;`. A borrow result has `&` or a non-static lifetime in its return
+   type. Elision fails for a free function with two or more reference-or-lifetime inputs and a borrow result.
+5. Emit one JSON record per declaration and per function, and aggregate them into the tables of §2.
+6. **Buk:** the declaration regex is
+   `^\s*(@\w+(\([^)]*\))?\s+)*((export|internal)\s+)?(view\s+)?(struct|enum|resource)\s+(\w+)` with its body
+   found by brace matching, and a field holds a view when its type names `Span`, `MutableSpan`, `View`, `MutView`,
+   `StringView`, `OsStringView`, `Utf8View`, `TextView` or `CStr`. Report distinct types as well as declarations, so
+   that one type declared per platform counts once.
+
+Acceptance: a rerun reproduces every table cell within ±5% and every per-codebase total exactly. A difference is a
+finding against this report, never a silent update.
+
+### 6.2 The parsed follow-up audit (verification of D-Q2, due before M2)
+
+| Item | Specification |
+| --- | --- |
+| Tool | A Rust program over `syn` 2.x with the `full` and `visit` features, so macros are left unexpanded but every item and body is parsed; `rustc -Zunpretty` is not used |
+| Corpora | The nine of §6.1 at the same pins, plus one graph-heavy corpus (`petgraph`, latest release, pinned at audit time) and one parser-heavy corpus (`oxc_parser` with `oxc_ast`, an arena-allocated AST with lifetimes, pinned at audit time) |
+| Bodies | Per function: whether a borrow is held across a call that mutates its source; whether two `&mut` borrows of disjoint fields reach one method call through `self`; borrows of temporaries kept past their statement |
+| Call sites | Calls that pass both a `&mut` place and a borrow derived from the same place; calls through closures whose result borrows a captured variable (the D-110 loss) |
+| Placement | References stored in owned fields, statics, `thread_local!`, channels (`Sender<&T>`), `Box<dyn Fn + 'a>` and collections that outlive their source |
+| Declarations | Rerun §2, now by parse; methods that return the struct's own lifetime `'a` (the `like(self)` sites of D-111) |
+| Output | JSON per corpus, the tables of §2 by parse, and the per-KLOC rates of each restructuring pattern of 04 §4.9 |
+| Verdict rule | D-Q2's 10% rule applied per corpus to the patterns of 04 §4.9. A corpus above 10% reopens the restriction by a new decision with the measured cause. |
+| Gate | Before M2; D-Q2 stays "decided, verification pending" until it runs (D-120) |
+

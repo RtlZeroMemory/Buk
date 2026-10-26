@@ -40,7 +40,7 @@ touches the compiler.
 ## 10.2 Layout
 
 ```text
-std/core        @noalloc, no OS: Option, Result, Ordering, interfaces (Eq, Hash, Ordered, PartialOrdered,
+std/core        no OS; @noalloc except Clone/ToList/FromArray (in slots): Option, Result, Ordering, interfaces (Eq, Hash, Ordered, PartialOrdered,
                 Display, Debug, Iterator, Cursor, Error, Drop, Copy, Clone), integer and float methods,
                 TotalF64, ranges, slices, str (UTF-8 validated views), simd.Vec[T, N], bit operations,
                 panic, assert
@@ -53,7 +53,7 @@ std/collections List, Map (SwissTable), Set, Deque, InlineList, SmallList, Inlin
                 PriorityQueue, BitSet, SecondaryMap
 std/text        String, InlineString, SmallString, Unicode case and segmentation, Words, Lines, Split,
                 utf16, ascii (normalization is post-1.0, D-218)
-std/fmt         @noalloc: formatting plans ($"…"), fmt.To into a caller buffer, number formatting (Ryu),
+std/fmt         @noalloc throughout: formatting plans ($"…"), fmt.To into a caller buffer, number formatting (Ryu),
                 parsing (Eisel–Lemire for floats, integers with radix)
 std/io          Reader, Writer, buffered I/O, Out, Err, In
 std/fs          paths, files, directories, metadata, walking, watching, temporary files
@@ -130,7 +130,7 @@ independently so the toolchain stays small.
    There is no catch-all error type.
 8. **Allocation is explicit.** Functions that allocate take an `in` slot. Std
    uses the typed slot and declares `fails A.Failure`, so heap callers write no
-   `try`. `std/core` and `std/fmt` are `@noalloc` (D-215). No Std item yields an
+   `try`. `std/core` and `std/fmt` obtain memory only through declared `in` slots (D-215). No Std item yields an
    ambient heap (D-93).
 
 ## 10.4 Where the library compensates for the smaller language

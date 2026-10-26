@@ -994,7 +994,7 @@ export func ReadInto(fd: os.Fd, change buf: u8[]): int fails io.IoError {
     return int(n)
 }
 
-export func CStrView(p: u8[*:0], owner: CBuffer): str from(owner) {
+export func CStrView(p: u8[*:0], owner: ffi.CBytes): str from(owner) {
     return unsafe "p points into owner's NUL-terminated allocation, valid while owner lives" {
         str.FromCStrIn(p, owner)                     // debug builds check the sentinel inside the block
     }

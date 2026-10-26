@@ -47,3 +47,7 @@
 | NEW-compiler-4 | Accepted-fixed | 05 §4.1 | `Proj::Range` broke the 8-byte budget; budget now 12 | — |
 | NEW-compiler-5 | Accepted-modified | 09 INV-CG-20 | `std/core/unchecked` has no UB-on-overflow row; stated as wrapping | — |
 | R8-3, R8-4, R8-5 rows in 12 | Deferred-with-gate | 12 §12.5 note | Awaiting the types writer's requests | Types writer |
+| REQ-concurrency-R-C1 | Accepted-fixed | 05 §7.9, §4.8.3 `Spawn` row, `Role` enum, §4.8.5 `Scope` row, INV-MIR-10, FAIL-MIR-2, §9–§12 | Lowering block, claim-slot and scope-state-order text as requested (D-130, D-132, D-135, D-290) | M3 (DEL-MIR-M3-1) |
+| REQ-concurrency-R-C2 | Accepted-fixed | 09 §7.16 (C9 trace emission, C10 prologue/epilogue with `callbackDepth`) | D-144, D-145 | M4/M5 |
+| REQ-ffi-4 | Accepted-fixed | 09 §7.6 (one shim definition, `available_externally`), §7.14 rpath closure | D-236, D-239 | M4 |
+| RQ-meta-14 | Accepted-fixed | 12 §12.4 (comptime budgets row; collectors keyed by `collect` sub-hashes) | D-179, labelled E | M5 |

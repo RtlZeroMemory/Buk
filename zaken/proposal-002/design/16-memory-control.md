@@ -306,14 +306,15 @@ inferred, and they are neither keywords nor lang items. The check is the types w
 
 - **Conformances inherit.** A conformance member is checked against its interface member's declared facts (ZK0116,
   as for modes, D-90).
-- **Std layer 0 declares `@noalloc`** on `Drop.Drop`, `Eq.Equals`, `PartialOrdered.PartialCompare`,
+- **Std layer 0 declares `@noalloc`** on `Eq.Equals`, `PartialOrdered.PartialCompare`,
   `Ordered.Compare`, `Hash.Hash`, `Hasher.Write`, `Hasher.Finish`, `Display.Format`, `Debug.FormatDebug`, the
-  members of `Additive`, `Multiplicative` and `Index`, and `Allocator.Release`. It also declares it on every function
-  of `std/core` and `std/fmt`.
-  - A user's `Drop` or `Display` therefore cannot allocate. Without an ambient heap it could do so only by
-    constructing a root, and allocating cleanup belongs in a `Finish` (05 §5.6).
-  - Because every `Drop` is `@noalloc` and freeing is permitted, **every type is `drop_noalloc`**, and D-164's drop
-    rule never rejects a drop.
+  members of `Additive`, `Multiplicative` and `Index`, and `Allocator.Release`. No `core` or `fmt` function obtains memory except through an `in` slot it declares (`Clone`, `ToList`, `FromArray`); every function without a slot or a function-value parameter is `@noalloc`.
+  - A user's `Display` or `Hash` therefore cannot allocate. Without an ambient heap it could do so only by
+    constructing a root, and their only callees are `Formatter` and `Hasher` methods.
+  - `Drop.Drop` is **not** `@noalloc`: `BufWriter`, `Child`, `Scope` and `TempDir` drops call I/O and runtime
+    functions. Container drop glue calls only `Allocator.Release` (`@noalloc`), so containers of `drop_noalloc`
+    elements are `drop_noalloc` under D-164's type property; a user type is `drop_noalloc` when its `Drop` is
+    declared `@noalloc`.
 - **Generic code.** In a `@noalloc` generic body, calls are checked against the bound's declared members. An
   instance is `@noalloc` because every call in the generic body was checked against a `@noalloc` member, so no
   instance-time check exists.
@@ -539,8 +540,8 @@ Formatting and text without allocation:
 
 | Package | Allocation-free | Under `--runtime none` |
 | --- | --- | --- |
-| `core` | Entirely (`@noalloc` on every function) | Available |
-| `fmt` | Entirely | Available |
+| `core` | Everything except the functions with an `in` slot (`Clone`, `ToList`, `FromArray`) and those taking function values | Available |
+| `fmt` | Everything (no `fmt` function has an `in` slot) | Available |
 | `mem` | The interface, `FixedBuffer`, `Scratch`, `Bump` (`Over`; `Reserve` is hosted), `Never`, `Empty`, the wrappers | `Page`, `Heap`, `FallibleHeap` and `GeneralPurpose` are absent |
 | `collections` | The inline types of this section, `sort.Sort`, `BinarySearch` | Available; `List`/`Map` need an explicit allocator (ZK0174) |
 | `text` | `Words`, `Lines`, `Split`, `InlineString`, `EqualFold`, UTF-8 and UTF-16 validation | Available (D-223 lists `text` as hosted-optional; its allocation-free part has no OS dependency) |
@@ -756,7 +757,7 @@ is what it reads:
    C5 conversion, a boxed lambda environment (D-222) and `spawn`.
 3. For `@no_panic`, each explicit panic source: `panic`, `assert`, `!` on `none`. Overflow and bounds traps are not
    panics for this fact (D-164).
-4. Drops: always permitted, because every type is `drop_noalloc` (§3.7). Under `@no_panic`, a drop is checked against
+4. Drops: under `@noalloc`, only of `drop_noalloc` types (D-164, §3.7). Under `@no_panic`, a drop is checked against
    `Drop.Drop`'s declared facts. `Drop.Drop` is not `@no_panic`, so a `@no_panic` body drops only values without a
    user `Drop`, or whose `Drop` conformance is declared `@no_panic`.
 5. A conformance member is checked against the interface member's facts (ZK0116, D-90).

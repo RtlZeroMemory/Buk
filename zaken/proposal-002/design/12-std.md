@@ -225,7 +225,7 @@ for D-74's pre-approved `MulWide`.
 
 | # | Mem. | Lang item | Kind, in module | Compiler feature that needs it | Read by | Under `--runtime none` |
 | --- | --- | --- | --- | --- | --- | --- |
-| L1 | 1 | `Drop` | interface, `core` (`@noalloc func Drop(take self)`, D-215) | Drop glue and elaboration on every exit (04 §4.2) | S3 props, S5, S6 | present |
+| L1 | 1 | `Drop` | interface, `core` (`func Drop(take self)`) | Drop glue and elaboration on every exit (04 §4.2) | S3 props, S5, S6 | present |
 | L2 | 1 | `Copy` | marker interface, `core` | Copy versus move; the Copy bound; `with` updates | S3 props, S4, S6 | present |
 | L3 | 2 | `Option` | enum, `core` (`Some`, `None`) | `?T`, `none`, `??`, `?.`, postfix `!`, `?view T` results; must-finish propagation (07-analyses) | S4, S5 | present |
 | L4 | 2 | `Result` | enum, `core` (`Ok`, `Err`) | `attempt`, `try r` | S4, S5 | present |
@@ -244,7 +244,7 @@ for D-74's pre-approved `MulWide`.
 | L17 | 10 | `Panic` | function, `core` (`func Panic(kind: PanicKind, site: SourceSite, msg: str): Never`; the compiler names six `PanicKind` cases and the three `SourceSite` fields) | `panic`, `assert`, bounds, overflow, `!` on `none`, unreachable arms | S5, S9 | present (writes to a platform hook, then `Trap`) |
 | L18 | 5 | `Scope` | struct, `task` (`Enter`, `Spawn`, `SpawnOwned`, `Join`, `Leave`; 10-runtime §3.1, D-130–D-134) | `scope`, `spawn`, scope handles; `Task[T, E]` reached through `Spawn`'s result | S4, S5, S9 | **absent**: `scope` and `spawn` are rejected by S4 |
 | L19 | 2 | `CancelMask` | struct, `task` (`Enter`, `Exit`) | Cleanup runs execute with cancellation masked (04 §4.2, INV-ANL-4) | S5, S9 | **absent**: the brackets lower to nothing |
-| L20 | 3 | `RuntimeStart` | function, `task` (`func Start[E: Error, R: Allocator](kind: EntryKind, name: str, take root: R, body: (args: str[], view R) => int fails E): int`, and the `EntryKind` cases `Main`, `Test`) | The driver-generated entry thunk calls it with `.Main`, the program's root allocator and `Main` (MEM §3.6, D-214). Each `test` block's thunk calls it with `.Test`, a fresh `mem.Test` root and the test's name. It prints a failure and maps exit codes (05 §5.11) | S5, S9 | present, from `std/core/freestanding` (no scheduler; the program supplies the platform entry) |
+| L20 | 3 | `RuntimeStart` | function, `task` (`func Start[E: Error, R: Allocator](kind: EntryKind, name: str, take root: R, body: (str[], view R) => int fails E): int`, and the `EntryKind` cases `Main`, `Test`) | The driver-generated entry thunk calls it with `.Main`, the program's root allocator and `Main` (MEM §3.6, D-214). Each `test` block's thunk calls it with `.Test`, a fresh `mem.Test` root and the test's name. It prints a failure and maps exit codes (05 §5.11) | S5, S9 | present, from `std/core/freestanding` (no scheduler; the program supplies the platform entry) |
 
 **The budget is full.** Before a 21st lang item, an amendment must show that the need cannot be met by a
 signature-reached type (§3.2), and must retire one.
@@ -258,7 +258,7 @@ signature-reached type (§3.2), and must retire one.
 - 04 §4 and 05 §4.8.5 have adopted this list (formerly open items O-1 and O-2).
 
 **Freestanding mode** (D-223):
-- Available: `std/core` and `std/fmt` (both `@noalloc` throughout), `std/mem` without `Page`, `Heap`, `FallibleHeap`
+- Available: `std/core` and `std/fmt` (D-215: no function obtains memory except through a declared `in` slot), `std/mem` without `Page`, `Heap`, `FallibleHeap`
   and `GeneralPurpose` (hosted only), and `std/collections`, whose `List` and `Map` need an explicitly named allocator
   (ZK0174).
 - L18 and L19 are absent. L17 and L20 come from `std/core/freestanding`.
@@ -295,7 +295,7 @@ core ─► fmt ─► mem ─► collections ─► text ─► io ─► os �
                 └─► (freestanding programs stop here, plus collections)
 ```
 
-- `core` depends on nothing. It never allocates (every function is `@noalloc`, D-215) and never calls `extern`
+- `core` depends on nothing. It obtains memory only through declared `in` slots (`Clone`, `ToList`, `FromArray`); every other function is `@noalloc` (D-215). It never calls `extern`
   functions (INV-STD-4). `Display`, `Debug` and the `Formatter` sink interface live here, so `fmt` and every type can
   format without allocation.
 - `fmt` owns `Text`, plans, number formatting and parsing, and `fmt.To`. It allocates nothing.
@@ -358,7 +358,7 @@ export enum Ordering { Less
     Greater }
 
 // D-215: the members marked @noalloc are checked in every conformance (MEM §3.7)
-@lang(.Drop) export interface Drop { @noalloc func Drop(take self) }
+@lang(.Drop) export interface Drop { func Drop(take self) }   // not @noalloc: flushing and reaping drops call I/O
 @lang(.Copy) export interface Copy { }
 export interface Clone { func Clone[A: mem.Allocator](self, in alloc: A): Self fails A.Failure }
 @lang(.Eq) export interface Eq { @noalloc func Equals(self, other: Self): bool }
@@ -826,7 +826,7 @@ The milestones follow 15's deliverables:
 | INV-STD-1 | One owner per public name; no re-exports | `zaken lint` duplicate-concept rule over Std's `.zki` |
 | INV-STD-2 | The intrinsic set equals the 25 rows of §3.3 and the lang-item set the 20 rows of §3.4; counts ≤ 25 and ≤ 20; the selector and member totals of §3.5 equal the column sums | Repository check: `@intrinsic` and `@lang` attributes in `std/` versus `std/BUDGET.toml` versus `catalog.toml` (INV-X-9, INV-X-10); the §3.5 recount (D-221) |
 | INV-STD-3 | The compiler names Std items only through `LangItem` and `Intrinsic`; never by spelling | Architecture test: no string literal naming a Std path in `zaken_sema`, `zaken_mir`, `zaken_codegen` (INV-X-10) |
-| INV-STD-4 | Every function of `std/core` and `std/fmt` is declared `@noalloc` (D-215), and none calls an `extern` function | The `@noalloc` check (MEM §7.6); no `extern` import in these modules; a test builds them for `--runtime none` |
+| INV-STD-4 | No `core` or `fmt` function obtains memory except through an `in` slot it declares (`Clone`, `ToList`, `FromArray`); every function without a slot or a function-value parameter is `@noalloc` (D-215). None calls an `extern` function | The `@noalloc` check (MEM §7.6); no `extern` import in these modules; a test builds them for `--runtime none` |
 | INV-STD-5 | The module graph is the DAG of §4.1 | Architecture test over Std's import graph |
 | INV-STD-6 | Generic code is a thin shell: each exported generic function of a container either has ≤ 15 lines or delegates its loop to a non-generic core | Lint rule `std-thin-generic`; the Std instance-size report (bytes of code per instance, per allocator type) in the benchmark run |
 | INV-STD-7 | Every exported item has a documentation example compiled and run as a test | `zaken test --doc std` fails on a missing or failing example |

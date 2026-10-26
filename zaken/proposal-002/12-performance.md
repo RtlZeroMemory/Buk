@@ -86,7 +86,8 @@ neither ships nor prototypes it.
 | Compile-time evaluation in signatures | Calls only functions of upstream modules (a generator lives in another module, as Rust proc macros live in another crate). Evaluated on demand and counted. |
 | Generics | Checked once; thin shells; global deduplication; capped instantiation depth; one instance per allocator type, reported by the size report (D-105) |
 | Per-call-site generic instances (format strings) | `$"…"` and `Print` are checked at the call site, then lowered to one non-generic call taking a static plan and a slice of `any Display` |
-| Generators and module splices | Per declaration. `meta.Module().Decls()` sees source-written and derived declarations, never splice outputs, so there is no fixpoint. A registry splice is keyed by declaration names and attributes only. |
+| Generators and module splices | Per declaration. `meta.Module().Decls()` sees source-written and derived declarations, never splice outputs, so there is no fixpoint. A registry splice is keyed by declaration names and attributes only. Collectors are keyed by their `collect` sub-hashes (E13b). |
+| Compile-time evaluation at cache-miss scale | Budgets per evaluation (10⁷ steps) and per package on a clean build (2×10⁸ steps, `[comptime] steps`); interpretation is planned at ≤ 5% of T3's CPU on the R8-5 workspace (**E**, design/08 §7.14, D-179) |
 | Whole-program analyses | Never used to accept or reject a program; allowed only as release optimizations and reports |
 | Coherence lookup | One `api` entry per present (type, interface) conformance; a lookup that finds nothing is recorded in the reader's read set ([design/03](design/03-resolve-interfaces.md) §4.5) |
 | Type inference | Local only; no overloading, so no search |
