@@ -1,0 +1,307 @@
+# 14. Comparison with existing languages
+
+Zaken is a design, not a shipped language. Every row that describes Zaken
+below describes intended behaviour. Every row about other languages comes from
+the research reports, each of which cites its sources. Where Zaken is weaker,
+this chapter says so.
+
+## 14.1 At a glance
+
+| | Zaken (proposal) | Buk (today) | Rust | Zig | Go | C# | C |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Memory safety | Static, plus listed runtime checks | Static (22 known wrong-code defects) | Static | Runtime checks in safe build modes | GC plus runtime checks | GC plus runtime checks | None |
+| Lifetime annotations | None | None | Yes | n/a | n/a | n/a | n/a |
+| References in structs | Only in `view struct` | Anywhere, with inferred facts | Anywhere, with lifetime parameters | Raw pointers | Pointers (GC) | References (GC) | Raw pointers |
+| Boundary facts | Declared or defaulted from signatures | Inferred from bodies | Declared or elided from signatures | — | — | — | — |
+| Errors | `fails E` sets, `try`, `catch` | `fails`, `try`, `catch`, `From` | `Result`, `?`, `From` | Error unions, `try`; no payloads | `error` values | Exceptions | Return codes |
+| Bugs | Abort | Panic with cleanup, or Trap | Panic, unwinding by default | Safety panic | `panic`/`recover` | Exceptions | Undefined behaviour |
+| Concurrency | Stackful tasks, structured, no colour | Inferred execution classes, `await`; runtime mostly unbuilt | `async`/`await`, executors | `Io` interface; threads stable | Goroutines, no colour, unstructured | `async`/`await`, tasks | Threads |
+| Data-race freedom | Static (`local` + borrows) | Static (six crossing facts, partial) | Static (`Send`/`Sync`) | No | No | No | No |
+| Generics | Checked once, monomorphized | Checked, monomorphized, HKT | Checked (traits), monomorphized | Duck-typed `comptime` | Checked (type sets), dictionaries | Reified | Macros |
+| Metaprogramming | One compile-time language; derive and module splices | Scalar `const`, four derives | Proc macros, `const fn` | `comptime`, reflection | `go generate`, reflection | Source generators, reflection | Preprocessor |
+| Module unit | Directory | File | Crate plus `mod` tree | File | Directory | Assembly and namespace | File |
+| Build speed (design intent) | One-function edit ≤ 100 ms (daemon) | 10.7 s for a 50K-line private edit | Slow; 55% wait more than 10 s | Fast and improving | Fast | Fast | Fast, but headers blow up |
+| Keywords | 35 | 58 | ≈38 | ≈49 | 25 | ≈100+ | 32–44 |
+| Maturity | none | experimental | high | pre-1.0 | high | high | very high |
+
+## 14.2 Where Zaken should be better, where it trades, where it is weaker
+
+**Better, by design:**
+- **Than Rust.**
+  - No lifetime syntax, anywhere.
+  - Signatures without `'a`.
+  - Structural error sets, without a wrapper enum and `From` impl for each
+    layer.
+  - No `async` colour.
+  - Builds that are fast by design: per-item interfaces, no crate-wide
+    compilation unit, no proc-macro crates and no feature unification.
+  - A simpler surface: 35 keywords, no trait-solver puzzles beyond one orphan
+    rule.
+- **Than Go.**
+  - Data-race freedom.
+  - Typed, exhaustive errors.
+  - Sum types, generics checked at definition, deterministic memory and no GC.
+  - Structured concurrency instead of unstructured goroutines.
+- **Than Zig.**
+  - Memory safety in every build mode.
+  - Error payloads.
+  - Generics checked at definition rather than at instantiation.
+  - A stable 1.0 target before ecosystem growth.
+- **Than C#.** Native, with no runtime GC; value semantics by default.
+- **Than Buk.**
+  - Every fact is declared, so body edits are local.
+  - The runtime is buildable.
+  - Metaprogramming that is scheduled early.
+  - One-quarter of the vocabulary.
+
+**Deliberate trades:**
+- **Against Rust.** Fewer reference patterns are expressible: no references in
+  owned structs and one dependency set per view. Panics abort and cannot be
+  recovered. Tasks cost a page each instead of a few hundred bytes.
+- **Against Go.** A task helper that spawns through a passed scope handle must
+  give up borrowed captures. Go's `go func()` over locals is easier, though it
+  can race.
+- **Against Zig.**
+  - Less raw control: no pointer arithmetic outside `unsafe`.
+  - Checked arithmetic by default.
+  - `comptime` cannot reflect inside generic bodies.
+- **Against Jai.** No message loop over the whole compilation and no string
+  insertion. Code generation happens only at declared points.
+- **Against Buk.** A container that outlives a stack scratch arena is a
+  runtime abort, not a compile-time error. Iteration has two protocols instead
+  of one.
+
+**Weaker, plainly:**
+- **Maturity and ecosystem.** Zaken has none. Every number in this proposal is
+  a target.
+- **Agent training data.** Zaken has zero. ZAB measures how much compact docs
+  and structured diagnostics compensate ([13](13-agent-tooling.md) §13.6).
+- **Embedded async.** Zaken has none, while Rust's Embassy and Zig both offer
+  it ([07](07-concurrency.md) §7.10).
+- **Massive fan-out servers.** A million concurrent tasks favour stackless
+  designs.
+
+## 14.3 The same programs in several languages
+
+### A. Load a configuration file with typed errors
+
+```zaken
+// Zaken proposal
+export enum ConfigError {
+    Missing(key: String)
+    BadPort(text: String)
+}
+
+export func Load(path: str, in alloc): Config fails ConfigError | fs.IoError {
+    let text = try fs.ReadText(path)
+    let doc = try toml.Parse(text) catch e => fail .Missing(key: e.Key())
+    let portText = doc.Get("port") ?? fail .Missing(key: "port")
+    let port = u16.Parse(portText) catch _ => fail .BadPort(text: String.From(portText))
+    return Config{port: port}
+}
+```
+
+```rust
+// Rust
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("missing {0}")] Missing(String),
+    #[error("bad port {0}")] BadPort(String),
+    #[error(transparent)] Io(#[from] std::io::Error),
+}
+pub fn load(path: &Path) -> Result<Config, ConfigError> {
+    let text = std::fs::read_to_string(path)?;
+    let doc: toml::Table = text.parse().map_err(|e| ConfigError::Missing(e.to_string()))?;
+    let port_text = doc.get("port").and_then(|v| v.as_str()).ok_or_else(|| ConfigError::Missing("port".into()))?;
+    let port = port_text.parse::<u16>().map_err(|_| ConfigError::BadPort(port_text.into()))?;
+    Ok(Config { port })
+}
+```
+
+```go
+// Go
+func Load(path string) (Config, error) {
+    text, err := os.ReadFile(path)
+    if err != nil { return Config{}, err }
+    var doc map[string]any
+    if err := toml.Unmarshal(text, &doc); err != nil { return Config{}, fmt.Errorf("missing: %w", err) }
+    portText, ok := doc["port"].(string)
+    if !ok { return Config{}, &MissingError{Key: "port"} }
+    port, err := strconv.ParseUint(portText, 10, 16)
+    if err != nil { return Config{}, &BadPortError{Text: portText} }
+    return Config{Port: uint16(port)}, nil
+}
+```
+
+```zig
+// Zig: concise, but the error carries no payload (which key? which text?)
+pub fn load(alloc: std.mem.Allocator, path: []const u8) !Config {
+    const text = try std.fs.cwd().readFileAlloc(alloc, path, 1 << 20);
+    defer alloc.free(text);
+    const doc = try toml.parse(alloc, text);
+    const port_text = doc.get("port") orelse return error.Missing;
+    const port = std.fmt.parseInt(u16, port_text, 10) catch return error.BadPort;
+    return .{ .port = port };
+}
+```
+
+**Reading:**
+- Zaken and Zig mark every exit with `try`, and Go marks every exit with `if err != nil`.
+- Rust's `?` is compact but needs a conversion layer.
+- Only Zaken and Rust keep typed payloads without allocating.
+- Zaken's error set `ConfigError | fs.IoError` needs no wrapper variant for the
+  I/O error.
+
+### B. A parser that holds a view of its input
+
+```zaken
+// Zaken proposal — no lifetime syntax; the view struct cannot outlive `src`
+view struct Lexer {
+    src: str
+    pos: int
+    export func Next(change self): ?Token { … }
+}
+export func Lex(src: str): Lexer { return Lexer{src: src, pos: 0} }   // inherits src's source (E3)
+```
+
+```rust
+// Rust — the lifetime appears in the type, every impl and every signature
+pub struct Lexer<'src> { src: &'src str, pos: usize }
+impl<'src> Lexer<'src> {
+    pub fn next(&mut self) -> Option<Token<'src>> { … }
+}
+pub fn lex(src: &str) -> Lexer<'_> { Lexer { src, pos: 0 } }
+```
+
+```buk
+// Buk — compiles today (tests/corpus/run/borrow-closeout/generic-closure-instance-whole-result.buk:10)
+view struct Two[T] { A: Span[u8]; B: Option[T]; }
+```
+
+Buk and Zaken both avoid lifetime syntax. Zaken also gives a rule a reader can
+apply without the compiler: the lexer is a view of `src`, because that is the
+only parameter that can hold storage.
+
+### C. A generic function with a constraint
+
+```zaken
+// Zaken proposal
+export func Largest[T: Ordered](items: []T): ?view T {
+    var best: ?view T = none
+    for x in items {
+        if best == none or best!.Less(x) { best = x }
+    }
+    return best
+}
+```
+
+```rust
+// Rust
+pub fn largest<T: Ord>(items: &[T]) -> Option<&T> { items.iter().max() }
+```
+
+```go
+// Go
+func Largest[T cmp.Ordered](items []T) (T, bool) { … }
+```
+
+```zig
+// Zig: duck-typed; an unsupported T fails inside the body at instantiation
+pub fn largest(comptime T: type, items: []const T) ?*const T { … }
+```
+
+```csharp
+// C#
+public static T? Largest<T>(IEnumerable<T> items) where T : IComparable<T> { … }
+```
+
+### D. Derive serialization
+
+```zaken
+// Zaken proposal — a generator in Std; the output is a real file in .zaken/gen/
+@derive(json.Serialize, json.Deserialize)
+export struct User {
+    id: u64
+    @json.Name("user_name") name: String
+    @json.Skip session: ?Token
+}
+```
+
+```rust
+// Rust — serde: a proc-macro crate compiled for the host; expansion invisible without tools
+#[derive(Serialize, Deserialize)]
+pub struct User {
+    id: u64,
+    #[serde(rename = "user_name")] name: String,
+    #[serde(skip)] session: Option<Token>,
+}
+```
+
+```go
+// Go — struct tags read by run-time reflection
+type User struct {
+    ID      uint64 `json:"id"`
+    Name    string `json:"user_name"`
+    Session *Token `json:"-"`
+}
+```
+
+```csharp
+// C# — attributes plus a source generator or run-time reflection
+public sealed class User {
+    public ulong Id { get; set; }
+    [JsonPropertyName("user_name")] public string Name { get; set; } = "";
+    [JsonIgnore] public Token? Session { get; set; }
+}
+```
+
+### E. A resource whose close can fail
+
+```zaken
+// Zaken proposal — forgetting Finish on the success path is a compile error (ZK0420)
+func Save(path: str, data: []byte, in alloc) fails IoError {
+    var w = try fs.CreateBuffered(path)    // @must_finish
+    try w.Write(data)
+    try w.Finish()                          // flush + sync + close, fallible
+}
+```
+
+```rust
+// Rust — BufWriter's Drop flushes and silently ignores the error
+let mut w = BufWriter::new(File::create(path)?);
+w.write_all(data)?;
+w.flush()?;            // forget this line: data loss, no warning
+```
+
+```go
+// Go — the deferred Close error is usually ignored
+f, err := os.Create(path)
+if err != nil { return err }
+defer f.Close()
+_, err = f.Write(data)
+return err
+```
+
+```zig
+// Zig — defer runs close; nothing forces a checked flush
+const f = try std.fs.cwd().createFile(path, .{});
+defer f.close();
+try f.writeAll(data);
+```
+
+### F. Fan-out and fan-in
+
+[07-concurrency](07-concurrency.md) §7.3 compares Zaken, Go, Rust with tokio,
+and Buk.
+
+## 14.4 Buk to Zaken: before and after
+
+| Buk (today or cemented design) | Zaken |
+| --- | --- |
+| `func Collect[D](change self, using discharge: D, in storage: Allocator): List[Self.Item] fails Self.Error \| AllocError suspends [backed_by(result, storage, self)] requires D: Discharge[Self.Item]` (`kernel.buk:238-243`) | `func ToList(take self, in alloc): List[Item] fails Error`. The list's elements carry whatever they view; heap growth aborts; no discharge policy; no suspension class; no fact list. |
+| `@move_only export struct MapIterator[I, Item, CallbackError, Error] requires I: Iterator` (`kernel.buk:274-279`) | `struct MapIter[I: Iterator, U, E]` with `type Error = I.Error \| E`, a structural set in place of two `From` bounds |
+| `let values = await filtered.Collect(in: storage);` in purely synchronous code (September analysis §2.7, SEM230) | `let values = filtered.ToList()` — no colour |
+| `func ViewGeneration(self): Span[u8] [relation result = .SharedFrom(self), generation_bound(result, self)];` (`language/source-ergonomics.md:305-309`) | `func ViewGeneration(self): []u8`. The view of `self` is the E1 default. A generation check, if needed, is a `Handle`. |
+| Five failure dispositions per fallible Take (`language/ownership.md:173-194`) | Drops run on every exit; nothing to prove |
+| `use file = File.OpenWrite(path); …; file.Finish();` plus an `@cleanup` method with a `Released` flag (`lib/Std.Platform/src/windows.buk:576-601`) | `var w = try fs.CreateBuffered(path); …; try w.Finish()`, with `Drop` for abandonment and no flag |
+| 58 keywords, 13 attributes, about 25 fact spellings | 35 keywords, a few attributes, two dependency spellings (`from`, `like`) |

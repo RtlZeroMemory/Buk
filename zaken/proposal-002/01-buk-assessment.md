@@ -264,7 +264,7 @@ It inherited Rust's *ambitions*, and with them Rust's hardest problems:
 | Lifetimes as first-class, fully general borrows | Lifetime-free, but every view anywhere, with inferred relations at every boundary | The 12-atom algebra; 33.5K lines of borrow code; 22 wrong-code defects | Views are restricted: declared at boundaries, one dependency per view value ([04-memory](04-memory.md)) |
 | `Send`/`Sync` auto traits | Six crossing facts (Send, Share, Sync, ThreadLocal, NoSuspend, NoSend) | Partial after months (`language/concurrency.md:15-30`) | One inferred type property, `local` ([07-concurrency](07-concurrency.md)) |
 | `impl Trait for`, coherence, `where` clauses | `conform … to`, `requires`, HKT, specialization | Validated features with almost no users | Interfaces with explicit conformance, no HKT, no specialization ([06-types](06-types.md)) |
-| `Drop` plus linear types (Austral, Vale) | MustDrop, `@cleanup`, Finish, five dispositions, Discharge | Rows 3, 4, 6 and 9 of the interaction table | Destructors plus `must finish` types, with no per-edge proof vocabulary |
+| `Drop` plus linear types (Austral, Vale) | MustDrop, `@cleanup`, Finish, five dispositions, Discharge | Rows 3, 4, 6 and 9 of the interaction table | Destructors on every exit plus `@must_finish` types, with no per-edge proof vocabulary ([04-memory](04-memory.md) §4.2) |
 | `async fn` with zero-cost futures | Inferred execution classes, explicit `await`, Operation, DrainSet, Select, Supervisor | Eight-sprint runtime plan; cancellation rules inside ownership | Stackful tasks, structured scopes, no `await` ([07-concurrency](07-concurrency.md)) |
 | `match` arms with `=>`, `\|x\|` closures, `[T; N]` arrays | Same | Syntax that reads like Rust | Zaken syntax drawn from Go, Zig and C#, with `(x) => …` lambdas ([03-language](03-language.md)) |
 | Procedural macros and token streams (rejected) replaced by semantic Meta | A typed meta system with four authority profiles and Eras 2–4 | Designed for months, mostly unbuilt | One compile-time language with typed reflection, delivered early ([08-metaprogramming](08-metaprogramming.md)) |
@@ -288,14 +288,14 @@ the Zaken section.
 | Write tokens (`MutView`) where Look means exclusive | **D** | 04 | Mutable views are `change` views; mode words mean one thing |
 | Lent-by-reference vs copy argument passing | **D** | 04 | Passing depends only on the declared mode |
 | `fails`, failure sets, `try`, `catch`, `attempt` | **R** | 05 | Works and is distinctive |
-| One-step `From`, `@derive(From)` | **M** | 05 | Structural error sets make most conversions unnecessary |
+| One-step `From`, `@derive(From)` | **D** | 05 | Structural error sets plus an explicit `catch e => fail …` replace implicit conversion |
 | Borrowed failure payloads (FR1) | **D** | 05 | Errors are owned values |
 | Panic vs Trap | **M** | 05 | One `panic`, which aborts; traps are an implementation detail |
-| MustDrop, `use`, `@cleanup`, `Finish` | **M** | 04, 05 | Destructors by default; `must finish` for fallible finalization; no `use` keyword needed |
+| MustDrop, `use`, `@cleanup`, `Finish` | **M** | 04, 05 | Destructors on every exit; `@must_finish` for fallible finalization; no `use` keyword |
 | Five failure dispositions, Discharge, `@default_noop`, `requires T: MustDrop` | **D** | 04 | Replaced by ordinary destructor semantics on every exit |
-| `in storage` allocator forwarding | **R**, simplified | 04, 10 | Signature-visible allocation; arenas are safe through counted handles |
+| `in storage` allocator forwarding | **R**, simplified | 04, 10 | Signature-visible allocation; direct arena allocations are views, arena-backed containers hold counted handles ([04-memory](04-memory.md) §4.6) |
 | `scratch` bounded storage | **M** | 10 | Becomes a Std stack arena |
-| Inferred Direct / Suspending / Selectable, `await` | **X** | 07 | No colour and no `await`: stackful tasks |
+| Inferred Direct / Suspending / Selectable, `await` | **X** | 07 | No colour and no `await`; structured `scope`; a stackful first runtime, subject to the Phase 1 measurements ([07-concurrency](07-concurrency.md)) |
 | Scope, ChildSet, Supervisor, Select, Operation, DrainSet | **M** | 07, 10 | One `scope` construct plus a small Std surface |
 | Six crossing facts | **X** | 07 | One inferred `local` type property |
 | Effect ceilings, capability declarations, authority grants | **D** (grants: **X**) | 09, 13 | Unsafe and FFI permissions become manifest facts checked in lock diffs |
@@ -303,7 +303,7 @@ the Zaken section.
 | HKT, specialization, generative domains, open sums | **D** | 06 | No users; large cost |
 | `opaque` / `erased` | **M** | 06 | `any Interface` for dynamic dispatch; opaque results dropped |
 | Scalar `const`, compiler-known derives | **X** | 08 | Full compile-time execution of ordinary functions; derives written in Zaken |
-| Meta Eras 2–4 | **X** | 08 | One compile-time language, delivered in the first year |
+| Meta Eras 2–4 | **X** | 08 | One compile-time language with derive and module splices, in roadmap Phase 4 |
 | One file = one module, three visibility levels | **M** | 09 | One directory = one module; two visibility levels |
 | `buk.toml`, relative-path dependencies, lock file | **M** | 09 | One manifest, minimal version selection, content-hash lock |
 | `.bki` interface bundle | **R** as an idea, **M** in content | 09 | Declared facts only; generic bodies as typed IR; one identity per module |
@@ -312,12 +312,12 @@ the Zaken section.
 | Phase-typed sealed IRs | **R** | 11 | Cheap and effective |
 | HIR as a clone of the bound tree | **D** | 11 | Every IR must genuinely lower |
 | Verify-everywhere, Shadow and Paranoid modes | **X** | 11 | One structural verifier plus an independent dynamic oracle |
-| Containers and spelling-dispatched intrinsics in the compiler | **D** | 10, 11 | About 20 intrinsics with irreducible reasons, resolved by identity |
+| Containers and spelling-dispatched intrinsics in the compiler | **D** | 10, 11 | At most 25 intrinsics with irreducible reasons, resolved by declared identity ([10-stdlib](10-stdlib.md) §10.1) |
 | Header-driven corpus format | **R** | 11 | Cheap to extend |
 | Greenfield rule, fail-closed budgets, honest gates | **R** | 11, 16 | They prevented other problems |
 | Receipts binding reviews and tests | **M** | 16 | Kept for releases; not on every edit |
 | Tracked evidence in git | **D** | 16 | Evidence goes to artifacts with a size cap |
-| F# on .NET | **X** | 11 | Rust; see [11-compiler](11-compiler.md) §1 |
+| F# on .NET | **X** | 11 | Rust, confirmed or overturned by a measured Rust-versus-Go spike ([11-compiler](11-compiler.md) §11.1) |
 
 ## 1.7 Lessons Zaken must not relearn
 

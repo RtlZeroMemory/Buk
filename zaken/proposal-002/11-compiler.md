@@ -1,0 +1,302 @@
+# 11. Compiler architecture and implementation strategy
+
+**Decision.** The compiler is written in **Rust**, with a data-oriented IR
+design. It has two IRs between syntax and the backend: a typed tree and a MIR
+control-flow graph. **Every semantic fact has exactly one producer**, and a
+single operation catalog defines what each IR operation does. Function bodies
+are checked in parallel against declared signatures. Debug builds use a fast
+backend and release builds use LLVM. One process serves the command line, the
+editor and agents.
+
+Status: Zaken proposal. Research basis:
+- [research/08-ext-impl-agentic.md](research/08-ext-impl-agentic.md) (implementation language)
+- [research/02-buk-compiler-process.md](research/02-buk-compiler-process.md) (Buk's lessons)
+- [research/07-ext-modules-build.md](research/07-ext-modules-build.md) §3 (build architecture)
+
+## 11.1 Implementation language
+
+The weighted comparison from research/08 favours authorship by agents. The
+weights are:
+- agent competence: 20;
+- sum types and exhaustive matching: 15;
+- memory and layout control: 12;
+- the language's own build speed: 12;
+- libraries: 10;
+- Windows support and parallelism: 8 each;
+- stability: 7;
+- startup time: 5;
+- freedom from declaration order: 3.
+
+| Language | Score | Deciding facts |
+| --- | ---: | --- |
+| **Rust** | **87** | Sum types and exhaustive `match` (Buk's most useful F# property). Agents fix Rust compile errors in loops: top SWE-bench Multilingual resolve rate at 58.1%; RustAssistant fixes ≈74% of compile errors. Unique compiler infrastructure: Cranelift, rust-analyzer's architecture, salsa. Native startup, no GC. |
+| Go | 77 | Builds itself fast; agents strong; the TypeScript 7 port shows 8–12× over JavaScript. No sum types; LLVM only through cgo. |
+| C# with NativeAOT | 76 | Good tooling and agents; fixes startup. Keeps a GC heap; sum types still arriving. |
+| C++ | 67 | LLVM's native API. Memory bugs; slow builds; weaker agent repair rates (28.6% on SWE-bench Multilingual). |
+| Swift | 67 | Good language. Smaller toolchain on Windows. |
+| OCaml | 65 | Excellent for compilers. Declaration order like F#; little agent training data. |
+| C | 65 | Total control. Everything by hand. |
+| F# (status quo) | 64 | Carries every measured Buk cost: ≈1.3 s startup and JIT per compile, a GC heap that grew 27% over 50 edits, file-order constraints that forced two producers of one fact. |
+| Odin | 64 | Fast, data-oriented. Small ecosystem; little agent data. |
+| Zig | 57 | Data-oriented and fast. Pre-1.0 churn ("Writergate"); stale agent training data; the self-hosted backend was not the Windows default as of mid-2025. |
+
+**Why Rust despite the owner's dislike of Rust syntax.** That dislike is about
+Zaken's surface, not about the tool that builds it. What the compiler needs is
+exhaustive sum types, predictable performance without a GC, safe parallelism
+and libraries such as Cranelift and LLVM bindings. Agents also need to be good
+at the language. Rust is the only candidate with all of these.
+
+**The real risk is Rust's own build time.** In the 2025 Rust survey, 55% of
+respondents wait more than 10 s for a rebuild. Roc reported "20+ seconds"
+after a parser change. The required mitigations:
+- 5–8 coarse crates, with `cargo check` as the agents' inner loop;
+- a data-oriented IR: `u32` indices into arenas, interned names, no lifetime
+  parameters inside IR types, `unsafe` confined to the arena crate;
+- generic code kept out of crate boundaries;
+- **loop budgets as gates:** `cargo check` after a one-file edit ≤ 3 s, and one
+  crate's tests ≤ 15 s (§11.8).
+
+**What would change the recommendation.** Phase 0 runs a measured spike.
+Agents build the same lexer-to-typed-IR prototype, about 5K lines, in Rust and
+in Go. Go wins if Rust shows any of the following:
+- an incremental `cargo check` above 3 s on Windows;
+- one IR crate's tests above 15 s;
+- agent compile rounds-to-green more than 1.5× Go's;
+- an IR that needs `Rc<RefCell<…>>` or widespread `unsafe` to be workable.
+
+C# is the third choice, if a NativeAOT spike starts in under 50 ms with no
+trimming problems.
+
+**Self-hosting.** Not before 1.0, and not until Zaken reaches parity with Rust
+on the project's own agent benchmark ([13-agent-tooling](13-agent-tooling.md)
+§13.6). Zaken starts with zero training data. The leaf tools (formatter,
+documentation generator, test runner) are written in Zaken first. The Rust code
+avoids Rust-specific abstractions, so a mechanical translation stays possible
+later, as Go 1.5 translated its C compiler to Go.
+
+## 11.2 The pipeline
+
+```
+ source files (.zk)
+      │  1. lex + parse (per file, parallel): lossless, error-tolerant syntax tree
+      ▼
+ syntax trees ──► 2. module index (per module): declarations and names, no bodies
+      │
+      ▼  3. signature resolution (module graph order; cheap)
+ resolved signatures ──► .zki `api` + `layout` sections (per item hashes)
+      │
+      ▼  4. body checking (per function, all in parallel)
+ typed tree (HIR): types resolved, calls resolved, desugared loops/match/try, explicit temporaries
+      │  5. lower to MIR
+      ▼
+ MIR: control-flow graph over places and catalogued operations
+      │  6. MIR analyses (per function, parallel), each the single owner of its facts:
+      │     • initialization, moves and drops (drop elaboration)
+      │     • loans and views (borrow check)
+      │     • must-finish obligations, error edges, `try` completeness
+      │  7. compile-time evaluation: the MIR interpreter (also the dynamic borrow oracle)
+      ▼
+ checked MIR ──► 8. monomorphization (instances deduplicated build-wide; demand-driven)
+      │
+      ▼  9. code generation (per function or partition, parallel)
+      ├── debug:   fast backend (Cranelift first; an owned backend later if measurements justify it)
+      └── release: LLVM via its C API, per stable partition
+      │
+      ▼ 10. link (mold/lld-class; the daemon patches changed functions in place for debug builds)
+ executable
+```
+
+| Phase | Input | Output | Granularity | Parallel? |
+| --- | --- | --- | --- | --- |
+| 1 Parse | text | syntax tree | file | yes |
+| 2 Index | syntax trees | declaration table | module | yes |
+| 3 Signatures | declaration tables, imports | resolved signatures, `.zki` | module (in graph order) | per graph wave |
+| 4 Body check | signatures | HIR | function | yes |
+| 5 Lower | HIR | MIR | function | yes |
+| 6 Analyses | MIR | facts | function | yes |
+| 7 Evaluate | MIR | constants, generated code | evaluation key | yes |
+| 8 Instantiate | MIR + type arguments | specialized MIR | instance | yes |
+| 9 Codegen | MIR | object code | function or partition | yes |
+| 10 Link | objects | binary | program | the linker is parallel |
+
+Only phase 3 follows the module graph, and it processes signatures, not
+bodies. Every later phase works on one function, one instance or one key.
+
+**Two IRs, both of which lower something.**
+- The typed tree (HIR) resolves names, types, calls and generic arguments, and
+  desugars `for`, `match`, `try`, `?.` and `??`.
+- MIR makes control flow, temporaries, moves and drops explicit.
+
+Buk had four IRs, and its HIR was a 47-case clone of a 47-case bound tree,
+checked at about 4.9 lines of verification per production line (research/02
+§2). Zaken's budget is two IRs ([02-philosophy](02-philosophy.md) §2.4). A
+third needs a written reason.
+
+## 11.3 One producer per fact
+
+Buk's borrow audit found 14 borrow questions, 12 of them answered by two or
+more producers; 10 of the 22 wrong-code defects were producers disagreeing
+(audit RC1). Zaken fixes the owner of every fact before code exists:
+
+| Fact | Sole producer | Readers |
+| --- | --- | --- |
+| Names and declarations of a module | Module index | Everyone |
+| Resolved signatures: types, modes, view kinds, `from` sets, error sets | Signature resolution | Body checking, `.zki`, tools |
+| Type of every expression, resolved calls | Body checking (HIR) | MIR lowering, tools |
+| Control flow, places, temporaries | MIR lowering | All MIR analyses |
+| Per-operation semantics (reads, writes, loans created, moves, may fail, may block, may panic) | **The operation catalog** (§11.4) | All MIR analyses, the interpreter |
+| Initialized, moved and dropped state at every point | Move and drop analysis | Borrow check, codegen |
+| Live loans and conflicts | Borrow check | Diagnostics, tools |
+| `local` and view kind of a type | Type definitions (signature phase) | Borrow check, concurrency checks |
+| Compile-time values and generated code | The evaluator, keyed by content | Body checking (via `.zaken/gen`) |
+
+The rule is enforced by an architecture test. Each fact is a typed table
+produced by one module. A second definition, or any code computing the same
+fact by another route, fails the build. Analyses read facts and never
+recompute them. Buk's "verified equals re-derived" checks cost 24.7% of compile
+work and could not disagree by construction (research/02 §2). Zaken does not
+have them.
+
+## 11.4 The operation catalog
+
+Every MIR operation has one row in one table:
+- the places it reads;
+- the places it writes;
+- the loans it creates, and their kind;
+- whether it moves or consumes an operand;
+- whether it can fail, panic or block;
+- its interpreter semantics.
+
+The catalog is one exhaustive Rust `match` in one file, or generated from one
+data file into one. Analyses ask the catalog; they never match on operation
+names themselves. A gate rejects a semantic analysis that pattern-matches an
+operation outside the catalog, and a catch-all arm in an analysis is a build
+error.
+
+This answers Buk's second root cause:
+- 88 Buk functions enumerated operator names;
+- only 6 of them consulted the one classifier;
+- eight hand-written lists disagreed with it by 1–22 operations;
+- 314 allowlisted catch-all arms were known to fail open.
+
+Because Std is not in the compiler, the catalog is small. It covers the
+language's operations and the ≤ 25 intrinsics, not containers.
+
+## 11.5 Data-oriented implementation
+
+- IR nodes live in per-function arenas and are addressed by `u32` indices.
+  Names, types and paths are interned. A function's MIR is a few contiguous
+  arrays (blocks, statements, places, operands), not a pointer graph.
+- Hot data is laid out struct-of-arrays where profiling shows it matters.
+  Carbon's toolchain and Zig's self-hosted compiler both report memory and
+  speed gains from this. Zig's figure is about 3× less memory when compiling
+  itself, though only 7% faster.
+- No global mutable state. Work units receive their inputs explicitly, so the
+  scheduler can run them on any thread.
+- The compiler is designed to stay cheap per function. Buk allocated about 25
+  GB for one 50K-line edit, and 21% of that edit's time was GC pauses. Zaken
+  sets per-scenario allocation budgets and treats them as gates (§11.8).
+
+## 11.6 Incrementality and the daemon
+
+- **Keys are content hashes.**
+  - A function body is keyed by the hash of its syntax and the `api` hashes of
+    the items it names.
+  - An instance is keyed by the body hash and the normalized type arguments.
+  - A compile-time evaluation is keyed by its inputs
+    ([08-metaprogramming](08-metaprogramming.md) §8.10).
+- **Early cutoff at every level.** An unchanged output stops invalidation, even
+  when its inputs changed: the red-green rule of rustc and salsa.
+- **The CLI and the daemon share one on-disk cache.** The daemon (`zaken lsp`,
+  `zaken mcp`, or `zaken watch`) keeps the graph in memory and patches debug
+  binaries in place. Its output must equal the CLI's byte for byte. A memory
+  cap and a test for growth across 50 edits are gates. Buk's host grew 27%.
+- **The daemon is never required.** Native startup makes the CLI fast on its
+  own. Buk needed its host to hide .NET startup and JIT.
+- **No work replay.** Buk required cached products to replay their work traces
+  so that budgets matched exactly (research/02 §8, cause 11). Zaken's budgets
+  bound input sizes and evaluation steps per key. A cached result is valid
+  without replay.
+
+## 11.7 Testing strategy
+
+| Layer | What it proves | Kept from Buk? |
+| --- | --- | --- |
+| **Corpus** of `.zk` programs with header expectations (`// expect: run 42`, `// expect: error ZK0416 @ 7:16`) | Language behaviour, end to end | Yes; Buk's best test asset format |
+| **Reference examples**: every code block in [03-language](03-language.md) and every Std documentation example | The reference cannot drift from the compiler | New |
+| **Generated lattices**: programs enumerated over backing × producer × holder × route × exit for views, and over set × handler × path for errors | That rules hold on programs nobody wrote by hand; each cell has an expected verdict | New; Buk's absence of it is audit RC3 |
+| **Dynamic oracle**: the MIR interpreter in checking mode, tracking every loan and every initialization at run time, runs every accepted corpus and lattice program | That the static checker accepted nothing unsound. An independent algorithm, not a re-derivation. | New; Buk's verifiers could not disagree (audit RC4) |
+| **Differential codegen**: interpreter, debug backend and release backend must produce the same output | Backend correctness | New |
+| **Fix-it tests**: apply every machine-applicable fix in the compile-fail corpus; the diagnostic must disappear, no new error may appear, and the fix must be idempotent | Agent-facing fixes are correct | New (AF-C3) |
+| **Fuzzing**: parser, type checker and borrow checker on generated and mutated input | No crashes, no hangs, no internal errors | Partly |
+| **Performance gates**: work counters and wall-time budgets per edit scenario ([12](12-performance.md) §12.6) | Build speed does not regress | Yes, in a lighter form |
+| **Architecture tests**: one producer per fact, the catalog-only rule, file and function size limits, the dependency direction between crates | The structure that prevents Buk's defect classes | New |
+
+**A golden failure is never carried.** A red test is fixed or deleted within
+the change that caused it. Buk ran every wave against 466 known golden reds,
+which turned each run into a bisection exercise.
+
+## 11.8 Structural budgets (enforced from the first commit)
+
+| Budget | Limit |
+| --- | --- |
+| Rust source file | ≤ 1,500 lines, no allowlist |
+| Function | ≤ 200 lines |
+| Crates | 5–8: `syntax`, `sema` (index, signatures, bodies), `mir` (lowering, analyses, interpreter, catalog), `codegen` (Cranelift, LLVM), `driver` (cache, CLI, daemon, LSP and MCP), `diag` (diagnostic model and rendering) |
+| Verification code | ≤ 10% of the compiler, independent algorithms only |
+| Compiler self-build | `cargo check` after a one-file edit ≤ 3 s; full debug build ≤ 60 s |
+| Edit to focused test | ≤ 10 s |
+| Full test suite | ≤ 10 min on the development machine |
+
+When a budget is exceeded, feature work stops until it is fixed.
+
+## 11.9 Order of construction
+
+The order is designed so that each step validates the riskiest open question
+before anything depends on it. [16-roadmap](16-roadmap.md) has the phases and
+their exit gates.
+
+1. **Semantics before code.** The Zaken-0 core calculus and the per-construct
+   semantics table for views, modes, moves, drops, errors and scopes
+   ([04-memory](04-memory.md) §4.13).
+2. **The borrow-checker prototype, with the generator and the dynamic oracle
+   in the same phase.** A toy IR is enough. This is the gate for the whole
+   language.
+3. **The runtime prototype**: stackful tasks, measured on Windows and Linux
+   ([07-concurrency](07-concurrency.md) §7.11).
+4. **Implementation-language spike**: the Rust-versus-Go measurement (§11.1).
+5. **Front end through MIR and the interpreter**: `zaken check` and `zaken run`
+   via the interpreter, before any native code generation.
+6. **The debug backend and the linker path**: native executables.
+7. **Std breadth**, driven by a flagship program that grows every milestone.
+8. **Generators and the build program.**
+9. **The release backend**, LLVM.
+10. **LSP and MCP servers** over the same cache. The JSON diagnostic contract
+    exists from step 5.
+
+## 11.10 Process rules
+
+These rules come from Buk's history (research/02 §10.2).
+
+1. **Breadth first, with a program milestone every two weeks.** No
+   precision-only or performance-only sprint while the flagship program lacks a
+   basic capability.
+2. **Write the semantics table before the checker**, and derive the generator
+   from the same table.
+3. **Keep evidence out of git.** Logs, measurement dumps and review transcripts
+   go to artifacts with a size cap. Buk tracks 9.44 million lines of assessment
+   evidence, 36 times its compiler.
+4. **Review proportional to risk, measured by defects found.** One reviewer by
+   default. Three only for the soundness core: the catalog, the borrow checker,
+   `unsafe` Std code and the runtime. Record which layer found each defect, and
+   retire gates that find nothing.
+5. **When a second defect of the same class appears, stop fixing routes and
+   redesign.** Buk fixed one borrow member route by route through six review
+   rounds (audit RC7).
+6. **Instruction files carry measured numbers or none.** Buk's context file
+   quotes a 168K-line compiler (it is 259K) and suite times two to three times
+   below the measured ones.
+7. **One writer per owner module per wave**, so parallel agents never edit the
+   same 3,000-line file.
+8. **The decision log stays short.** One line per ruling, with a link to its
+   rationale. Buk's is one 562 KB file.

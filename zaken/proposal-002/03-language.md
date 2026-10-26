@@ -324,6 +324,7 @@ export func Max[T: Ordered](a: T, b: T): T { return if a >= b { a } else { b } }
   lambda mutates it. Another captured value is borrowed (look), borrowed with
   `change` if the body changes it, or moved if the body writes `take x`. A
   lambda that borrows anything is a view value.
+- **`take (x) => …` moves every capture into the lambda** (Rust's `move`). Use it to make an owned, storable lambda from captures the body only reads.
 - **Escaping.**
   - A function-typed **parameter** accepts view lambdas, which may not escape.
   - Function types in **fields, results and type arguments** are owned, so only
