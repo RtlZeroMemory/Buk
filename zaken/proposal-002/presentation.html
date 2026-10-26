@@ -144,7 +144,7 @@ pre code { font-size: inherit; background: none; padding: 0; color: inherit; }
 .tabs { margin: 18px 0; min-width: 0; }
 .tabs > .tabtitle { font-weight: 650; margin: 0 0 8px; font-size: 1rem; }
 .tablist { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-.tablist button { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 6px; padding: 4px 11px; font-size: .82rem; }
+.tablist button { max-width: 100%; text-align: left; overflow-wrap: anywhere; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 6px; padding: 4px 11px; font-size: .82rem; }
 .tablist button[aria-selected="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .tabnote { font-size: .86rem; color: var(--muted); margin-top: 8px; max-width: 80ch; }
 
@@ -318,6 +318,8 @@ footer { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 22px;
   .timeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   h2 { font-size: 1.65rem; }
   .wordmark { font-size: 3.2rem; }
+  .cols2 { columns: 1 !important; }
+  .label, .src, .tabnote { overflow-wrap: anywhere; }
 }
 </style>
 </head>
@@ -368,7 +370,7 @@ footer { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 22px;
         <span class="badge">no lifetimes</span><span class="badge">no await</span>
         <span class="badge">every exit marked with try</span><span class="badge">36 keywords</span>
         <span class="badge">body edit = one function</span><span class="badge">≤ 25 intrinsics</span>
-        <span class="badge ok">58 decisions recorded</span><span class="badge warn">nothing implemented</span>
+        <span class="badge ok">76 decisions recorded</span><span class="badge warn">nothing implemented</span>
       </div>
       <div class="statusline">
         <div><b>Design</b>Decided and approved for build. Every former open question has a decision and a pre-agreed fallback.</div>
@@ -395,7 +397,7 @@ export func Main(args: []str, in alloc): int fails io.IoError {
     }
     var top = counts.Items().ToList()
     top.SortBy((e) => -e.value)
-    for e in top.Take(10) {
+    for e in top.First(10) {                   // First(n); Take always means moving out (D-73)
         io.Print($"{e.value,7} {e.key}\n")     // io.Print panics if stdout fails
     }
     return 0
@@ -521,7 +523,6 @@ func Save(path: str, data: []byte, in alloc) fails io.IoError {
 }</code></pre>
   </div>
 </section>
-<!-- SECTION:CHANGES -->
 <!-- B -->
 <section id="buk">
   <span class="eyebrow">B · Buk assessment</span>
@@ -609,10 +610,41 @@ func Save(path: str, data: []byte, in alloc) fails io.IoError {
     <div class="lin"><div><b>Release separate from finalization</b>Infallible <code>@cleanup</code> versus fallible <code>Finish</code>: the fix for Rust's silent <code>BufWriter</code> flush on drop.<span class="ev">language/ownership.md:109-171</span></div><div class="arrow">→</div><div><b>Kept as <code>Drop</code> + <code>@must_finish</code></b>Drops cannot fail; forgetting <code>Finish</code> on a success path is a compile error.</div></div>
     <div class="lin"><div><b>Borrow inference in bodies</b>No lifetime syntax anywhere. The right user experience.<span class="ev">research/01 §9</span></div><div class="arrow">→</div><div><b>Kept, and bounded</b>Inference inside every body; declared or defaulted at every boundary.</div></div>
     <div class="lin"><div><b>Name-first, word operators, value <code>if</code>, exhaustive <code>match</code></b>Regular and readable, already implemented.<span class="ev">ledger lang.name-first-declarations, lang.value-control</span></div><div class="arrow">→</div><div><b>Kept</b><code>func Name(x: T): R</code>, <code>and</code> / <code>or</code> / <code>not</code>, <code>match … { .X => … }</code>, plus <code>take p with { … }</code> (D-30).</div></div>
-    <div class="lin"><div><b>Reasoned <code>unsafe "reason" { }</code></b>A machine-readable justification at every unsafe site.<span class="ev">300 run files use it</span></div><div class="arrow">→</div><div><b>Kept</b>The formatter rejects empty or filler reasons; <code>zaken audit</code> lists them.</div></div>
+    <div class="lin"><div><b>Reasoned <code>unsafe "reason" { }</code></b>A machine-readable justification at every unsafe site.<span class="ev">300 run files use it</span></div><div class="arrow">→</div><div><b>Kept</b>An empty or filler reason is a <code>zaken check</code> error (ZK0030, D-66);<code>zaken audit</code> lists them.</div></div>
     <div class="lin"><div><b>The <code>.bki</code> idea</b>One content-addressed interface with separate identities. With early cutoff a Kernel edit plus bsum build fell from 9.94 s to 2.77 s on the CLI and 0.82 s through the host.<span class="ev">roadmap/assessments/perf-parallel-001/gate.md:129-130</span></div><div class="arrow">→</div><div><b>Kept as <code>.zki</code></b>Sections <code>api</code>, <code>layout</code>, <code>inline</code>, <code>comptime</code>, <code>tooling</code>, hashed per item; declared facts only.</div></div>
     <div class="lin"><div><b>Structured JSON diagnostics</b>Stable IDs, spans and machine-applicable fixes.<span class="ev">src/Buk.Compiler/Program.fs:72-196</span></div><div class="arrow">→</div><div><b>Kept and extended</b>One schema for CLI, LSP and MCP; <code>facts</code> as data; at most one proven fix.</div></div>
     <div class="lin"><div><b>Engineering practice</b>Phase-typed sealed IRs, the header-driven corpus, fail-closed budgets, the greenfield rule, structural fingerprints, the partition object cache, honest measured gates.<span class="ev">research/02 §9</span></div><div class="arrow">→</div><div><b>Kept</b>Corpus format unchanged; budgets enforced from the first commit; a missed gate is fixed or redesigned, never carried.</div></div>
+  </div>
+  <h3>The rest of the inheritance (chapter 18 §18.1: 26 language features, 12 engineering practices)</h3>
+  <div class="grid2">
+    <div class="tablewrap" style="margin-top:0"><table>
+      <thead><tr><th>Buk feature</th><th>In Zaken</th></tr></thead>
+      <tbody>
+        <tr><td>Receiver modes <code>self</code>, <code>change self</code>, <code>take self</code></td><td>Same</td></tr>
+        <tr><td><code>take x with { … }</code></td><td>Same, desugared in HIR</td></tr>
+        <tr><td><code>try for</code> over a failing iterator</td><td>Same</td></tr>
+        <tr><td><code>$"…"</code> typed interpolation</td><td>A lazy <code>fmt.Text</code>, checked at compile time</td></tr>
+        <tr><td><code>scratch N as t { }</code></td><td><code>mem.Scratch(N)</code>, a library type</td></tr>
+        <tr><td><code>defer</code></td><td>Same; must be <code>fails Never</code>; runs masked</td></tr>
+        <tr><td><code>view struct</code>; <code>Shared</code>/<code>Weak</code></td><td>Same; Std types, not intrinsics</td></tr>
+        <tr><td><code>@derive(Eq, Hash, Ord)</code></td><td>Derivers written in Zaken</td></tr>
+        <tr><td><code>extern</code> FFI</td><td><code>extern "C"</code> with <code>captures errno</code></td></tr>
+        <tr><td>Literal text constants; explicit discard <code>_ =</code>; fallible <code>Main</code></td><td>Same (PR67's ergonomics kept)</td></tr>
+      </tbody>
+    </table></div>
+    <div class="tablewrap" style="margin-top:0"><table>
+      <thead><tr><th>Buk practice</th><th>In Zaken</th></tr></thead>
+      <tbody>
+        <tr><td>Header-driven corpus files with strict directives</td><td>Same format, default exit 42 kept</td></tr>
+        <tr><td>Distinct exit codes per outcome</td><td>Same (AF-C9)</td></tr>
+        <tr><td>Phase-typed, sealed IRs</td><td>Fact types constructible only by their producer</td></tr>
+        <tr><td>Structural fingerprints</td><td>BLAKE3 content keys over recorded read sets</td></tr>
+        <tr><td>Partition object cache: a one-body edit re-emits 1 of 128 partitions</td><td>Stable partitions by item hash</td></tr>
+        <tr><td>Independent adversarial review, the layer that found Buk's wrong code</td><td>Tier 3 review for the soundness core, finding layer recorded</td></tr>
+        <tr><td>The bsum friction log (<code>PAIN-POINTS.md</code>)</td><td><code>FRICTION.md</code> per flagship, with an age gate</td></tr>
+        <tr><td>bsum as the first real program</td><td>Flagship 1, gated on Buk's bsum goldens at M4</td></tr>
+      </tbody>
+    </table></div>
   </div>
   <div class="callout ok"><p><strong>Buk stays the reference.</strong> Under the recommended path, Buk's reviewed Stage 0 soundness fixes land so <code>main</code> carries no known wrong code. Buk's corpus becomes a source of test ideas, and bsum is Zaken's first port target. Buk is not deleted, and its compiler is not ported (16 §16.4).</p></div>
   <h3>Lessons Zaken must not relearn (01 §1.7)</h3>
@@ -671,8 +703,8 @@ func Save(path: str, data: []byte, in alloc) fails io.IoError {
           <tr><td>Reserved keywords</td><td class="num">≤ 40 (uses 36)</td><td class="num">58</td></tr>
           <tr><td>Language reference</td><td class="num">≤ 35K tokens</td><td class="num">≈150K tokens</td></tr>
           <tr><td>User-facing diagnostic codes</td><td class="num">≤ 250 at 1.0</td><td class="num">≈524 (892 total)</td></tr>
-          <tr><td>Compiler intrinsics</td><td class="num">≤ 25 (24 listed)</td><td class="num">72 MIR ops + spelling</td></tr>
-          <tr><td>Lang items</td><td class="num">≤ 20 (19 listed)</td><td class="num">—</td></tr>
+          <tr><td>Compiler intrinsics</td><td class="num">≤ 25 (25, full)</td><td class="num">72 MIR ops + spelling</td></tr>
+          <tr><td>Lang items</td><td class="num">≤ 20 (20, full)</td><td class="num">—</td></tr>
           <tr><td>View-semantics rules</td><td class="num">≤ 30 (27 written)</td><td class="num">12 atoms + presets</td></tr>
           <tr><td>IRs between syntax and backend</td><td class="num">2</td><td class="num">4</td></tr>
           <tr><td>Largest compiler source file</td><td class="num">≤ 1,500 lines</td><td class="num">13,340</td></tr>
@@ -683,7 +715,7 @@ func Save(path: str, data: []byte, in alloc) fails io.IoError {
     </div>
   </div>
   <h3>The admission test: ten questions every feature answers</h3>
-  <ol class="small" style="columns: 2; column-gap: 32px; max-width: none;">
+  <ol class="small cols2" style="columns: 2; column-gap: 32px; max-width: none;">
     <li>What real problem, and how often?</li>
     <li>Can Std or an existing mechanism solve it more simply?</li>
     <li>What new syntax or concepts does it add?</li>
@@ -713,7 +745,7 @@ func Save(path: str, data: []byte, in alloc) fails io.IoError {
       <tr><td><code>$"…{x}…"</code>, <code>??</code>, <code>?.</code></td><td>C# spellings; interpolation is checked at compile time and allocates nothing</td><td><code>format!</code> macros; <code>if let</code></td></tr>
     </tbody>
   </table></div>
-  <p class="small muted"><strong>36 reserved keywords:</strong> <code>import export func struct enum interface extend type const let var if else match for in break continue return defer try catch fail fails attempt change take unsafe extern scope spawn is and or not quote</code>. Contextual words: <code>view from like requires any test as static captures</code>. Predeclared names, not keywords: <code>true false none self Self void int Never</code> and the scalar types. There are no warnings: a diagnostic is an error or nothing.</p>
+  <p class="small muted"><strong>36 reserved keywords:</strong> <code>import export func struct enum interface extend type const let var if else match for in break continue return defer try catch fail fails attempt change take unsafe extern scope spawn is and or not quote</code>. Contextual words: <code>view from like requires any test as static captures with result</code>; <code>static</code> is also a type prefix (<code>static str</code>), and a line beginning with <code>.</code> or <code>?.</code> continues the previous one (D-65). Predeclared names, not keywords: <code>true false none self Self void int Never</code> and the scalar types. There are no warnings: a diagnostic is an error or nothing.</p>
 
   <div class="tour">
     <div class="stop">
@@ -1546,7 +1578,7 @@ func FetchAll(urls: []Url, in alloc): List[Page] fails net.HttpError {
     }
 }
 
-// 2. Timeout: the child is cancelled and joined; none means "timed out"
+// 2. Timeout: a deadline cancel scope on the current task, no child task (D-76); none means "timed out"
 let page: ?Page = try task.Within(2.Seconds(), () => http.Get(u))
 
 // 3. Cancelling a sibling: level-triggered; Crawl's next blocking call fails with .Cancelled
@@ -1595,7 +1627,7 @@ let digest = try task.Blocking(() => unsafe "valid buffer" { sodium_hash(buf.Ptr
   <div class="grid2">
     <div>
       <h3>Data-race freedom with one property</h3>
-      <p class="small">Two rules replace Rust's <code>Send</code> and <code>Sync</code> and Buk's six crossing facts. <strong>Borrows are shared or exclusive across tasks:</strong> a child holding a <code>change</code> borrow excludes all other access for the scope's duration. <strong><code>local</code> types never cross a task boundary:</strong> a type is <code>local</code> if it contains <code>Shared</code>, <code>Cell</code>, <code>RefCell</code>, a raw pointer or another <code>local</code> type. Exported types declare <code>@local</code>, checked against their fields; private types have it computed. <code>spawn</code> captures and <code>Channel.Send</code> need <code>T: Shareable</code>; <code>Mutex[T]</code> needs <code>T: Owned + Shareable</code>.</p>
+      <p class="small">Two rules replace Rust's <code>Send</code> and <code>Sync</code> and Buk's six crossing facts. <strong>Borrows are shared or exclusive across tasks:</strong> a child holding a <code>change</code> borrow excludes all other access for the scope's duration. <strong><code>local</code> types never cross a task boundary:</strong> a type is <code>local</code> if it contains <code>Shared</code>, <code>Cell</code>, <code>RefCell</code>, a raw pointer or another <code>local</code> type. Exported types declare <code>@local</code>, checked against their fields; private types have it computed. Shared ownership has three names (D-71): <code>Shared[T]</code> (non-atomic count, <code>local</code>), <code>AtomicShared[T]</code> (atomic count, <code>Shareable</code>) and <code>Atomic[T]</code> (an atomic scalar). <code>spawn</code> captures and <code>Channel.Send</code> need <code>T: Shareable</code>; <code>Mutex[T]</code> needs <code>T: Owned + Shareable</code>.</p>
       <p class="small">One property suffices because Zaken never shares a reference to a non-thread-safe type across tasks. The loss: moving a whole <code>Cell[int]</code> into another task is rejected though it would be safe; move the <code>int</code>.</p>
     </div>
     <div>
@@ -1610,7 +1642,7 @@ let digest = try task.Blocking(() => unsafe "valid buffer" { sodium_hash(buf.Ptr
           <tr><td>Thread-local state</td><td>Task-local storage; <code>errno</code> captured inside the extern call; <code>task.PinToThread()</code></td></tr>
         </tbody>
       </table></div>
-      <p class="src">The compiler contributes intrinsics only: <code>ContextSwitch</code>, <code>ThreadSlot</code>, <code>MachineRegister</code>, atomics (design/12-std §3.3).</p>
+      <p class="src">The compiler contributes intrinsics only: <code>StackStart</code>, <code>StackSwitch</code>, <code>ThreadSlot</code>, atomics (design/12-std §3.3).</p>
     </div>
   </div>
 
@@ -1754,23 +1786,1607 @@ export func Build(change b: build.Graph) fails build.Error {
   </div>
   <p class="small"><strong>Invalidation.</strong> A field added to a type with <code>@derive(Eq, json.Serialize)</code> re-runs two generators for one declaration; callers of <code>Equals</code> are not re-checked. A changed generator body re-runs once per annotated declaration, in parallel, and outputs that come out identical stop invalidation. Cache keys include the generator's MIR hash and its callees', every reflection fact read (absent facts too), target and options read, embedded bytes and the evaluator version.</p>
 </section>
-<!-- SECTION:J -->
-<!-- SECTION:K -->
-<!-- SECTION:L -->
-<!-- SECTION:M -->
-<!-- SECTION:N -->
-<!-- SECTION:O -->
-<!-- SECTION:P -->
-<!-- SECTION:TRACE -->
-<!-- SECTION:SIZE -->
-<!-- SECTION:Q -->
-<!-- SECTION:R -->
-<!-- SECTION:VERIFIED -->
+<!-- J -->
+<section id="modules">
+  <span class="eyebrow">J · Modules, packages and build</span>
+  <h2>A module is a directory. A package is a manifest. A declaration is the unit of invalidation.</h2>
+  <div class="grid2" style="margin-top:16px">
+    <div class="codecard"><span class="label">A package, which is also its own workspace</span>
+<pre><code data-lang="text">acme/
+├── zaken.toml
+├── zaken.lock              content hashes, transparency log
+├── main.zk                 export func Main → executable
+├── cmd/acme-admin/main.zk  a second executable
+├── server/                 module acme/server
+│   ├── server.zk
+│   ├── routing.zk
+│   ├── routing_test.zk     sees private names
+│   └── http/               module acme/server/http
+│       ├── request.zk
+│       ├── socket.linux.zk     target files by suffix
+│       └── socket.windows.zk
+├── internal/pool/          importable only inside acme/
+├── libs/wire/              member package, own manifest
+└── tests/e2e/e2e_test.zk   black-box tests, own module</code></pre>
+      <ul class="small">
+        <li>Every <code>.zk</code> file in a directory belongs to that module; files have no header. Subdirectories are separate modules.</li>
+        <li>Imports are per file and qualified (<code>import std/fs</code>, <code>import acme/server/http as h</code>). Unused imports are errors. No wildcards, no re-exports, no relative imports.</li>
+        <li>Imports between modules are acyclic; inside a module, declarations may refer to each other in any order.</li>
+        <li>Visibility: module-private by default, <code>export</code>, and Go's <code>internal/</code> directory rule. Nothing else.</li>
+      </ul></div>
+    <div class="codecard"><span class="label">zaken.toml · the whole format</span>
+<pre><code data-lang="toml">[package]
+name    = "acme"
+version = "1.4.0"
+zaken   = "2027"                # edition
+
+[dependencies]
+json   = { url = "https://pkgs.zaken.dev/json", version = "2.3.1" }   # a minimum (MVS)
+json1  = { url = "https://pkgs.zaken.dev/json", version = "1.9.0" }   # another major
+wire   = { path = "libs/wire" }
+sqlite = { url = "https://pkgs.zaken.dev/sqlite", version = "0.8.0", lazy = true }
+
+[unsafe]
+allow = ["sqlite"]              # who may contain unsafe or extern code
+
+[options]                       # root-only; may not change any exported signature
+log_level = { type = "enum", values = ["off", "error", "info", "debug"], default = "info" }
+
+[native]
+c_sources = ["native/*.c"]
+link      = ["sqlite3"]
+embed     = ["assets/**"]       # roots readable by embed()</code></pre>
+      <p class="small">No features, no <code>build-dependencies</code> or <code>dev-dependencies</code>, no profile sprawl: three build modes (<code>debug</code>, <code>release</code>, <code>small</code>). Minimal version selection is linear and changes versions only when asked; the content hash is the source of truth and the URL only a mirror.</p>
+      <p class="small">A package may also list <code>targets = [...]</code> in <code>[package]</code>; the default is the four 1.0 targets, and <code>const if</code> arms and target files are checked against that list (D-46, D-Q11).</p></div>
+  </div>
+
+  <h3>The interface file (<code>.zki</code>): separately hashed sections</h3>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>Section</th><th>Contents</th><th>Who depends on its hash</th></tr></thead>
+    <tbody>
+      <tr><td><code>api</code></td><td>Exported signatures: types, modes, <code>from</code> sets, error sets, constants. Per type: kind, <code>@local</code>, needs-drop, must-finish. One entry per (type, interface) conformance, present or absent. An alias hashes its text plus its target.</td><td>Type checking of importers, <strong>per imported item</strong> they read</td></tr>
+      <tr><td><code>layout</code></td><td>Size, alignment and offsets of exported types with private fields; enum tags</td><td>Code generation of importers only: they re-emit, never re-check</td></tr>
+      <tr><td><code>inline</code></td><td>Typed IR of exported generic bodies and the private helpers, defaults and type functions they reach</td><td>Instantiation in importers that use those items</td></tr>
+      <tr><td><code>comptime</code></td><td>Typed IR of exported functions callable at compile time, per item</td><td>Only the evaluations that called that item</td></tr>
+      <tr><td><code>tooling</code></td><td>Documentation, spans, parameter names</td><td>The editor; never a build input</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small">A body edit to a non-generic function changes no section except possibly its own <code>comptime</code> entry, so dependents do nothing: one object is re-emitted and the program relinked. Buk's projection code is about 32K lines, 12% of its compiler; Zaken's interface is the declared signatures.</p>
+
+  <div class="grid2">
+    <div>
+      <h3>Configuration without features</h3>
+      <ol class="small">
+        <li><strong>Target files</strong> by suffix (<code>*.linux.zk</code>, <code>*.windows.zk</code>). A module's exported interface must be identical on every supported target, and the compiler checks it. Platform-only APIs live in platform-named modules such as <code>std/os/linux</code>.</li>
+        <li><strong>Typed options</strong>, set only by the root package, readable as constants (<code>build.Options.LogLevel</code>). An option may change bodies only.</li>
+        <li><strong>Optional functionality</strong> is a separate module or package; lazy dependencies keep unused parts unfetched.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>Trust without authority grants</h3>
+      <p class="small">Buk signs one grant file per build graph per machine with DPAPI; its harness <code>grants</code> step took 88 s. Zaken uses declared facts: Std ships with the toolchain and owns compiler-known names by identity; <code>[unsafe] allow</code> lists dependencies that may contain <code>unsafe</code> or <code>extern</code> code, so a dependency that gains unsafe code fails the build until the root allows it, visibly in the lock-file diff; <code>zaken audit</code> lists every <code>unsafe</code> block with its reason.</p>
+    </div>
+  </div>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>Problem elsewhere</th><th>System</th><th>Zaken's answer</th></tr></thead>
+    <tbody>
+      <tr><td>The crate is the unit of compilation, coherence, macros, features and versions at once</td><td>Rust</td><td>Separate units: modules compile in parallel, coherence is per package</td></tr>
+      <tr><td>Feature unification and mutually exclusive features</td><td>Cargo</td><td>No features; root-owned options that cannot change signatures</td></tr>
+      <tr><td><code>build.rs</code> and proc macros run arbitrary unsandboxed, uncached code</td><td>Rust</td><td>Sandboxed <code>build.zk</code> in the interpreter; generators instead of proc macros</td></tr>
+      <tr><td><code>/v2</code> import paths; <code>go.mod</code> plus <code>go.work</code></td><td>Go</td><td>Major versions are manifest aliases; one manifest kind</td></tr>
+      <tr><td>A private edit changes <code>.swiftmodule</code>, so dependents rebuild</td><td>Swift</td><td>Separate <code>api</code> and <code>layout</code> sections</td></tr>
+      <tr><td>Body-inferred facts change interfaces on body edits; file modules with cycles</td><td>Buk</td><td>Interfaces from declared signatures only; directory modules without cycles (D-Q3)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<!-- K -->
+<section id="std">
+  <span class="eyebrow">K · Standard library</span>
+  <h2>The library carries the power the core leaves out, over 25 intrinsics and 20 lang items, both budgets full.</h2>
+  <p class="lede">Std is Zaken source shipped with the toolchain and precompiled into its cache. Containers, strings, the scheduler and the I/O poller are library code from the first commit. The compiler knows Std only through two declared lists, resolved by identity (<code>@intrinsic(.ArithOverflow)</code>, <code>@lang(.Option)</code>), never by spelling. Adding a container never touches the compiler.</p>
+  <div class="diagram" role="img" aria-label="Std module layering: core, fmt, mem, collections, text, io, os, fs, test; os also leads to task, time, net and layer 3.">
+    <svg viewBox="0 0 930 150"xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ah1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" class="arrowhead"/></marker></defs>
+      <g font-size="12">
+        <rect class="box hi" x="10" y="20" width="70" height="30" rx="6"/><text x="45" y="40" text-anchor="middle">core</text>
+        <rect class="box hi" x="105" y="20" width="70" height="30" rx="6"/><text x="140" y="40" text-anchor="middle">fmt</text>
+        <rect class="box hi" x="200" y="20" width="70" height="30" rx="6"/><text x="235" y="40" text-anchor="middle">mem</text>
+        <rect class="box hi" x="295" y="20" width="100" height="30" rx="6"/><text x="345" y="40" text-anchor="middle">collections</text>
+        <rect class="box" x="420" y="20" width="70" height="30" rx="6"/><text x="455" y="40" text-anchor="middle">text</text>
+        <rect class="box" x="515" y="20" width="60" height="30" rx="6"/><text x="545" y="40" text-anchor="middle">io</text>
+        <rect class="box" x="600" y="20" width="60" height="30" rx="6"/><text x="630" y="40" text-anchor="middle">os</text>
+        <rect class="box" x="685" y="20" width="60" height="30" rx="6"/><text x="715" y="40" text-anchor="middle">fs</text>
+        <rect class="box" x="770" y="20" width="70" height="30" rx="6"/><text x="805" y="40" text-anchor="middle">test</text>
+        <rect class="box rt" x="600" y="95" width="60" height="30" rx="6"/><text x="630" y="115" text-anchor="middle">task</text>
+        <rect class="box rt" x="685" y="95" width="60" height="30" rx="6"/><text x="715" y="115" text-anchor="middle">time</text>
+        <rect class="box rt" x="770" y="95" width="60" height="30" rx="6"/><text x="800" y="115" text-anchor="middle">net</text>
+        <text x="845" y="115" class="sub">→ layer 3</text>
+        <path class="edge" d="M80,35 H103" marker-end="url(#ah1)"/><path class="edge" d="M175,35 H198" marker-end="url(#ah1)"/>
+        <path class="edge" d="M270,35 H293" marker-end="url(#ah1)"/><path class="edge" d="M395,35 H418" marker-end="url(#ah1)"/>
+        <path class="edge" d="M490,35 H513" marker-end="url(#ah1)"/><path class="edge" d="M575,35 H598" marker-end="url(#ah1)"/>
+        <path class="edge" d="M660,35 H683" marker-end="url(#ah1)"/><path class="edge" d="M745,35 H768" marker-end="url(#ah1)"/>
+        <path class="edge" d="M630,50 V93" marker-end="url(#ah1)"/><path class="edge" d="M660,110 H683" marker-end="url(#ah1)"/><path class="edge" d="M745,110 H768" marker-end="url(#ah1)"/>
+        <text x="10" y="80" class="sub">freestanding (--runtime none): core, fmt, mem without Heap, collections</text>
+        <text x="10" y="140" class="sub">blue = available freestanding · green = runtime (std/task owns the scheduler)</text>
+      </g>
+    </svg>
+  </div>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>Layer</th><th>Modules</th><th>Lands</th><th>Flagship</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><code>core</code> (Option, Result, interfaces, slices, <code>str</code>, <code>simd.Vec</code>), <code>mem</code> (Heap, Arena, Scratch, Pool + Handle, Box, Shared, Weak, Cell, RefCell), <code>collections</code> (List, Map, Set, B-tree, Deque, pdqsort), <code>text</code>, <code>fmt</code>, <code>io</code>, <code>fs</code>, <code>os</code>, <code>test</code></td><td>M4</td><td>bsum and wordfreq</td></tr>
+      <tr><td>2</td><td><code>task</code> (channels, Select, RwLock, WaitGroup, Within), <code>time</code>, <code>net</code> (TCP, UDP, DNS), <code>log</code>, <code>cli</code>, <code>encoding/json</code></td><td>M5</td><td>A TCP service: an HTTP/1.1 static server</td></tr>
+      <tr><td>3</td><td><code>net/tls</code> (TLS 1.3), <code>net/http</code> (1.1 and 2), <code>crypto</code>, <code>compress</code> (deflate, zstd), <code>regex</code> (linear time), <code>math</code>, <code>time/zones</code>, <code>hash</code>, rest of <code>encoding</code></td><td>M6</td><td>A tool people use</td></tr>
+    </tbody>
+  </table></div>
+  <p class="src">design/12-std §4.1, §9. Estimated size (an estimate from Go's and Zig's libraries): layer 1 25–35K lines, layer 2 20–30K, layer 3 35–55K; total 80–120K lines of Zaken.</p>
+
+  <div class="grid2">
+    <div>
+      <h3>The 25 intrinsics (budget 25, full)</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>#</th><th>Identity</th><th>Why irreducible</th></tr></thead>
+        <tbody>
+          <tr><td class="id">I1</td><td><code>ArithOverflow</code></td><td><code>+ - *</code> trap and have no flag-returning form</td></tr>
+          <tr><td class="id">I2</td><td><code>BitOp</code></td><td>PopCount, LeadingZeros, ByteSwap, rotates: single instructions</td></tr>
+          <tr><td class="id">I3</td><td><code>FloatOp</code></td><td>Exact IEEE results (single-rounding <code>Fma</code>, correct <code>Sqrt</code>); no libm in <code>std/core</code></td></tr>
+          <tr><td class="id">I4</td><td><code>Trap</code></td><td>Works with corrupted state and without any library</td></tr>
+          <tr><td class="id">I5–I9</td><td><code>AtomicLoad</code>, <code>AtomicStore</code>, <code>AtomicRmw</code>, <code>AtomicCmpXchg</code>, <code>Fence</code></td><td>The memory model: only the compiler may order or fuse accesses</td></tr>
+          <tr><td class="id">I10</td><td><code>MemCopy</code></td><td>Lowers to <code>memcpy</code>/<code>memmove</code></td></tr>
+          <tr><td class="id">I11</td><td><code>Volatile</code></td><td>Load and Store that must not be elided or merged (MMIO)</td></tr>
+          <tr><td class="id">I12</td><td><code>RawMove</code></td><td>Bitwise moves into and out of raw memory without drops</td></tr>
+          <tr><td class="id">I13</td><td><code>HeapOp</code></td><td>Allocate, Release, Resize: must also work in compile-time evaluation, where <code>extern</code> is refused</td></tr>
+          <tr><td class="id">I14–I17</td><td><code>SimdLanewise</code>, <code>SimdShuffle</code>, <code>SimdMemory</code>, <code>SimdReduce</code></td><td>Vector registers have no Zaken spelling</td></tr>
+          <tr><td class="id">I18</td><td><code>TypeQuery</code></td><td>SizeOf, AlignOf, NeedsDrop from layout and type properties</td></tr>
+          <tr><td class="id">I19–I20</td><td><code>StackStart</code>, <code>StackSwitch</code></td><td>A new task's register context; saving and restoring registers (and Windows TEB stack bounds)</td></tr>
+          <tr><td class="id">I21</td><td><code>ThreadSlot</code></td><td>Native TLS is a linker and ABI feature; also the error-trace ring</td></tr>
+          <tr><td class="id">I22</td><td><code>CpuHas</code></td><td><code>CPUID</code> has no source spelling</td></tr>
+          <tr><td class="id">I23</td><td><code>MetaQuery</code></td><td>Reflection, target and option queries; compile time only</td></tr>
+          <tr><td class="id">I24</td><td><code>MetaEmit</code></td><td>Materializes <code>quote</code> fragments into typed declarations (D-58)</td></tr>
+          <tr><td class="id">I25</td><td><code>BuildDeclare</code></td><td>Appends an action to the build graph (D-58)</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small"><strong>The budget is full (D-74).</strong> A 64×64→128 multiply is Std code over 32-bit halves. Pre-approved fallback: if foldhash or Ryu miss their baseline by more than 10% at M6, <code>MulWide</code> is added and the budget becomes 26 by amendment. Any other addition must retire or merge an entry.</p>
+    </div>
+    <div>
+      <h3>The 20 lang items (budget 20, full)</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>#</th><th>Item</th><th>Compiler feature it serves</th></tr></thead>
+        <tbody>
+          <tr><td class="id">L1–L2</td><td><code>Drop</code>, <code>Copy</code></td><td>Drop glue and elaboration; copy versus move, <code>with</code> updates</td></tr>
+          <tr><td class="id">L3–L4</td><td><code>Option</code>, <code>Result</code></td><td><code>?T</code>, <code>none</code>, <code>??</code>, <code>?.</code>, <code>!</code>; <code>attempt</code>, <code>try r</code></td></tr>
+          <tr><td class="id">L5–L6</td><td><code>Iterator</code>, <code>Cursor</code></td><td><code>for</code>, <code>try for</code></td></tr>
+          <tr><td class="id">L7–L8</td><td><code>Eq</code>, <code>Ordered</code></td><td><code>==</code>, <code>&lt;</code>, literal and range patterns on non-scalars</td></tr>
+          <tr><td class="id">L9–L11</td><td><code>Additive</code>, <code>Multiplicative</code>, <code>Index</code></td><td>Operators on library types (SIMD, big integers)</td></tr>
+          <tr><td class="id">L12</td><td><code>FormatText</code></td><td><code>$"…"</code> lowers to one call with a static plan</td></tr>
+          <tr><td class="id">L13</td><td><code>ListLiteral</code></td><td><code>[1, 2, 3]</code> where a container is expected</td></tr>
+          <tr><td class="id">L14</td><td><code>Box</code></td><td>The conversion <code>Box[T]</code> to <code>Box[any I]</code></td></tr>
+          <tr><td class="id">L15</td><td><code>Allocator</code></td><td><code>in alloc</code>, <code>in: x</code>, forwarding</td></tr>
+          <tr><td class="id">L16</td><td><code>Interior</code></td><td>The one interior-mutability cell; never marked <code>noalias</code> or <code>readonly</code> (D-60)</td></tr>
+          <tr><td class="id">L17</td><td><code>Panic</code></td><td><code>panic</code>, <code>assert</code>, bounds, overflow, <code>!</code> on <code>none</code></td></tr>
+          <tr><td class="id">L18–L19</td><td><code>Scope</code>, <code>CancelMask</code></td><td><code>scope</code>, <code>spawn</code>; masked cleanup (both absent freestanding)</td></tr>
+          <tr><td class="id">L20</td><td><code>RuntimeStart</code></td><td>Calling <code>Main</code> and each <code>test</code> block; printing failures; exit codes</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small">Not lang items: <code>Display</code> and <code>Task</code> are reached through lang-item signatures; <code>Range[T]</code> is a builtin type (D-76); builtin types, bounds and attributes belong to the language. INV-X-10: the compiler names no Std type except through <code>@lang</code>.</p>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <h3>Co-evolution: Std is never rewritten wholesale</h3>
+      <ol class="small">
+        <li><strong>Frozen means delivered and gated:</strong> rule rows in the tables, checks merged, corpus family green.</li>
+        <li><strong>Std at milestone k uses only features frozen at k−1</strong>, enforced by <code>--feature-ceiling M&lt;k-1&gt;</code>.</li>
+        <li><strong>A language change migrates Std in the same change</strong>, with a <code>zaken fix</code> migration when mechanical.</li>
+        <li><strong>Each flagship keeps a <code>FRICTION.md</code>;</strong> an entry open for more than two milestones fails the milestone.</li>
+        <li><strong>Exported items freeze</strong> at the milestone that publishes them; later changes go through <code>api diff</code>.</li>
+        <li><strong>An intrinsic or lang item</strong> needs an amendment with an irreducibility argument and three reviewers; at budget, one must retire.</li>
+        <li><strong>No throwaway Std:</strong> a stand-in for an unimplemented feature is forbidden.</li>
+        <li><strong>A compiler change that special-cases a Std type is rejected.</strong></li>
+      </ol>
+    </div>
+    <div class="codecard"><span class="label z">Zaken · SIMD as a library</span>
+<pre><code data-lang="zaken">import std/core/simd
+
+const Lanes = build.Target.SimdLanes(f32)      // 4 (SSE2), 8 (AVX2) or 16 (AVX-512)
+type F32x = simd.Vec[f32, Lanes]
+
+export func Dot(a: []f32, b: []f32): f32 {
+    assert(a.Len() == b.Len())
+    var acc = F32x.Splat(0)
+    var i = 0
+    for i + Lanes <= a.Len() {
+        acc = acc.MulAdd(F32x.Load(a[i..]), F32x.Load(b[i..]))
+        i += Lanes
+    }
+    var total = acc.ReduceSum()
+    for i < a.Len() { total += a[i] * b[i]; i += 1 }
+    return total
+}
+
+export func Sum(xs: []f32): f32 {
+    const if build.Target.Has(.Avx512f) { return simd.x86.Sum512(xs) } else { return SumPortable(xs) }
+}</code></pre></div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <h3>Every hot path names an algorithm and a baseline</h3>
+      <div class="tablewrap" style="margin-top:0"><table>
+        <thead><tr><th>Hot path</th><th>Algorithm</th><th>Baseline (within 10%, gated at M6)</th></tr></thead>
+        <tbody>
+          <tr><td><code>Map</code></td><td>insertion-ordered entries + SwissTable index; foldhash</td><td>Rust <code>indexmap</code> with foldhash</td></tr>
+          <tr><td>Unstable sort</td><td>pdqsort</td><td>Rust <code>sort_unstable</code></td></tr>
+          <tr><td>Float format / parse</td><td>Ryu / Eisel–Lemire</td><td>Rust <code>ryu</code> / <code>parse::&lt;f64&gt;</code></td></tr>
+          <tr><td>UTF-8 validation</td><td>SIMD over I16</td><td>Rust <code>from_utf8</code></td></tr>
+          <tr><td>wordfreq loop</td><td>byte classes over <code>simd</code></td><td>Rust port with <code>indexmap</code></td></tr>
+          <tr><td>Mutex; channels</td><td>futex-style, task-aware parking; ring buffer</td><td><code>parking_lot</code>; <code>crossbeam</code> and Go channels</td></tr>
+          <tr><td>TCP echo, 10K connections</td><td>per-worker poller</td><td>Go <code>net</code></td></tr>
+          <tr><td>JSON, 100 MB</td><td>derive-generated visitors</td><td><code>serde_json</code></td></tr>
+          <tr><td>Regex</td><td>lazy DFA over an NFA (RE2)</td><td>Rust <code>regex</code></td></tr>
+        </tbody>
+      </table></div>
+      <p class="src">design/12-std §6.2, REQ-STD-20…41. A miss is fixed or answered by a written exception with the measured gap.</p>
+    </div>
+    <div>
+      <h3>Where Std compensates for the smaller language</h3>
+      <div class="tablewrap" style="margin-top:0"><table>
+        <thead><tr><th>Removed from the language</th><th>What Std provides</th></tr></thead>
+        <tbody>
+          <tr><td>References in owned structs</td><td><code>Pool</code> + <code>Handle</code>, <code>Arena</code>, <code>SecondaryMap</code>, <code>Shared</code>/<code>Weak</code></td></tr>
+          <tr><td>async/await, executors</td><td><code>std/task</code>: scopes, channels, <code>Select</code>, timers, <code>Within</code>, <code>Shield</code></td></tr>
+          <tr><td>Buk's inferred effects</td><td><code>in alloc</code> in signatures; <code>zaken query allocates/blocks</code> as a tool</td></tr>
+          <tr><td>Specialization</td><td>Type functions in the owning package</td></tr>
+          <tr><td><code>yield</code> generators</td><td>Iterator structs, <code>iter.FromFn</code></td></tr>
+          <tr><td><code>Cow&lt;'static, str&gt;</code></td><td><code>text.StaticOrString</code>: an owned enum of <code>static str</code> or <code>String</code> (D-38, D-72)</td></tr>
+          <tr><td>Static mutable state for embedded</td><td><code>StaticCell[T]</code>, once-initialized (D-37)</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small"><strong>Naming grammar, enforced by lint:</strong> <code>New</code> / <code>WithCapacity</code> / <code>From</code>; <code>Len</code>, never <code>Count</code> or <code>Size</code>; <code>Get</code> / <code>GetMut</code> returning <code>?view T</code> / <code>?change T</code>; <code>Try…</code> for fallible variants; <code>Is…</code> / <code>Has…</code>; <code>Items</code>, <code>Keys</code>, <code>Values</code>.</p>
+    </div>
+  </div>
+</section>
+<!-- L -->
+<section id="compiler">
+  <span class="eyebrow">L · Compiler engineering</span>
+  <h2>Rust, eight crates, two IRs, one producer per fact, every body in parallel.</h2>
+  <p class="lede">The engineering specification in <code>design/</code> says how Zaken is built: which crate owns each fact, what each IR may contain, which invariants hold at each boundary, and what each milestone delivers. <strong>Rule zero:</strong> every change names the design IDs it delivers or touches, and a change that breaks an invariant without first amending the design is rejected, whatever its tests say.</p>
+
+  <h3>The crate graph (dependency direction fixed and checked)</h3>
+  <div class="diagram" role="img" aria-label="Crate dependency chain: zaken_driver depends on zaken_codegen, which depends on zaken_mir, then zaken_sema, zaken_syntax, zaken_diag and zaken_base. zaken_interp depends on zaken_mir.">
+    <svg viewBox="0 0 940 210" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ah2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" class="arrowhead"/></marker></defs>
+      <g font-size="12">
+        <rect class="box" x="8" y="30" width="112" height="56" rx="7"/><text x="64" y="54" text-anchor="middle">zaken_base</text><text x="64" y="72" text-anchor="middle" class="sub">IDs, arenas, hashing</text>
+        <rect class="box" x="140" y="30" width="112" height="56" rx="7"/><text x="196" y="54" text-anchor="middle">zaken_diag</text><text x="196" y="72" text-anchor="middle" class="sub">codes, JSON schema</text>
+        <rect class="box" x="272" y="30" width="112" height="56" rx="7"/><text x="328" y="54" text-anchor="middle">zaken_syntax</text><text x="328" y="72" text-anchor="middle" class="sub">lexer, parser, fmt</text>
+        <rect class="box hi" x="404" y="30" width="112" height="56" rx="7"/><text x="460" y="54" text-anchor="middle">zaken_sema</text><text x="460" y="72" text-anchor="middle" class="sub">S2–S4, .zki, HIR</text>
+        <rect class="box hi" x="536" y="30" width="112" height="56" rx="7"/><text x="592" y="54" text-anchor="middle">zaken_mir</text><text x="592" y="72" text-anchor="middle" class="sub">MIR, catalog, S6, S8</text>
+        <rect class="box" x="668" y="30" width="122" height="56" rx="7"/><text x="729" y="54" text-anchor="middle">zaken_codegen</text><text x="729" y="72" text-anchor="middle" class="sub">Cranelift, LLVM, link</text>
+        <rect class="box" x="810" y="30" width="122" height="56" rx="7"/><text x="871" y="54" text-anchor="middle">zaken_driver</text><text x="871" y="72" text-anchor="middle" class="sub">queries, CLI, LSP, MCP</text>
+        <rect class="box rt" x="536" y="132" width="112" height="56" rx="7"/><text x="592" y="156" text-anchor="middle">zaken_interp</text><text x="592" y="174" text-anchor="middle" class="sub">S7, oracle mode</text>
+        <path class="edge" d="M140,58 H122" marker-end="url(#ah2)"/><path class="edge" d="M272,58 H254" marker-end="url(#ah2)"/>
+        <path class="edge" d="M404,58 H386" marker-end="url(#ah2)"/><path class="edge" d="M536,58 H518" marker-end="url(#ah2)"/>
+        <path class="edge" d="M668,58 H650" marker-end="url(#ah2)"/><path class="edge" d="M810,58 H792" marker-end="url(#ah2)"/>
+        <path class="edge" d="M592,132 V88" marker-end="url(#ah2)"/>
+        <text x="8" y="16" class="sub">an arrow points from a crate to a crate it depends on; a crate depends only on crates to its left</text>
+        <text x="660" y="165" class="sub">the interpreter never imports</text>
+        <text x="660" y="180" class="sub">zaken_mir::analysis (INV-INT-2)</text>
+      </g>
+    </svg>
+  </div>
+  <p class="small">The runtime is not a crate: it is Zaken code in <code>std/task</code>. Rust privacy enforces fact ownership: each fact type's constructor is private to its producer module.</p>
+
+  <h3>The pipeline: only S3 follows the module graph</h3>
+  <div class="flow">
+    <div class="step"><b>S1</b><span>Parse: lossless, error-tolerant syntax tree</span><span class="own">zaken_syntax</span><span class="gran">file · content hash</span></div>
+    <div class="step"><b>S2</b><span>Index: declarations and names, no bodies</span><span class="own">sema::index</span><span class="gran">module · header hash</span></div>
+    <div class="step wave"><b>S3</b><span>Signatures, type properties, coherence, <code>.zki</code>; compile-time evaluation of upstream code only</span><span class="own">sema::sig</span><span class="gran">exported item · per module-graph wave</span></div>
+    <div class="step"><b>S4</b><span>Body checking → HIR, with the read set recorded</span><span class="own">sema::check</span><span class="gran">function · syntax + read-set hashes</span></div>
+    <div class="step"><b>S5</b><span>Lower HIR → MIR</span><span class="own">mir::lower</span><span class="gran">function · HIR hash</span></div>
+    <div class="step"><b>S6</b><span>Analyses: moves, drops, borrows, must-finish, errors, tasks</span><span class="own">mir::analysis::*</span><span class="gran">function · MIR + callee sigs</span></div>
+    <div class="step"><b>S7</b><span>Compile-time evaluation (the MIR interpreter)</span><span class="own">zaken_interp</span><span class="gran">evaluation key</span></div>
+    <div class="step"><b>S8</b><span>Monomorphization, deduplicated build-wide</span><span class="own">mir::mono</span><span class="gran">instance</span></div>
+    <div class="step"><b>S9</b><span>Codegen: Cranelift (debug) or LLVM (release)</span><span class="own">zaken_codegen</span><span class="gran">partition, stable by item hash</span></div>
+    <div class="step"><b>S10</b><span>Link: relink one object; patching is post-1.0 (D-Q25)</span><span class="own">codegen::link</span><span class="gran">program</span></div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <h3>Two IRs, both of which lower something</h3>
+      <div class="tablewrap" style="margin-top:0"><table>
+        <thead><tr><th>IR</th><th>What it is</th><th>Must not contain</th></tr></thead>
+        <tbody>
+          <tr><td>Syntax tree</td><td>Lossless green tree with trivia and error nodes</td><td>Resolution results</td></tr>
+          <tr><td><strong>HIR</strong></td><td>One per body; every expression typed, calls resolved, generic arguments explicit; <code>for</code>, <code>try</code>, <code>?.</code>, <code>??</code>, <code>$"…"</code>, <code>with</code> desugared</td><td>Control-flow graphs, drops, loans, positions (spans live in side tables)</td></tr>
+          <tr><td><strong>MIR</strong></td><td>A CFG over places and catalogued operations; explicit moves, borrows, drops, failure edges, calls with modes</td><td>Source syntax, unresolved names, implicit conversions</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small">A third IR needs an amendment stating what it lowers. Buk's HIR was a 47-case clone of its 47-case bound tree, checked at ≈4.9 lines per production line.</p>
+    </div>
+    <div class="codecard"><span class="label">One function through HIR and MIR (illustrative sketch; notation simplified from design/04 and design/05)</span>
+<pre><code data-lang="text">// Zaken source
+func Port(text: str): u16 fails ParseError {
+    let n = try ParseInt(text)
+    return u16(n)
+}
+
+// HIR: typed, resolved, desugared
+Let n: int = Try(Call ParseInt(text: Look str) : int fails ParseError)
+Return(Convert[checked] n : u16)
+
+// MIR: blocks over places; the failure edge is explicit
+locals  _0: u16 (Return)  _err: ParseError (Error)  _1: str (Param, Look)
+        _2: int (n)  _3: ParseError (callee failure)
+bb0: Call Direct(ParseInt)(Look _1) -> _2
+       normal bb1, fail (bb2, _3), try: Present
+bb1: _0 = Cast(checked, copy _2, u16)     // catalog row: may_panic = conversion
+     Return
+bb2: TraceRecord                           // debug: error-return trace
+     _err = move _3
+     Fail</code></pre></div>
+  </div>
+
+  <h3>The fact registry: one producer per fact</h3>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>Fact</th><th>Sole producer</th><th>Readers</th></tr></thead>
+    <tbody>
+      <tr><td>Declarations of a module</td><td>S2 <code>index</code></td><td>S3, tools</td></tr>
+      <tr><td>Resolved signatures, modes, <code>from</code> sets, error sets</td><td>S3 <code>sig</code></td><td>S4, S6, <code>.zki</code>, tools</td></tr>
+      <tr><td>Type properties: kind, <code>local</code>, needs-drop, must-finish</td><td>S3 <code>sig::props</code></td><td>S4, S6, S8, S9, <code>.zki</code></td></tr>
+      <tr><td>Properties of generic instances (<code>List[str]</code> is a view kind)</td><td><code>sema::props::instance_props</code>, a pure function</td><td>S4, S6, S8, S9</td></tr>
+      <tr><td>Conformance index per (type, interface); absent lookups enter the read set</td><td>S3 <code>sig::coherence</code></td><td>S4</td></tr>
+      <tr><td>Per-operation semantics: reads, writes, loans, moves, may-fail, may-block, may-panic</td><td><strong>the operation catalog</strong>, generated from <code>catalog.toml</code></td><td>every S6 analysis; the oracle <em>checks</em> it</td></tr>
+      <tr><td>Initialization, moves, drop points</td><td>S6 <code>analysis::moves</code></td><td>borrow, must-finish, drop elaboration</td></tr>
+      <tr><td>Loans, conflicts, view dependencies, scope regions</td><td>S6 <code>analysis::borrow</code></td><td>diagnostics, <code>loans-at</code></td></tr>
+      <tr><td>Must-finish obligations; <code>try</code> completeness; task crossing</td><td>S6 <code>musfinish</code>; <code>errors</code>; <code>tasks</code></td><td>diagnostics</td></tr>
+      <tr><td>Compile-time values and generated declarations</td><td>S7, keyed by content</td><td>S3, S4</td></tr>
+      <tr><td>Layout of every type and instance</td><td><code>zaken_sema::layout</code>, a pure function (D-56)</td><td>interpreter, <code>.zki</code> <code>layout</code>, S9</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="grid2">
+    <div>
+      <h3>The operation catalog</h3>
+      <p class="small">Every MIR operation has one row in one data file. A generator writes the Rust enum, the row table, and two traits with one required method per row: <code>InterpOps</code> for the interpreter and <code>CodegenOps</code> for each backend. A missing semantics is a Rust compile error. Analyses ask the catalog and never match on operation names; only three places match on <code>MirOp</code>, each exhaustively (INV-X-4). This answers Buk's 88 operator-enumerating functions, of which 6 consulted the classifier.</p>
+<pre><code data-lang="toml">[[op]]
+name      = "IntAdd"
+form      = "bin"
+classes   = ["Int"]
+reads     = ["a", "b"]
+writes    = ["dest"]
+loans     = []
+moves     = []
+may_fail  = "no"
+may_block = "no"
+may_panic = "overflow"
+const_ok  = true
+interp    = "int_add"
+codegen   = "iadd.trap"</code></pre>
+    </div>
+    <div>
+      <h3>The oracle: independence by design</h3>
+      <p class="small">The MIR interpreter, run in checking mode, executes every accepted corpus and lattice program and tracks concrete provenance (a Tree Borrows tree per allocation). Any violation in an accepted program is a borrow-checker soundness bug. It is independent of the checker because:</p>
+      <ul class="small">
+        <li><strong>It shares only the IR.</strong> It reads MIR <em>before</em> drop elaboration, with its own dynamic drop flags.</li>
+        <li><strong>It reads no checker fact.</strong> No loans, no dependency verdicts, no kinds. An architecture test forbids <code>zaken_interp</code> from importing <code>zaken_mir::analysis</code>.</li>
+        <li><strong>It uses a different algorithm:</strong> one concrete execution, not all paths with static loan sets.</li>
+        <li><strong>The catalog is its subject.</strong> Every executed operation's observed reads, writes, retags and frees are checked against its row, so a wrong row is found rather than believed by both.</li>
+        <li><strong>The blind spot</strong> is a lowering bug both see; differential testing of the interpreter against native code covers it.</li>
+      </ul>
+      <p class="small">Compile-time evaluation runs without full borrow tracking for speed; the oracle mode runs in tests (D-58).</p>
+    </div>
+  </div>
+
+  <h3>Cross-cutting invariants</h3>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>ID</th><th>Invariant</th><th>Checked by</th></tr></thead>
+    <tbody>
+      <tr><td class="id">INV-X-1</td><td>Determinism: same inputs, same bytes: diagnostics, <code>.zki</code>, objects</td><td>Double-run and randomized-thread-count tests</td></tr>
+      <tr><td class="id">INV-X-2</td><td>Every product is keyed by the content it read</td><td>Key-completeness test: mutate each recorded input</td></tr>
+      <tr><td class="id">INV-X-3</td><td>One producer per fact</td><td>Architecture test; Rust privacy</td></tr>
+      <tr><td class="id">INV-X-4</td><td>No catch-all arm over <code>HirExpr</code>, <code>MirOp</code>, <code>TypeKind</code> or <code>Decl</code> in any analysis</td><td>A lint; the review checklist</td></tr>
+      <tr><td class="id">INV-X-5</td><td>No body reads another body (compile-time evaluation excepted, keyed by MIR hash)</td><td>Query-dependency instrumentation</td></tr>
+      <tr><td class="id">INV-X-6</td><td>Positions never enter semantic or code keys</td><td>E1: a whitespace edit re-checks 0 bodies</td></tr>
+      <tr><td class="id">INV-X-7</td><td>A compiler panic is a bug, with a regression test in the same change</td><td>Fuzzing; the corpus</td></tr>
+      <tr><td class="id">INV-X-8</td><td>No global mutable state</td><td>Parallel-determinism test</td></tr>
+      <tr><td class="id">INV-X-9</td><td>Budgets hold: file and function size, IR count, intrinsics, keywords, reference tokens, codes</td><td>The repository check command</td></tr>
+      <tr><td class="id">INV-X-10</td><td>Library code stays out of the compiler; ≤ 20 lang items</td><td>Architecture test</td></tr>
+      <tr><td class="id">INV-X-11</td><td>Counters are exact: bodies checked, instances made, objects emitted</td><td>Benchmark invariants E0–E13</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>The design-document set, and how drift is caught</h3>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>Document</th><th>Subsystem</th><th>Prefix</th></tr></thead>
+    <tbody>
+      <tr><td>00-architecture</td><td>Crates, pipeline, fact registry, cross-cutting invariants, milestones</td><td class="id">INV-X</td></tr>
+      <tr><td>01-driver-query-cache</td><td>Query engine, persisted cache, CLI, daemon</td><td class="id">DRV</td></tr>
+      <tr><td>02-syntax</td><td>Lexer, parser, syntax tree, formatter, the full grammar</td><td class="id">SYN</td></tr>
+      <tr><td>03-resolve-interfaces</td><td>Index, resolution, signatures, type properties, coherence, <code>.zki</code></td><td class="id">RES</td></tr>
+      <tr><td>04-types-hir</td><td>Type checker, inference, generics, the HIR</td><td class="id">TYP</td></tr>
+      <tr><td>05-mir</td><td>The MIR, the operation catalog, lowering</td><td class="id">MIR</td></tr>
+      <tr><td>06-borrowck</td><td>The rule table R1–R27, the loan analysis, the soundness plan</td><td class="id">BCK</td></tr>
+      <tr><td>07-analyses</td><td>Moves and drops, must-finish, errors, cancellation, task crossing</td><td class="id">ANL</td></tr>
+      <tr><td>08-interp-meta</td><td>Interpreter, emulated heap, oracle, compile time, generators, build program</td><td class="id">INT</td></tr>
+      <tr><td>09-codegen</td><td>Monomorphization, ABI, Cranelift, LLVM, partitions, linking, FFI</td><td class="id">CG</td></tr>
+      <tr><td>10-runtime</td><td>Scheduler, stacks, I/O, timers, cancellation, <code>scope</code> lowering</td><td class="id">RT</td></tr>
+      <tr><td>11-diagnostics-tooling</td><td>Diagnostic model, codes, explain, query, LSP, MCP</td><td class="id">DIAG</td></tr>
+      <tr><td>12-std</td><td>Std architecture, intrinsics, lang items, APIs, co-evolution</td><td class="id">STD</td></tr>
+      <tr><td>13-testing</td><td>Corpus, lattice generator, oracle harness, fuzzing, benchmarks</td><td class="id">TEST</td></tr>
+      <tr><td>14-process</td><td>Milestones, deliverables matrix, review protocol, failure handling</td><td class="id">PROC</td></tr>
+    </tbody>
+  </table></div>
+  <div class="grid2">
+    <div>
+      <p class="small"><strong>Every subsystem document has the same twelve sections:</strong> purpose and non-goals; owner modules; interfaces as Rust contracts; data structures; invariants <code>INV-&lt;SUB&gt;-n</code>, each testable; requirements <code>REQ-&lt;SUB&gt;-n</code>, each with a measure; algorithms with rejected alternatives; failure modes <code>FAIL-&lt;SUB&gt;-n</code> (wrong code, internal error, false rejection and performance cliff kept apart); deliverables <code>DEL-&lt;SUB&gt;-M&lt;k&gt;-n</code> with acceptance criteria; tests; a review checklist; and open items, which must be empty or name a decision.</p>
+    </div>
+    <div>
+      <p class="small"><strong>How reviewers catch drift.</strong> A change states the <code>DEL</code> IDs it delivers and the <code>INV</code> and <code>REQ</code> IDs it touches. Reviewers check it against those IDs and run the subsystem's checklist, recording which layer found each defect. One reviewer by default; three for the soundness core: catalog, borrow, drops, the interpreter's provenance model, <code>unsafe</code> Std, the runtime. A design amendment changes the document <em>before</em> the code. A second defect of one class in a subsystem stops route fixes and forces an amendment or a new invariant with a test.</p>
+    </div>
+  </div>
+
+  <h3>Structural budgets, enforced from the first commit</h3>
+  <div class="grid4">
+    <div class="panel small"><strong>≤ 1,500</strong> lines per Rust file, no allowlist; ≤ 200 per function</div>
+    <div class="panel small"><strong>≤ 3 s</strong> <code>cargo check</code> after a one-file edit; ≤ 20 s driver rebuild</div>
+    <div class="panel small"><strong>≤ 10 min</strong> full suite on every change; ≤ 3 h milestone-exit deep run (D-75); ≤ 10 s edit to focused test</div>
+    <div class="panel small"><strong>≤ 10%</strong> verification code; ≤ 5,000 lines of harness and gate code</div>
+  </div>
+  <p class="small"><strong>Process rules from Buk's history:</strong> breadth first with a program milestone every two weeks; the semantics table before the checker; evidence out of git (a local store kept 90 days, one-line summaries committed); a red test is fixed or deleted in the change that caused it; one writer per owner module per wave; a one-line-per-ruling decision log; instruction files carry measured numbers or none.</p>
+</section>
+<!-- M -->
+<section id="speed">
+  <span class="eyebrow">M · Build speed</span>
+  <h2>A body edit should cost one function. Speed comes from rules that keep work local.</h2>
+  <p class="lede">Buk spent 5.6 of 10.66 seconds of a one-body edit in whole-program MIR work. Its own plan measured contract inference at 24.7% of compile work, one interface pass run twice at 18.9%, repeated value walks at about 15%, and borrow <em>solving</em> at about 0%. The cost was never the borrow checker; it was facts that did not stay where they were declared.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Buk scenario (Sprint 5 gate, Ryzen 7 9800X3D)</th><th class="num">Measured</th><th class="num">Buk's target</th></tr></thead>
+    <tbody>
+      <tr><td>50K-line program, cold build</td><td class="num">23.55 s</td><td class="num">≤ 8 s</td></tr>
+      <tr><td>50K-line program, one private edit, via the compile host</td><td class="num">10.66 s</td><td class="num">≤ 1 s</td></tr>
+      <tr><td>bsum no-op build via the host</td><td class="num">177.7 ms</td><td class="num">≤ 30 ms</td></tr>
+      <tr><td>Allocation for one 50K-line edit</td><td class="num">22.5–25.5 GB</td><td class="num">≤ 10 GB</td></tr>
+      <tr><td>Host heap growth over 50 edits</td><td class="num">+27%</td><td class="num">≤ 5%</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>What re-runs after an edit</h3>
+  <p class="small muted">Pick an edit scenario. The top row is Zaken's design; the bottom row is Buk as its own documents describe it. Blue means the stage does the named amount of work; red means the whole package or interface image is re-bound.</p>
+  <div class="scen" id="scen"></div>
+  <div class="rowlabel">Zaken (design)</div>
+  <div class="pipe" id="pipeZ"></div>
+  <div class="rowlabel">Buk (as documented)</div>
+  <div class="pipe" id="pipeB"></div>
+  <p class="small" id="scentext" aria-live="polite"></p>
+
+  <h3>The gates are work-count invariants first</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Scenario</th><th>Invariant (gated from M2)</th></tr></thead>
+    <tbody>
+      <tr><td>E0 nothing changed; E1 whitespace or comment</td><td>0 bodies re-checked, 0 objects emitted</td></tr>
+      <tr><td>E2 private body</td><td>1 body re-checked, 1 object emitted, 0 dependents re-checked</td></tr>
+      <tr><td>E3 exported non-generic body</td><td>As E2, plus only the compile-time evaluations that called it</td></tr>
+      <tr><td>E6 exported signature</td><td>Re-checked bodies ≤ the bodies that read the item</td></tr>
+      <tr><td>Every scenario</td><td>No phase does work proportional to the program when the edit is local</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small">Exact golden counts would bring back Buk's mirWork ceremony, so the gates are statements that survive refactoring. The full suite has 19 edit scenarios (E0–E13 with variants) over generated programs of five shapes at 10K, 100K and 1M lines, plus pathology fixtures: a 10,000-statement function (Buk crashed at 1,000), deep generic chains, large constant tables and a 4,096-element array literal.</p>
+
+  <h3>Targets (8 cores; none measured; each gated at a named milestone)</h3>
+  <p class="small muted">Labels: <strong>D</strong> derived from a measured system, <strong>E</strong> extrapolated, <strong>U</strong> unanchored goal. A miss at its gate is fixed or answered by a written redesign, never carried; Buk's gates were measured, missed and carried five sprints in a row.</p>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>#</th><th>Metric</th><th class="num">Target</th><th>Basis</th><th>Gate</th></tr></thead>
+    <tbody>
+      <tr><td class="id">T1</td><td>Front end incl. borrow check, one core</td><td class="num">≥ 50K lines/s</td><td><strong>E</strong>, ambitious: Zig's error-only check ≈36K lines/s without a borrow checker</td><td>M3</td></tr>
+      <tr><td class="id">T2</td><td>Front end, 8 cores</td><td class="num">≥ 300K lines/s</td><td><strong>E</strong>: TypeScript in Go ≈200K lines/s</td><td>M3</td></tr>
+      <tr><td class="id">T3</td><td><code>zaken check</code>, 100K lines, cold</td><td class="num">≤ 0.5 s</td><td><strong>E</strong> from T2</td><td>M3</td></tr>
+      <tr><td class="id">T4</td><td>Cold debug build to a runnable binary, 100K lines</td><td class="num">≤ 2 s</td><td><strong>E</strong>: assumes a backend 8–24× faster than LLVM -O0; if Cranelift misses, the backend changes, not the target</td><td>M4</td></tr>
+      <tr><td class="id">T5</td><td>Cold release build, 100K lines</td><td class="num">≤ 30 s</td><td><strong>E</strong>, LLVM-bound</td><td>M6</td></tr>
+      <tr><td class="id">T6</td><td>No-op build</td><td class="num">≤ 50 ms</td><td><strong>D</strong>: Buk's host 177.7 ms</td><td>M5</td></tr>
+      <tr><td class="id">T7</td><td>Private-function edit to a runnable binary</td><td class="num">≤ 500 ms p50</td><td><strong>E</strong>, by relinking (D-Q25). Zig's ELF patcher: 228–288 ms. Buk: 10.66 s</td><td>M4</td></tr>
+      <tr><td class="id">T8</td><td>Same edit, CLI, cold process</td><td class="num">≤ 1 s</td><td><strong>D</strong>: Buk 3.1 s for bsum</td><td>M4</td></tr>
+      <tr><td class="id">T9</td><td>Exported signature edit used by <em>k</em> modules</td><td class="num">≤ 0.3 s + 20 ms·<em>k</em></td><td><strong>U</strong></td><td>M5</td></tr>
+      <tr><td class="id">T10</td><td>One-function edit, 1M lines, daemon</td><td class="num">≤ 300 ms</td><td><strong>U</strong>, relink-bound</td><td>M6</td></tr>
+      <tr><td class="id">T11</td><td>Editor diagnostics after a keystroke</td><td class="num">≤ 100 ms p95</td><td><strong>U</strong></td><td>M6</td></tr>
+      <tr><td class="id">T12</td><td>Completion, hover, go-to-definition</td><td class="num">≤ 50 / 30 / 20 ms</td><td><strong>U</strong>, recalled thresholds</td><td>M6</td></tr>
+      <tr><td class="id">T13</td><td>Editor cold open, 100K lines</td><td class="num">≤ 1.5 s</td><td><strong>U</strong></td><td>M6</td></tr>
+      <tr><td class="id">T14</td><td>Std import overhead</td><td class="num">≤ 20 ms</td><td><strong>U</strong></td><td>M4</td></tr>
+      <tr><td class="id">T15</td><td>Daemon memory at 100K lines; growth cycle 10 → 100</td><td class="num">≤ 1 GiB; ≤ 5%</td><td><strong>D</strong>: Buk's host grew 27% over 50 cycles</td><td>M6</td></tr>
+    </tbody>
+  </table></div>
+  <p class="src">12 §12.5; gates mapped from roadmap phases to milestones by design/00 §9 (phase 2b = M3, 3 = M4, 4 = M5, 5 = M6).</p>
+
+  <h3>The levers, ranked by work removed</h3>
+  <ol class="small">
+    <li><strong>Bodies depend only on what they read from interfaces.</strong> No boundary inference; type properties come from type definitions and are hashed into <code>api</code>.</li>
+    <li><strong>A signature pass, then all bodies in parallel.</strong> Only S3 follows the module graph; its evaluations call upstream modules only.</li>
+    <li><strong>Per-item interface hashes, read-set keys, early cutoff.</strong> rustc's red-green rule; Zig reanalyses 500K lines in 63 ms after a 14 s cold check.</li>
+    <li><strong>Checked generics with build-wide deduplicated instances</strong>, placed by hash (COMDAT), thin shells over non-generic cores.</li>
+    <li><strong>A fast debug backend</strong>, Cranelift first; its gain for Zaken is unknown and measured at M4 against T4.</li>
+    <li><strong>One hermetic, content-keyed cache</strong>; Std precompiled.</li>
+    <li><strong>A native, data-oriented compiler</strong>: <code>u32</code> indices into arenas, interning, no GC. TypeScript's Go port measured 9–13.5×.</li>
+    <li><strong>Fast linking</strong>: lld-link on Windows, mold or lld on ELF.</li>
+    <li><strong>Compile-time results cached per key</strong>; generators run per declaration, never per instance.</li>
+    <li><strong>Positions out of keys</strong>; a line inserted above a function re-emits no code objects on ELF; on PE/COFF and Mach-O, where line tables live in code objects, it re-emits the touched file's partitions (D-62).</li>
+  </ol>
+</section>
+<!-- N -->
+<section id="agents">
+  <span class="eyebrow">N · Agent-first design</span>
+  <h2>Testable requirements, not an AI layer.</h2>
+  <p class="lede">Three properties do most of the work, and they come from earlier chapters. <strong>Signature-local semantics:</strong> to change a function, an agent needs that function and the signatures it calls. <strong>Visible authority:</strong> <code>change</code>, <code>take</code>, <code>try</code>, <code>in alloc</code>, <code>unsafe "reason"</code> and <code>spawn</code> show a line's consequences without a tool. <strong>One mechanism per concept:</strong> no choosing between async and threads, <code>Result</code> and exceptions, macros and generics.</p>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>Agent failure</th><th>Evidence</th><th>What prevents it</th></tr></thead>
+    <tbody>
+      <tr><td>Invented APIs and packages</td><td>5.2% of packages generated by commercial models and 21.7% by open models do not exist</td><td>A closed Std with one namespace; suggestions only from the real index</td></tr>
+      <tr><td>Stale knowledge</td><td>Zig's 0.15 "Writergate"; Buk's <code>AI.md</code> still teaches a rule the compiler rejects</td><td>Docs generated by the compiler that runs; removed forms keep a migration diagnostic</td></tr>
+      <tr><td>Ownership loops</td><td>Repeated borrow-error repair rounds (RustAssistant, CRUST-Bench)</td><td>A smaller model; diagnostics with both conflicting operations as data</td></tr>
+      <tr><td>Editing without feedback</td><td>SWE-agent: 18.0% resolved with a lint on every edit, 15.0% without</td><td><code>zaken check</code> fast enough to run after every edit</td></tr>
+      <tr><td>Context overflow</td><td>A 100-line window beats whole files</td><td>Reference ≤ 35K tokens; <code>zaken outline</code>; signature-local semantics</td></tr>
+      <tr><td>Opaque generated code</td><td>rustc needs expansion traces for spans inside macros</td><td>No user macros; generated code written as files</td></tr>
+      <tr><td>Fix ping-pong</td><td>—</td><td>At most one machine-applicable fix, proven to remove its diagnostic, idempotent</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="grid2">
+    <div>
+      <h3>Requirements, each with a measure</h3>
+      <div class="tablewrap" style="margin-top:0"><table>
+        <thead><tr><th>ID</th><th>Requirement</th></tr></thead>
+        <tbody>
+          <tr><td class="id">AF-L1</td><td>Reference ≤ 35K tokens, Std index ≤ 15K; the build fails when exceeded</td></tr>
+          <tr><td class="id">AF-L3</td><td>Declarations in any order and any file; a shuffle test proves identical results</td></tr>
+          <tr><td class="id">AF-L4</td><td>A body is checked against signatures only, proven by query instrumentation</td></tr>
+          <tr><td class="id">AF-L6</td><td>Every propagating call marked with <code>try</code>; ZK0416 false positives on the corpus = 0</td></tr>
+          <tr><td class="id">AF-L7</td><td>Foreign idioms (Allman braces, <code>;</code>, <code>&amp;&amp;</code>, <code>&lt;T&gt;</code>, <code>|x|</code>, <code>fn</code>, <code>-&gt;</code>, postfix <code>?</code>, <code>await</code>, <code>null</code>, Buk's <code>in storage:</code>) each get a diagnostic and a fix</td></tr>
+          <tr><td class="id">AF-C1</td><td>Stable codes <code>ZK####</code>, never reused or renumbered</td></tr>
+          <tr><td class="id">AF-C3</td><td>At most one machine-applicable fix; applying it removes the diagnostic, adds none, is idempotent</td></tr>
+          <tr><td class="id">AF-C5</td><td><code>zaken explain</code> ≤ 300 tokens with a wrong and a right example, both compiled</td></tr>
+          <tr><td class="id">AF-C6</td><td>One JSON schema over CLI, LSP and MCP; byte-identical payloads</td></tr>
+          <tr><td class="id">AF-C7</td><td>No warnings; advice lives in <code>zaken lint</code></td></tr>
+          <tr><td class="id">AF-C8</td><td>Root cause first; cascades ≤ 10% on a mutation corpus</td></tr>
+          <tr><td class="id">AF-T5</td><td><code>zaken api diff</code> detects ≥ 95% of a corpus of known breaking changes</td></tr>
+          <tr><td class="id">AF-T7</td><td><code>zaken outline</code> ≤ 1/10 of a module's source tokens</td></tr>
+          <tr><td class="id">AF-D3</td><td>No designed-but-unimplemented forms in agent-facing documents</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="codecard"><span class="label">The diagnostic contract (zaken.diagnostic.v1)</span>
+<pre><code data-lang="json">{
+  "schema": "zaken.diagnostic.v1",
+  "code": "ZK0120",
+  "severity": "error",
+  "message": "`list.Push` needs exclusive access to `list`, but the loop's iterator is still reading it",
+  "primary": { "file": "src/filter.zk", "line": 14, "col": 13, "endLine": 14, "endCol": 27,
+               "label": "exclusive access here" },
+  "secondary": [
+    { "file": "src/filter.zk", "line": 12, "col": 14, "endLine": 12, "endCol": 18,
+      "label": "shared loan of `list` taken by the `for` loop" },
+    { "file": "src/filter.zk", "line": 16, "col": 1, "endLine": 16, "endCol": 2,
+      "label": "the loan ends here" }
+  ],
+  "facts": { "place": "list", "loanKind": "shared", "conflict": "change",
+             "loanCreatedBy": "for-iterator", "loanLiveUntil": "16:1" },
+  "fix": null,
+  "alternatives": [
+    "collect the new items first: let extra = list.Items().Filter(…).ToList(); list.Extend(take extra)",
+    "loop by index: for i in 0..list.Len() { … }",
+    "use list.RetainWhere(…) or list.Extend(…)"
+  ],
+  "explain": "zaken explain ZK0120"
+}</code></pre>
+      <p><code>facts</code> carries the checker's reasoning as data, so an agent acts without parsing prose. <code>fix</code> appears only when machine-applicable and proven; otherwise the choices go into <code>alternatives</code>.</p></div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <h3>Asking the compiler</h3>
+      <div class="tablewrap" style="margin-top:0"><table>
+        <thead><tr><th>Query</th><th>Answer</th></tr></thead>
+        <tbody>
+          <tr><td><code>type-at file:line:col</code></td><td>Type, kind (scalar, owned, view) and mode</td></tr>
+          <tr><td><code>signature Name</code></td><td>Full signature, including the declared or defaulted <code>from</code></td></tr>
+          <tr><td><code>loans-at file:line:col</code></td><td>Live loans: what is borrowed, by whom, until where</td></tr>
+          <tr><td><code>can-fail Name</code></td><td>The error set, and which callee each member comes from</td></tr>
+          <tr><td><code>callers</code>, <code>callees</code></td><td>The call graph, within a package or across</td></tr>
+          <tr><td><code>allocates</code>, <code>blocks</code>, <code>unsafe</code></td><td>Derived from the call graph as a tool answer, never a language fact</td></tr>
+          <tr><td><code>expand</code>, <code>outline</code>, <code>impact</code></td><td>Generated code; the exported interface; modules and tests an edit affects</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small">These queries take over the role of Buk's inferred effects (<code>uses(Io)</code>, <code>noalloc</code>) without making the answers part of anyone's public contract. The agent guide itself is generated from the reference, the Std index and the last measured run, so it cannot drift as Buk's context file did (a compiler size stated 35% low).</p>
+    </div>
+    <div>
+      <h3>ZAB: the Zaken Agent Benchmark</h3>
+      <div class="tablewrap" style="margin-top:0"><table>
+        <thead><tr><th>Family</th><th class="num">Tasks</th></tr></thead>
+        <tbody>
+          <tr><td>1. Spec to code</td><td class="num">30</td></tr>
+          <tr><td>2. Repair from diagnostics</td><td class="num">25</td></tr>
+          <tr><td>3. Cross-module feature (10K-line project)</td><td class="num">20</td></tr>
+          <tr><td>4. Refactor under an API gate</td><td class="num">15</td></tr>
+          <tr><td>5. Std migration between editions</td><td class="num">10</td></tr>
+          <tr><td>6. Bug localization (20K lines)</td><td class="num">10</td></tr>
+          <tr><td>7. Compiler tasks</td><td class="num">10</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small"><strong>Controls:</strong> the same families in Rust and Go, with pinned agents, at least three runs each. <strong>Gates:</strong> Zaken pass@1 ≥ 0.9× the Go control on families 1–3; rounds-to-green ≤ the Rust control on family 2; at most one invented identifier per ten tasks. Smoke runs (about 20 tasks) per milestone; the full run at M6 (D-Q6). No design decision depends on agents having training data.</p>
+    </div>
+  </div>
+</section>
+<!-- O -->
+<section id="compare">
+  <span class="eyebrow">O · Comparisons</span>
+  <h2>Where Zaken should win, where it trades, and where it is plainly weaker.</h2>
+  <p class="lede">Every Zaken cell describes intended behaviour of a design; every other cell comes from the research reports. Zaken has no implementation, no ecosystem and no training data, and the tabs below say where another language does the job better.</p>
+  <div class="tablewrap"><table class="xwide">
+    <thead><tr><th></th><th>Zaken (design)</th><th>Buk (today)</th><th>Rust</th><th>Zig</th><th>Go</th><th>C#</th><th>C</th></tr></thead>
+    <tbody>
+      <tr><td>Memory safety</td><td>Static, plus listed runtime checks</td><td>Static (22 known wrong-code defects)</td><td>Static</td><td>Runtime checks in safe modes</td><td>GC + runtime checks</td><td>GC + runtime checks</td><td>None</td></tr>
+      <tr><td>Lifetime annotations</td><td>None</td><td>None</td><td>Yes</td><td>n/a</td><td>n/a</td><td>n/a</td><td>n/a</td></tr>
+      <tr><td>References in structs</td><td>Only in <code>view struct</code>; static views anywhere</td><td>Anywhere, inferred facts</td><td>Anywhere, lifetime parameters</td><td>Raw pointers</td><td>Pointers (GC)</td><td>References (GC)</td><td>Raw pointers</td></tr>
+      <tr><td>Boundary facts</td><td>Declared or defaulted</td><td>Inferred from bodies</td><td>Declared or elided</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>Errors</td><td><code>fails</code> sets, <code>try</code>, <code>catch</code></td><td><code>fails</code>, <code>try</code>, <code>catch</code>, <code>From</code></td><td><code>Result</code>, <code>?</code>, <code>From</code></td><td>Error unions; no payloads</td><td><code>error</code> values</td><td>Exceptions</td><td>Return codes</td></tr>
+      <tr><td>Bugs</td><td>Abort</td><td>Panic with cleanup, or Trap</td><td>Panic, unwinding by default</td><td>Safety panic</td><td><code>panic</code>/<code>recover</code></td><td>Exceptions</td><td>UB</td></tr>
+      <tr><td>Concurrency</td><td>Stackful tasks, structured, no colour</td><td>Inferred classes, <code>await</code>; runtime mostly unbuilt</td><td><code>async</code>/<code>await</code>, executors</td><td><code>Io</code> interface; threads stable</td><td>Goroutines, unstructured</td><td><code>async</code>/<code>await</code></td><td>Threads</td></tr>
+      <tr><td>Data-race freedom</td><td>Static (<code>local</code> + borrows)</td><td>Static, partial</td><td>Static (<code>Send</code>/<code>Sync</code>)</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
+      <tr><td>Generics</td><td>Checked once, monomorphized</td><td>Checked, HKT</td><td>Traits, monomorphized</td><td>Duck-typed <code>comptime</code></td><td>Type sets, dictionaries</td><td>Reified</td><td>Macros</td></tr>
+      <tr><td>Metaprogramming</td><td>One compile-time language; derive and splices</td><td>Scalar <code>const</code>, four derives</td><td>Proc macros, <code>const fn</code></td><td><code>comptime</code>, reflection</td><td><code>go generate</code>, reflection</td><td>Source generators</td><td>Preprocessor</td></tr>
+      <tr><td>Module unit</td><td>Directory</td><td>File</td><td>Crate + <code>mod</code> tree</td><td>File</td><td>Directory</td><td>Assembly, namespace</td><td>File</td></tr>
+      <tr><td>Build speed</td><td>Target: private edit ≤ 500 ms by relinking</td><td>10.7 s for a 50K-line private edit</td><td>Slow; 55% wait &gt; 10 s</td><td>Fast, improving</td><td>Fast</td><td>Fast</td><td>Fast; headers blow up</td></tr>
+      <tr><td>Keywords</td><td>36</td><td>58</td><td>≈38</td><td>≈49</td><td>25</td><td>≈100+</td><td>32–44</td></tr>
+      <tr><td>Maturity</td><td><strong>none</strong></td><td>experimental</td><td>high</td><td>pre-1.0</td><td>high</td><td>high</td><td>very high</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="tabs" data-tabs>
+    <p class="tabtitle">1. Load a configuration file with typed errors</p>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken" data-note="Every exit marked; the error set ConfigError | io.IoError needs no wrapper variant; payloads are typed and owned."><code data-lang="zaken">export enum ConfigError {
+    Missing(key: String)
+    BadPort(text: String)
+}
+
+export func Load(path: str, in alloc): Config fails ConfigError | io.IoError {
+    let text = try fs.ReadText(path)
+    let doc = toml.Parse(text) catch e => fail .Missing(key: e.Key())
+    let portText = doc.Get("port") ?? fail .Missing(key: "port")
+    let port = u16.Parse(portText) catch _ => fail .BadPort(text: String.From(portText))
+    return Config{port: port}
+}</code></pre>
+<pre data-tab="Rust" data-note="Compact with ?, typed payloads with no allocation, a mature ecosystem. The cost is a conversion layer: a wrapper variant and a From impl per foreign error."><code data-lang="rust">#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("missing {0}")] Missing(String),
+    #[error("bad port {0}")] BadPort(String),
+    #[error(transparent)] Io(#[from] std::io::Error),
+}
+pub fn load(path: &amp;Path) -&gt; Result&lt;Config, ConfigError&gt; {
+    let text = std::fs::read_to_string(path)?;
+    let doc: toml::Table = text.parse().map_err(|e| ConfigError::Missing(e.to_string()))?;
+    let port_text = doc.get("port").and_then(|v| v.as_str()).ok_or_else(|| ConfigError::Missing("port".into()))?;
+    let port = port_text.parse::&lt;u16&gt;().map_err(|_| ConfigError::BadPort(port_text.into()))?;
+    Ok(Config { port })
+}</code></pre>
+<pre data-tab="Go" data-note="Every exit is visible and the code is obvious to any reader. Nothing is checked: the error is dynamic, and an ignored err compiles."><code data-lang="go">func Load(path string) (Config, error) {
+    text, err := os.ReadFile(path)
+    if err != nil { return Config{}, err }
+    var doc map[string]any
+    if err := toml.Unmarshal(text, &amp;doc); err != nil { return Config{}, fmt.Errorf("missing: %w", err) }
+    portText, ok := doc["port"].(string)
+    if !ok { return Config{}, &amp;MissingError{Key: "port"} }
+    port, err := strconv.ParseUint(portText, 10, 16)
+    if err != nil { return Config{}, &amp;BadPortError{Text: portText} }
+    return Config{Port: uint16(port)}, nil
+}</code></pre>
+<pre data-tab="Zig" data-note="Concise, every exit marked, explicit allocator. Errors carry no payload: which key, which text?"><code data-lang="zig">pub fn load(alloc: std.mem.Allocator, path: []const u8) !Config {
+    const text = try std.fs.cwd().readFileAlloc(alloc, path, 1 &lt;&lt; 20);
+    defer alloc.free(text);
+    const doc = try toml.parse(alloc, text);
+    const port_text = doc.get("port") orelse return error.Missing;
+    const port = std.fmt.parseInt(u16, port_text, 10) catch return error.BadPort;
+    return .{ .port = port };
+}</code></pre>
+<pre data-tab="C#" data-note="Short and familiar, with rich exception data. No exit is visible, and which exceptions escape is not part of the signature."><code data-lang="csharp">public sealed class ConfigException(string message) : Exception(message);
+
+public static Config Load(string path) {
+    var text = File.ReadAllText(path);                 // may throw IOException
+    var doc = TomlParser.Parse(text);                  // a TOML library; may throw
+    if (!doc.TryGetValue("port", out var value) || value is not string portText)
+        throw new ConfigException("missing port");
+    if (!ushort.TryParse(portText, out var port))
+        throw new ConfigException($"bad port {portText}");
+    return new Config(port);
+}</code></pre>
+  </div>
+
+  <div class="tabs" data-tabs>
+    <p class="tabtitle">2. A parser that holds a view of its input</p>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken" data-note="No lifetime syntax. The lexer is a view of src because src is the only parameter that can hold storage (E3); a reader applies the rule without the compiler."><code data-lang="zaken">export view struct Lexer {
+    src: str
+    pos: int
+    export func Next(change self): ?Token { … }
+}
+export func Lex(src: str): Lexer { return Lexer{src: src, pos: 0} }</code></pre>
+<pre data-tab="Rust" data-note="The lifetime appears in the type, every impl and every signature. In exchange Rust can express a struct borrowing two unrelated things separately, which Zaken cannot."><code data-lang="rust">pub struct Lexer&lt;'src&gt; { src: &amp;'src str, pos: usize }
+impl&lt;'src&gt; Lexer&lt;'src&gt; {
+    pub fn next(&amp;mut self) -&gt; Option&lt;Token&lt;'src&gt;&gt; { … }
+}
+pub fn lex(src: &amp;str) -&gt; Lexer&lt;'_&gt; { Lexer { src, pos: 0 } }</code></pre>
+<pre data-tab="Go" data-note="Simplest of all: the GC keeps the string alive, so there is nothing to track. The price is a garbage collector."><code data-lang="go">type Lexer struct {
+    src string
+    pos int
+}
+func (l *Lexer) Next() (Token, bool) { … }
+func Lex(src string) *Lexer { return &amp;Lexer{src: src} }</code></pre>
+<pre data-tab="Zig" data-note="As short as Zaken, but nothing stops the lexer from outliving the buffer it slices."><code data-lang="zig">const Lexer = struct {
+    src: []const u8,
+    pos: usize = 0,
+    pub fn next(self: *Lexer) ?Token { … }
+};</code></pre>
+<pre data-tab="Buk · compiles today (tests/corpus/run/borrow-closeout/generic-closure-instance-whole-result.buk:11)" data-note="Buk also avoids lifetime syntax; what backs the view is inferred from bodies."><code data-lang="buk">view struct Two[T] { A: Span[u8]; B: Option[T]; }</code></pre>
+  </div>
+
+  <div class="tabs" data-tabs>
+    <p class="tabtitle">3. A generic function with a constraint</p>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken" data-note="Checked once against Ordered; the result borrows items (E3)."><code data-lang="zaken">export func Largest[T: Ordered](items: []T): ?view T {
+    var best: ?view T = none
+    for x in items {
+        if best == none or best!.Less(x) { best = x }
+    }
+    return best
+}</code></pre>
+<pre data-tab="Rust" data-note="Shorter, thanks to a mature iterator library: Rust is better here today."><code data-lang="rust">pub fn largest&lt;T: Ord&gt;(items: &amp;[T]) -&gt; Option&lt;&amp;T&gt; { items.iter().max() }</code></pre>
+<pre data-tab="Go" data-note="Checked type sets, implemented with dictionaries."><code data-lang="go">func Largest[T cmp.Ordered](items []T) (T, bool) { … }</code></pre>
+<pre data-tab="Zig" data-note="Duck-typed: an unsupported T fails inside the body at instantiation."><code data-lang="zig">pub fn largest(comptime T: type, items: []const T) ?*const T { … }</code></pre>
+<pre data-tab="C#" data-note="Reified generics with a constraint; a runtime with a GC."><code data-lang="csharp">public static T? Largest&lt;T&gt;(IEnumerable&lt;T&gt; items) where T : IComparable&lt;T&gt; { … }</code></pre>
+  </div>
+
+  <div class="tabs" data-tabs>
+    <p class="tabtitle">4. Derive serialization</p>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken" data-note="A generator in Std written in Zaken; the output is a real file in .zaken/gen/, readable and diffable."><code data-lang="zaken">@derive(json.Serialize, json.Deserialize)
+export struct User {
+    id: u64
+    @json.Name("user_name") name: String
+    @json.Skip session: ?Token
+}</code></pre>
+<pre data-tab="Rust" data-note="serde is excellent and mature; it is a proc-macro crate compiled for the host, and its expansion is invisible without tools."><code data-lang="rust">#[derive(Serialize, Deserialize)]
+pub struct User {
+    id: u64,
+    #[serde(rename = "user_name")] name: String,
+    #[serde(skip)] session: Option&lt;Token&gt;,
+}</code></pre>
+<pre data-tab="Go" data-note="Struct tags read by run-time reflection: no code generation, some run-time cost, errors at run time."><code data-lang="go">type User struct {
+    ID      uint64 `json:"id"`
+    Name    string `json:"user_name"`
+    Session *Token `json:"-"`
+}</code></pre>
+<pre data-tab="C#" data-note="Attributes plus a source generator or run-time reflection."><code data-lang="csharp">public sealed class User {
+    public ulong Id { get; set; }
+    [JsonPropertyName("user_name")] public string Name { get; set; } = "";
+    [JsonIgnore] public Token? Session { get; set; }
+}</code></pre>
+  </div>
+
+  <div class="tabs" data-tabs>
+    <p class="tabtitle">5. A resource whose close can fail</p>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken" data-note="Forgetting Finish on the success path is a compile error (ZK0420); on failure, Drop abandons without flushing."><code data-lang="zaken">func Save(path: str, data: []byte, in alloc) fails io.IoError {
+    var w = try fs.CreateBuffered(path)    // @must_finish
+    try w.WriteAll(data)
+    try w.Finish()                          // flush + sync + close, fallible
+}</code></pre>
+<pre data-tab="Rust" data-note="BufWriter's Drop flushes and silently ignores the error."><code data-lang="rust">let mut w = BufWriter::new(File::create(path)?);
+w.write_all(data)?;
+w.flush()?;            // forget this line: data loss, no warning</code></pre>
+<pre data-tab="Go" data-note="The deferred Close error is usually ignored."><code data-lang="go">f, err := os.Create(path)
+if err != nil { return err }
+defer f.Close()
+_, err = f.Write(data)
+return err</code></pre>
+<pre data-tab="Zig" data-note="defer runs close; nothing forces a checked flush."><code data-lang="zig">const f = try std.fs.cwd().createFile(path, .{});
+defer f.close();
+try f.writeAll(data);</code></pre>
+<pre data-tab="C#" data-note="Dispose flushes and may throw, possibly masking an earlier exception; nothing forces a flush to disk."><code data-lang="csharp">using (var f = new FileStream(path, FileMode.Create)) {
+    f.Write(data);
+    f.Flush(flushToDisk: true);   // forget this: Dispose flushes, but not to disk
+}</code></pre>
+  </div>
+
+  <div class="tabs" data-tabs>
+    <p class="tabtitle">6. Fan-out and fan-in</p>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken" data-note="Structured: the first failure cancels the rest, and no task outlives the scope. Longer than Rust or C#, with no colour."><code data-lang="zaken">func FetchAll(urls: []Url, in alloc): List[Page] fails net.HttpError {
+    return try scope {
+        var tasks = List[Task[Page, net.HttpError]].New()
+        for u in urls { tasks.Push(spawn http.Get(u)) }
+        var pages = List[Page].New()
+        for t in tasks { pages.Push(try t.Wait()) }
+        pages
+    }
+}</code></pre>
+<pre data-tab="Go" data-note="No colour, but no structure and no typed errors; the shared pages slice is written from several goroutines with no static race check."><code data-lang="go">g, ctx := errgroup.WithContext(ctx)
+pages := make([]Page, len(urls))
+for i, u := range urls {
+    i, u := i, u
+    g.Go(func() error { p, err := get(ctx, u); pages[i] = p; return err })
+}
+if err := g.Wait(); err != nil { return nil, err }</code></pre>
+<pre data-tab="Rust + tokio" data-note="One line, exact-size futures, and the best choice for very high fan-out. Coloured functions and 'static bounds unless a scoped executor is used."><code data-lang="rust">let pages = futures::future::try_join_all(urls.iter().map(|u| get(u))).await?;</code></pre>
+<pre data-tab="C#" data-note="One line and very readable; coloured, unstructured by default, with a GC-managed runtime."><code data-lang="csharp">var pages = await Task.WhenAll(urls.Select(u =&gt; http.GetStringAsync(u)));</code></pre>
+  </div>
+
+  <div class="tabs" data-tabs>
+    <p class="tabtitle">7. SIMD dot product</p>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken" data-note="A Std generic over one intrinsic family; the lane count is a compile-time constant from the target."><code data-lang="zaken">const Lanes = build.Target.SimdLanes(f32)
+type F32x = simd.Vec[f32, Lanes]
+
+export func Dot(a: []f32, b: []f32): f32 {
+    assert(a.Len() == b.Len())
+    var acc = F32x.Splat(0)
+    var i = 0
+    for i + Lanes <= a.Len() {
+        acc = acc.MulAdd(F32x.Load(a[i..]), F32x.Load(b[i..]))
+        i += Lanes
+    }
+    var total = acc.ReduceSum()
+    for i < a.Len() { total += a[i] * b[i]; i += 1 }
+    return total
+}</code></pre>
+<pre data-tab="Zig" data-note="First-class vectors and @mulAdd in the language: as direct as Zaken, and available today."><code data-lang="zig">pub fn dot(a: []const f32, b: []const f32) f32 {
+    std.debug.assert(a.len == b.len);
+    const lanes = std.simd.suggestVectorLength(f32) orelse 4;
+    const V = @Vector(lanes, f32);
+    var acc: V = @splat(0);
+    var i: usize = 0;
+    while (i + lanes &lt;= a.len) : (i += lanes) {
+        const x: V = a[i..][0..lanes].*;
+        const y: V = b[i..][0..lanes].*;
+        acc = @mulAdd(V, x, y, acc);
+    }
+    var total = @reduce(.Add, acc);
+    while (i &lt; a.len) : (i += 1) total += a[i] * b[i];
+    return total;
+}</code></pre>
+<pre data-tab="Rust" data-note="Stable Rust has no portable SIMD type (std::simd is nightly-only); this form relies on auto-vectorization, or on per-target intrinsics in core::arch."><code data-lang="rust">pub fn dot(a: &amp;[f32], b: &amp;[f32]) -&gt; f32 {
+    assert_eq!(a.len(), b.len());
+    let mut acc = [0.0f32; 8];
+    let (ca, cb) = (a.chunks_exact(8), b.chunks_exact(8));
+    let (ra, rb) = (ca.remainder(), cb.remainder());
+    for (x, y) in ca.zip(cb) {
+        for i in 0..8 { acc[i] += x[i] * y[i]; }
+    }
+    let mut total: f32 = acc.iter().sum();
+    for (x, y) in ra.iter().zip(rb) { total += x * y; }
+    total
+}</code></pre>
+<pre data-tab="C#" data-note="Vector&lt;T&gt; sizes itself to the machine at JIT time: portable and mature."><code data-lang="csharp">public static float Dot(ReadOnlySpan&lt;float&gt; a, ReadOnlySpan&lt;float&gt; b) {
+    var acc = Vector&lt;float&gt;.Zero;
+    int i = 0;
+    for (; i + Vector&lt;float&gt;.Count &lt;= a.Length; i += Vector&lt;float&gt;.Count)
+        acc += new Vector&lt;float&gt;(a.Slice(i)) * new Vector&lt;float&gt;(b.Slice(i));
+    float total = Vector.Dot(acc, Vector&lt;float&gt;.One);
+    for (; i &lt; a.Length; i++) total += a[i] * b[i];
+    return total;
+}</code></pre>
+<pre data-tab="Go" data-note="Go has no SIMD types; hot loops are written in assembly."><code data-lang="go">func Dot(a, b []float32) float32 {
+    var total float32
+    for i := range a { total += a[i] * b[i] }
+    return total
+}</code></pre>
+  </div>
+
+  <div class="tabs" data-tabs>
+    <p class="tabtitle">8. Calling C: read into a buffer</p>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken" data-note="The unsafe block states its reason; errno is captured inside the call, before the task can migrate; [unsafe] allow in the manifest controls which packages may do this."><code data-lang="zaken">extern "C" func read(fd: i32, buf: *u8, n: usize): isize captures errno
+
+export func ReadInto(fd: os.Fd, change buf: []byte): int fails io.IoError {
+    let n = unsafe "buf is exclusively borrowed and valid for buf.Len() bytes" {
+        read(fd.raw, buf.Ptr(), usize(buf.Len()))
+    }
+    if n < 0 { fail io.IoError.FromErrno(errno) }
+    return int(n)
+}</code></pre>
+<pre data-tab="Rust" data-note="Nearly the same shape; the SAFETY comment is a convention, not a checked part of the syntax."><code data-lang="rust">pub fn read_into(fd: RawFd, buf: &amp;mut [u8]) -&gt; std::io::Result&lt;usize&gt; {
+    // SAFETY: buf is exclusively borrowed and valid for buf.len() bytes
+    let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+    if n &lt; 0 { return Err(std::io::Error::last_os_error()); }
+    Ok(n as usize)
+}</code></pre>
+<pre data-tab="Zig" data-note="@cImport translates the header directly: the smoothest C interop of the group."><code data-lang="zig">const c = @cImport(@cInclude("unistd.h"));
+
+pub fn readInto(fd: c_int, buf: []u8) !usize {
+    const n = c.read(fd, buf.ptr, buf.len);
+    if (n &lt; 0) return error.ReadFailed;
+    return @intCast(n);
+}</code></pre>
+<pre data-tab="Go" data-note="cgo returns errno as a second value, but each call switches stacks (≈160 ns per call)."><code data-lang="go">/*
+#include &lt;unistd.h&gt;
+*/
+import "C"
+import "unsafe"
+
+func ReadInto(fd int, buf []byte) (int, error) {
+    n, err := C.read(C.int(fd), unsafe.Pointer(&amp;buf[0]), C.size_t(len(buf)))
+    if n &lt; 0 { return 0, err }
+    return int(n), nil
+}</code></pre>
+<pre data-tab="C#" data-note="P/Invoke with SetLastError; pinning with fixed; the error becomes an exception."><code data-lang="csharp">[DllImport("libc", SetLastError = true)]
+static extern unsafe nint read(int fd, byte* buf, nuint count);
+
+public static unsafe int ReadInto(int fd, Span&lt;byte&gt; buf) {
+    fixed (byte* p = buf) {
+        nint n = read(fd, p, (nuint)buf.Length);
+        if (n &lt; 0) throw new IOException($"read failed: {Marshal.GetLastPInvokeError()}");
+        return (int)n;
+    }
+}</code></pre>
+  </div>
+
+  <div class="grid3">
+    <div class="panel"><h3>Better, by design</h3><ul class="small">
+      <li><strong>Than Rust:</strong> no lifetime syntax; error sets without wrapper enums; no colour; builds fast by design (per-item interfaces, no crate unit, no proc-macro crates, no feature unification).</li>
+      <li><strong>Than Go:</strong> data-race freedom; typed exhaustive errors; sum types; no GC; structured concurrency.</li>
+      <li><strong>Than Zig:</strong> memory safety in every build mode; error payloads; generics checked at definition.</li>
+      <li><strong>Than Buk:</strong> body edits are local; the runtime is buildable; about two-thirds of the keywords.</li></ul></div>
+    <div class="panel"><h3>Deliberate trades</h3><ul class="small">
+      <li>Fewer reference patterns than Rust: no references in owned structs, one dependency set per view.</li>
+      <li>Panics abort and cannot be recovered.</li>
+      <li>A page of memory per task.</li>
+      <li>A helper spawning through a passed scope cannot borrow, unlike Go's <code>go func()</code>.</li>
+      <li>No string insertion or whole-compilation rewrite, unlike Jai.</li>
+      <li>An arena-backed container escaping a scratch scope aborts at run time instead of failing to compile.</li></ul></div>
+    <div class="panel"><h3>Weaker, plainly</h3><ul class="small">
+      <li>No implementation, no ecosystem, no maturity.</li>
+      <li>No training data for agents.</li>
+      <li>No embedded async (Rust's Embassy and Zig offer it).</li>
+      <li>Not for million-task servers.</li>
+      <li>Every number about Zaken is a target.</li></ul></div>
+  </div>
+  <p class="small"><strong>Relation to PR #87.</strong> Another Zaken proposal (ZAKEN-PROPOSAL-001) opened the same day; this one was written without reading it. They agree on Look / Change / Take, borrowing without lifetimes, a typed <code>fails</code> edge, no HKT or macros, one interpreted compile-time language, structured concurrency, a <code>.zki</code> file and agent-facing diagnostics. They differ on syntax (<code>pub fn</code> against <code>export func</code>), boundary facts (about seven inferred facts against none), concurrency (stackless with inferred suspension against stackful), cleanup (explicit <code>free</code> plus <code>defer</code> against destructors) and compiler language (Zig first against Rust). The two decisions that matter most when combining them are boundary facts and concurrency (14 §14.5).</p>
+</section>
+<!-- P -->
+<section id="hard">
+  <span class="eyebrow">P · Hard cases and risks</span>
+  <h2>Thirty-two memory hard cases (H1–H24), each with a corpus file and a rule, and what could sink the design.</h2>
+  <p class="lede">Each hard case is a corpus file under <code>tests/corpus/borrow/hard/</code> with a header expectation, run at M1 on the toy IR and at M3 on real MIR. The verdicts are design claims until those gates check them. "Rejected" always comes with the accepted rewrite.</p>
+  <div class="filter" id="hcfilter"></div>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>#</th><th>Case</th><th>Verdict</th><th>How, and the rule</th></tr></thead>
+    <tbody id="hcbody"></tbody>
+  </table></div>
+  <p class="src">04 §4.11; design/06-borrowck §10.1 (H24 for decision D-36; the reviewers' counterexamples F1–F8 and N2–N9 are further corpus files there).</p>
+
+  <h3>Risks, ranked</h3>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>#</th><th>Risk</th><th>Likelihood</th><th>Impact</th><th>Mitigation</th><th>Detection</th></tr></thead>
+    <tbody>
+      <tr><td class="id">R1</td><td>The view model rejects too many real programs</td><td>medium</td><td>high</td><td>The census is done: about 1–2% of types with both extensions (chapter 19); Std handles; diagnostics that name the rewrite</td><td>ZAB family 1; flagship friction logs</td></tr>
+      <tr><td class="id">R2</td><td>The borrow checker is unsound in a corner (view structs, closures, scopes)</td><td>medium</td><td>very high</td><td>M1 gate: rule table, generated lattice, independent oracle; a Lean proof before 1.0; D-Q1 fallback: reject the pattern and offer a runtime-checked Std alternative, never an inferred fact</td><td>The oracle on every accepted program</td></tr>
+      <tr><td class="id">R3</td><td>Stackful tasks cost too much memory or misbehave on Windows</td><td>low–medium</td><td>medium</td><td>M1 runtime prototype with written abandonment criteria; D-Q4 fallback to an OS thread per task with identical semantics</td><td>The prototype measurements</td></tr>
+      <tr><td class="id">R4</td><td>Rust's own build times slow compiler development</td><td>medium</td><td>medium</td><td>Coarse crates, data-oriented IR, generic code kept off crate boundaries; <code>cargo check</code> ≤ 3 s measured at M0 on a 50K-line synthetic crate</td><td>Loop budgets at every milestone exit</td></tr>
+      <tr><td class="id">R5</td><td>Zaken recreates Buk's process overhead</td><td>medium</td><td>high</td><td>Evidence out of git, two review tiers, harness ≤ 5,000 lines, docs-only commits under 30%, generated context files</td><td>Milestone metrics</td></tr>
+      <tr><td class="id">R6</td><td>Agents write worse Zaken than Rust or Go, with no training data</td><td>high at first</td><td>medium</td><td>Compact reference, structured diagnostics, foreign-idiom fixes</td><td>ZAB smoke runs; full run at M6</td></tr>
+      <tr><td class="id">R7</td><td>Metaprogramming without staging proves too weak</td><td>low–medium</td><td>medium</td><td>Derive, splices, type functions and <code>const</code> cover the hard cases; no staging in 1.0 (D-Q13)</td><td>Flagship friction logs</td></tr>
+      <tr><td class="id">R8</td><td>The language grows feature by feature until it is Buk again</td><td>medium</td><td>very high</td><td>Budgets enforced by checks; the ten-question admission test; the 30-rule ceiling</td><td>The budgets fail the build</td></tr>
+      <tr><td class="id">R9</td><td>Two proposals compete (this one and PR #87)</td><td>—</td><td>medium</td><td>The decision record settles every question for this design; 14 §14.5 lists what combining would change</td><td>—</td></tr>
+    </tbody>
+  </table></div>
+  <div class="grid2">
+    <div class="panel"><h3>Difficult programs, outside the memory table</h3><ul class="small">
+      <li><strong>Mutating a map while holding a value from it:</strong> rejected (ZK0120), the same class as iterator invalidation; copy the value or reorder.</li>
+      <li><strong>Returning a view from a function that also allocates:</strong> by E3 the result views <code>text</code>; building a new <code>String</code> fails the body check, so the signature says <code>String</code>. Borrowed-or-owned results use <code>Cow[str]</code>, a view enum (D-38).</li>
+      <li><strong>A struct borrowing two unrelated things:</strong> accepted in one dependency set; both stay borrowed while it lives.</li>
+      <li><strong>Two tasks touching one cache:</strong> rejected as the data race it is (ZK0140); use <code>Mutex</code>, <code>RwLock</code> or a channel to an owner task.</li>
+      <li><strong>An <code>extern</code> callback re-entering Zaken</strong> runs outside any task unless it calls <code>task.Enter</code>; a panic inside aborts, nothing unwinds into C.</li>
+    </ul></div>
+    <div class="panel"><h3>Security</h3><ul class="small">
+      <li>Content-hash locks with a transparency log; <code>[unsafe] allow</code> fails the build when a dependency gains unsafe code.</li>
+      <li>Build programs cannot reach the network and read only declared inputs; no compiled build scripts, no procedural macros.</li>
+      <li>Compile-time code is hermetic and budgeted, so a malicious generator cannot exfiltrate data or hang the build.</li>
+      <li><code>Map</code> uses a random per-process seed (D-Q16); <code>WithHasher(SipHash…)</code> for keyed, DoS-resistant hashing.</li>
+      <li>Memory safety covers safe code only; <code>zaken audit</code> lists every <code>unsafe</code> reason.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- P· -->
+<section id="trace">
+  <span class="eyebrow">P· · Traceability (chapter 18 §18.2)</span>
+  <h2>Every Buk failure maps to a mechanism, a design ID, and the gate that catches its return.</h2>
+  <p class="lede">The owner's question is not whether Zaken is different from Buk, but what stops each Buk failure from coming back. Each row below names that, down to a test.</p>
+  <h3>Buk's twelve root causes</h3>
+  <div class="tablewrap"><table class="xwide">
+    <thead><tr><th>#</th><th>Buk root cause</th><th>Zaken mechanism</th><th>Design IDs</th><th>Gate or test</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Rich public contracts inferred from bodies</td><td>Modes, <code>from</code> (or its default) and error sets in signatures; type-definition facts hashed into <code>api</code>; nothing body-derived crosses</td><td class="id">P3 · INV-X-5 · INV-X-2</td><td>TEST-A7 (no body reads another body); invariants E2, E3, E6; TEST-A9 key completeness</td></tr>
+      <tr><td>2</td><td>The same facts re-derived by many producers</td><td>One registered producer per fact; fact types constructible only there</td><td class="id">INV-X-3</td><td>TEST-A1 (registry vs constructors); Rust privacy</td></tr>
+      <tr><td>3</td><td>Rules written as lists over IR forms</td><td>One generated operation catalog; no catch-all arm</td><td class="id">INV-X-4</td><td>TEST-A2 (wildcard-match lint, MIR matching outside three places); TEST-O1 catalog vs observed accesses</td></tr>
+      <tr><td>4</td><td>Depth before breadth</td><td>A flagship per milestone; a balanced deliverables matrix</td><td class="id">INV-PROC-10 · INV-STD-16</td><td>Standing exit check "the flagship does something new"; friction-log age gate</td></tr>
+      <tr><td>5</td><td>Verification as a second copy of inference</td><td>A provenance oracle and a reference model sharing no compiler code; verification ≤ 10%</td><td class="id">INV-TEST-3 · REQ-TEST-10</td><td>TEST-A2 import check; TEST-A5 verification share; seeded-defect suite TEST-S1</td></tr>
+      <tr><td>6</td><td>Review and evidence ceremony on nearly every change</td><td>Two tiers, Tier 3 only for the soundness core; receipts only at milestone exits; evidence outside git</td><td class="id">INV-PROC-3 · INV-PROC-6</td><td><code>review_floor</code>; <code>zaken dev check</code> rejects tracked evidence</td></tr>
+      <tr><td>7</td><td>Semantics specified at the boundary, silent in the body</td><td>A per-construct rule table (≤ 30 view rules) written before the checker</td><td class="id">BCK rule table · INV-TEST-4</td><td>Lattice <code>Unmodeled</code> count = 0 in L1–L3 at M3</td></tr>
+      <tr><td>8</td><td>No generator over the semantic lattice</td><td>Lattices L1–L5 with verdicts derived from the rule tables and a <code>wrong-contract</code> judge</td><td class="id">INV-TEST-4/5 · DEL-TEST-M1-1 · DEL-TEST-M3-1</td><td>A lattice sample in every suite run; the full lattice at exits</td></tr>
+      <tr><td>9</td><td>Slow inner loop</td><td>A native compiler in Rust; loop budgets as gates</td><td class="id">REQ-TEST-1..3</td><td>Suite wall time every run; loop budgets at each exit; feature work stops on a miss</td></tr>
+      <tr><td>10</td><td>Std inside the compiler, written against a moving language</td><td>≤ 25 intrinsics and ≤ 20 lang items by identity; Std compiled under a feature ceiling</td><td class="id">INV-X-10 · INV-STD-2/3/12</td><td>TEST-A5 counts; the <code>--feature-ceiling</code> Std build</td></tr>
+      <tr><td>11</td><td>Work-budget replay as a caching invariant</td><td>Budgets bound inputs per key; no replay; exact counters gated as invariants</td><td class="id">INV-X-11 · INV-TEST-6</td><td>E9 (switching back is all cache hits); review rejects exact goldens</td></tr>
+      <tr><td>12</td><td>Monolithic files, file order, agent context limits</td><td>Files ≤ 1,500 lines, functions ≤ 200; one writer per owner module</td><td class="id">INV-X-9 · INV-PROC-2</td><td>TEST-A4; the wave registry refuses a second writer</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>The October audit's borrow-defect classes</h3>
+  <div class="tablewrap"><table class="xwide">
+    <thead><tr><th>Class (count in Buk)</th><th>What happened</th><th>Zaken mechanism</th><th>Design IDs</th><th>Gate or test</th></tr></thead>
+    <tbody>
+      <tr><td>Two producers disagree (13)</td><td>12 of 14 borrow questions had two or more producers</td><td>One producer per fact</td><td class="id">INV-X-3</td><td>TEST-A1</td></tr>
+      <tr><td>Single producer missing an arm (8)</td><td>88 functions enumerated operators; 6 used the classifier</td><td>Exhaustive catalog; no catch-all arms</td><td class="id">INV-X-4</td><td>TEST-A2; TEST-O1</td></tr>
+      <tr><td>Missing fact (7)</td><td>No fact carried what a rule needed</td><td>Every lattice cell must be decided by the rule table, or it counts as a gap</td><td class="id">INV-TEST-4</td><td><code>Unmodeled</code> report; amendment before M3 exits</td></tr>
+      <tr><td>Not enumerated by any test layer (22)</td><td>The only generator covered loan overlap in one frame</td><td>Lattices over backing × producer × holder × route × passing × contract × scope × drop × exit</td><td class="id">INV-TEST-4 · DEL-TEST-M3-1</td><td>TEST-L1–L5 sampled every run, full at exits</td></tr>
+      <tr><td>Oracle-blind (4)</td><td>The heap oracle missed stale stack reads with plausible values</td><td>Value-discriminating cells; provenance for stack and heap alike</td><td class="id">INV-TEST-5 · TEST-O1</td><td>Stale-read injection tests</td></tr>
+      <tr><td>Internal error masking wrong code (2)</td><td>A fail-closed internal error hid wrong code beneath it</td><td>Every internal-error regression gets a nearest valid twin, run under the oracle</td><td class="id">INV-TEST-2 · INV-X-7</td><td>Defect ledger links both cases</td></tr>
+      <tr><td>Phase-order approximation (1)</td><td>Relation inference ran before the summaries it needed existed</td><td>No inferred boundary facts, so no inter-procedural phase order</td><td class="id">P3 · INV-X-5</td><td>TEST-A7</td></tr>
+      <tr><td>Merge interaction (2)</td><td>Parallel writers edited one owner file</td><td>One writer per owner module per wave</td><td class="id">INV-PROC-2</td><td>Wave registry; TEST-A4</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Buk's process failures</h3>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>Failure (Buk evidence)</th><th>Zaken mechanism</th><th>Design IDs</th></tr></thead>
+    <tbody>
+      <tr><td>Evidence bloat: 9.44M tracked lines, 36× the compiler</td><td>Evidence store outside git; one-line summaries</td><td class="id">INV-PROC-6 · REQ-PROC-6</td></tr>
+      <tr><td>Ceremony: Tier C on most compiler code; 15,684 lines of harness</td><td>Two tiers; milestone receipts only; harness ≤ 5,000 lines</td><td class="id">INV-PROC-3 · REQ-PROC-5</td></tr>
+      <tr><td>Depth before breadth: 54% of commits BORROW or PERF, Std flat</td><td>Flagships and the deliverables matrix</td><td class="id">INV-PROC-10</td></tr>
+      <tr><td>Carried red tests: 466 known golden reds per wave run</td><td>No expected-failure mechanism exists</td><td class="id">INV-TEST-1</td></tr>
+      <tr><td>Stale instruction files: 168K claimed for a 259K compiler</td><td>Agent context generated from measured numbers</td><td class="id">INV-PROC-8 · TEST-A10</td></tr>
+      <tr><td>Route-by-route fixing through six review rounds</td><td>The second defect of a class stops route fixes</td><td class="id">INV-PROC-5</td></tr>
+      <tr><td>Missed gates carried through GT1–GT5</td><td>Fix or written redesign before a milestone exits</td><td class="id">INV-PROC-10</td></tr>
+      <tr><td>A 562 KB decision log; 909 docs-only commits against 599 code-only</td><td>One-line rulings; docs-only share under 30% per milestone</td><td class="id">INV-PROC-7 · REQ-PROC-1</td></tr>
+      <tr><td>31 writer rotations and 47 handoffs in one sprint</td><td>Owner modules small enough for one agent's context</td><td class="id">INV-X-9</td></tr>
+      <tr><td>Reviews the only defect finder (11 of 22; test layers 0)</td><td>Each finding names the mechanical layer that should have caught it, which is then added</td><td class="id">INV-PROC-9 · REQ-PROC-8</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- P·· -->
+<section id="size">
+  <span class="eyebrow">P·· · Implementability (chapter 18 §18.3)</span>
+  <h2>About 155–230K lines for compiler and tools, against Buk's 259K for less.</h2>
+  <p class="lede"><strong>Every Zaken size here is an estimate</strong>; every Buk size is measured. Zaken's total includes what Buk does not have: a formatter, LSP and MCP servers, a MIR interpreter with a provenance oracle, compile-time execution, reflection and splices, a second backend, <code>api diff</code>, a test runner and a documentation generator, together roughly 55–80K lines.</p>
+  <h3>Lines of Rust at 1.0, per crate (estimate), drawn to scale against Buk's 259,305 lines of F#</h3>
+  <div class="legend"><span><i style="background:var(--accent)"></i>low estimate</span><span><i style="background:var(--accent);opacity:.35"></i>high estimate</span><span><i style="background:var(--bar-alt)"></i>Buk, measured</span></div>
+  <div class="bars">
+    <div class="bar"><span><code>zaken_base</code></span><span class="track"><span class="fill range" style="width:2.31%"></span><span class="fill" style="width:1.54%"></span></span><span class="v">4–6K</span></div>
+    <div class="bar"><span><code>zaken_diag</code></span><span class="track"><span class="fill range" style="width:3.47%"></span><span class="fill" style="width:2.31%"></span></span><span class="v">6–9K</span></div>
+    <div class="bar"><span><code>zaken_syntax</code></span><span class="track"><span class="fill range" style="width:6.94%"></span><span class="fill" style="width:4.63%"></span></span><span class="v">12–18K</span></div>
+    <div class="bar"><span><code>zaken_sema</code></span><span class="track"><span class="fill range" style="width:17.35%"></span><span class="fill" style="width:11.57%"></span></span><span class="v">30–45K</span></div>
+    <div class="bar"><span><code>zaken_mir</code></span><span class="track"><span class="fill range" style="width:14.65%"></span><span class="fill" style="width:9.64%"></span></span><span class="v">25–38K</span></div>
+    <div class="bar"><span><code>zaken_interp</code></span><span class="track"><span class="fill range" style="width:12.34%"></span><span class="fill" style="width:8.48%"></span></span><span class="v">22–32K</span></div>
+    <div class="bar"><span><code>zaken_codegen</code></span><span class="track"><span class="fill range" style="width:15.43%"></span><span class="fill" style="width:9.64%"></span></span><span class="v">25–40K</span></div>
+    <div class="bar"><span><code>zaken_driver</code></span><span class="track"><span class="fill range" style="width:17.35%"></span><span class="fill" style="width:11.57%"></span></span><span class="v">30–45K</span></div>
+    <div class="bar"><span><strong>Zaken total, compiler and tools</strong></span><span class="track"><span class="fill range" style="width:88.70%"></span><span class="fill" style="width:59.78%"></span></span><span class="v">155–230K</span></div>
+    <div class="bar"><span>Zaken, like-for-like with Buk</span><span class="track"><span class="fill range" style="width:57.85%"></span><span class="fill" style="width:38.56%"></span></span><span class="v">100–150K</span></div>
+    <div class="bar"><span><strong>Buk compiler, measured</strong></span><span class="track"><span class="fill alt" style="width:100%"></span></span><span class="v">259,305</span></div>
+  </div>
+  <p class="chartnote">Like-for-like = base, diagnostics, syntax, semantics, MIR, the LLVM half of code generation, and the query engine with the CLI: roughly 0.4–0.6× of Buk. Test infrastructure is capped separately at ≤ 15K (REQ-TEST-9).</p>
+
+  <h3>Where the difference comes from</h3>
+  <div class="bars">
+    <div class="bar"><span>Borrow analysis · Zaken (est.)</span><span class="track"><span class="fill range" style="width:3.09%"></span><span class="fill" style="width:1.93%"></span></span><span class="v">5–8K</span></div>
+    <div class="bar"><span>Borrow code · Buk</span><span class="track"><span class="fill alt" style="width:12.92%"></span></span><span class="v">≈33.5K</span></div>
+    <div class="bar"><span>Verification · Zaken cap (≤ 10%)</span><span class="track"><span class="fill range" style="width:8.87%"></span><span class="fill" style="width:5.78%"></span></span><span class="v">≤ 15–23K</span></div>
+    <div class="bar"><span>Checking code · Buk</span><span class="track"><span class="fill alt" style="width:16.81%"></span></span><span class="v">≈43.6K</span></div>
+    <div class="bar"><span><code>.zki</code> writer and reader · Zaken (est.)</span><span class="track"><span class="fill range" style="width:1.93%"></span><span class="fill" style="width:1.16%"></span></span><span class="v">3–5K</span></div>
+    <div class="bar"><span><code>.bki</code> projection · Buk</span><span class="track"><span class="fill alt" style="width:12.34%"></span></span><span class="v">≈32K</span></div>
+    <div class="bar"><span>Harness and gates · Zaken cap</span><span class="track"><span class="fill" style="width:1.93%"></span></span><span class="v">≤ 5K</span></div>
+    <div class="bar"><span>Harness · Buk (PowerShell)</span><span class="track"><span class="fill alt" style="width:6.05%"></span></span><span class="v">15,684</span></div>
+  </div>
+  <p class="chartnote">Same scale as above (full width = 259,305 lines). Also: two IRs against four; no projection of inferred facts; 25 intrinsics against 72 unary MIR operators.</p>
+
+  <div class="grid2">
+    <div>
+      <h3>Standard library, per layer (estimate, lines of Zaken)</h3>
+      <div class="legend"><span>full width = 120K lines</span></div>
+      <div class="bars">
+        <div class="bar"><span>Std seed (M2–M3)</span><span class="track"><span class="fill range" style="width:4.17%"></span><span class="fill" style="width:2.5%"></span></span><span class="v">3–5K</span></div>
+        <div class="bar"><span>Layer 1 (M4)</span><span class="track"><span class="fill range" style="width:29.17%"></span><span class="fill" style="width:20.83%"></span></span><span class="v">25–35K</span></div>
+        <div class="bar"><span>Layer 2 (M5)</span><span class="track"><span class="fill range" style="width:25%"></span><span class="fill" style="width:16.67%"></span></span><span class="v">20–30K</span></div>
+        <div class="bar"><span>Layer 3 (M6)</span><span class="track"><span class="fill range" style="width:45.83%"></span><span class="fill" style="width:29.17%"></span></span><span class="v">35–55K</span></div>
+        <div class="bar"><span><strong>Total</strong></span><span class="track"><span class="fill range" style="width:100%"></span><span class="fill" style="width:66.67%"></span></span><span class="v">80–120K</span></div>
+        <div class="bar"><span>Buk Std today, measured</span><span class="track"><span class="fill alt" style="width:7.64%"></span></span><span class="v">9,167</span></div>
+      </div>
+      <p class="chartnote">The seed is part of layer 1; it is shown separately because it lands first. Derived from Go's and Zig's libraries for similar coverage.</p>
+    </div>
+    <div>
+      <h3>The critical path</h3>
+<pre><code data-lang="text">M1  BCK rule table ─► BCK prototype + TEST lattice + INT toy oracle
+    RT prototype (parallel) · SYN parser/formatter (may start)
+M2  RES index/signatures/.zki ─► TYP bodies/HIR ─► MIR lowering + catalog
+    ─► ANL moves/drops ─► INT interpreter
+M3  BCK loans on real MIR ─► ANL must-finish/errors/tasks
+    ─► TEST lattices + INT oracle on real MIR ─► T1–T3
+M4  CG Cranelift + link ─► RT runtime in Std ─► STD layer 1
+    ─► flagship 1 (T4, T7, T8, T14)
+M5  INT reflection/quote/splices ─► STD layer 2 ─► flagship 2 (T6, T9)
+M6  CG LLVM ─► STD layer 3 ─► flagship 3 (T5, T10–T15)</code></pre>
+      <p class="small">Off the critical path: the formatter after M1, LSP and MCP, the daemon, <code>api diff</code>, the doc generator, io_uring. <strong>The largest schedule risk is the M1 gate itself</strong>; the second is the runtime prototype, whose fallback changes no program.</p>
+    </div>
+  </div>
+</section>
+<!-- Q -->
+<section id="roadmap">
+  <span class="eyebrow">Q · Roadmap and milestones</span>
+  <h2>Falsify the riskiest decisions first. Then breadth, driven by real programs.</h2>
+  <p class="lede">Eight milestones, each ending at a gate of measured criteria and a flagship program that does something new. Nothing of M2–M7 starts before M1 exits, except the parser and formatter, which do not depend on view semantics. Durations are estimates for agent-heavy development at Buk's pace, not commitments: about 6–9 months to a usable preview at the end of M5.</p>
+  <div class="timeline" aria-label="Milestone timeline">
+    <div><b>M0</b>Foundations · 2–3 wk</div>
+    <div class="gate1"><b>M1</b>Core validation · 4–6 wk · the gate for the language</div>
+    <div><b>M2</b>Front end · 6–8 wk</div>
+    <div><b>M3</b>Analyses · 4–6 wk</div>
+    <div><b>M4</b>Native + Std core · 6–8 wk</div>
+    <div><b>M5</b>Meta + services · 4–6 wk · preview</div>
+    <div><b>M6</b>Release + tools · 6–8 wk</div>
+    <div><b>M7</b>1.0 · open</div>
+  </div>
+  <p class="src">design/14-process §4.1–4.3; 206 <code>DEL-*</code> deliverables across 14 subsystem documents, each with acceptance criteria.</p>
+  <div class="road">
+    <div class="phase"><span class="pn">M0 · Foundations · roadmap phase 0</span><h3>Decide, measure, set up the budgets</h3><ul>
+      <li>Workspace of eight crates; <code>zaken_base</code> (IDs, arenas, interner, BLAKE3, work pool, counters); CLI skeleton</li>
+      <li>Keyword and token tables under budget; <code>std/BUDGET.toml</code> with 25 intrinsics and 20 lang items</li>
+      <li>First draft of the R1–R27 rule table; diagnostic model, code registry, JSON schema v1</li>
+      <li>Corpus runner, <code>zaken dev check</code>, benchmark skeleton; decision log, defect ledger, evidence store</li></ul>
+      <div class="gate">Rust loop budgets measured on a 50K-line synthetic crate (<code>cargo check</code> ≤ 3 s; one crate's tests ≤ 15 s); census spikes reported; budgets enforced by the check command</div><span class="dels">25 deliverables</span></div>
+    <div class="phase"><span class="pn">M1 · Core validation · phase 1</span><h3>Attack the model before any compiler exists</h3><ul>
+      <li>Zaken-0 rule table frozen at ≤ 30 rules</li>
+      <li>Prototype checker on a toy IR, with the generated lattice and a toy oracle written apart from it</li>
+      <li>Runtime prototype on Windows x64 and Linux: 100K-connection accept-and-echo, guard-page verification</li>
+      <li>Error model, drops on every exit and <code>@must_finish</code> in the toy IR; parser and formatter may start</li></ul>
+      <div class="gate">Zero unsound acceptances across the lattice; H1–H23 get their designed verdicts or the design is amended in writing; the runtime meets ≤ 16 KiB per idle task and ≤ 1 µs per switch, or the OS-thread fallback is recorded</div><span class="dels">24 deliverables</span></div>
+    <div class="phase"><span class="pn">M2 · Front end · phase 2a</span><h3>Source to interpreter</h3><ul>
+      <li>Full grammar, error recovery, foreign-idiom diagnostics and fixes; final formatter</li>
+      <li>Index, resolution, signatures, type properties, coherence, <code>.zki</code> writer and reader</li>
+      <li>Body checker, local inference, generics checked once, HIR; MIR, lowering, the generated catalog; moves and drops</li>
+      <li>Query engine with read-set keys and a persisted cache; <code>zaken check</code>, <code>run --interp</code>; Std seed <code>core</code></li></ul>
+      <div class="gate">Corpus ≥ 500; invariants E0–E3 gated; AF-C1–AF-C3 fix harness green; reference ≤ 35K tokens</div><span class="dels">39 deliverables</span></div>
+    <div class="phase"><span class="pn">M3 · Analyses · phase 2b</span><h3>The checkers on real MIR</h3><ul>
+      <li>Loan analysis on real MIR, diagnostics with <code>facts</code>, the verified <code>from</code> fix-it</li>
+      <li>Must-finish, <code>try</code> and error sets, cancellation (ZK0419), task crossing</li>
+      <li>Oracle mode on real MIR, with catalog conformance; lattices L1–L5</li>
+      <li><code>mem</code>, <code>List</code>, <code>Map</code> running on the provenance heap</li></ul>
+      <div class="gate">Zero unsound acceptances under the oracle on real MIR; corpus ≥ 1,000; <strong>T1, T2, T3 met</strong>; E0–E6 gated; zero unmodeled lattice cells in L1–L3</div><span class="dels">26 deliverables</span></div>
+    <div class="phase"><span class="pn">M4 · Native code and Std core · phase 3</span><h3>Executables, the runtime, flagship 1</h3><ul>
+      <li>Cranelift, partitions, objects, linking, line tables, FFI, stack probes</li>
+      <li>The runtime in Zaken on Windows and Linux x86-64</li>
+      <li>Std layer 1, precompiled; basic derive (<code>Eq</code>, <code>Hash</code>, <code>Copy</code>, <code>Debug</code>) as Std code</li>
+      <li><strong>Flagship 1:</strong> bsum and wordfreq ported, with a friction log</li></ul>
+      <div class="gate">Output identical to Buk's bsum goldens; <strong>T4, T7 (relink), T8, T14 met</strong>; interpreter and native agree; ZAB smoke run</div><span class="dels">35 deliverables</span></div>
+    <div class="phase"><span class="pn">M5 · Metaprogramming and services · phase 4</span><h3>Derive, splices, build program, flagship 2</h3><ul>
+      <li>Full reflection, <code>quote</code>, module splices, the JSON deriver, the build program, <code>CImport</code></li>
+      <li>Std layer 2: task, time, TCP, log, cli, JSON; aarch64 Linux and macOS</li>
+      <li><strong>Flagship 2:</strong> an HTTP/1.1 static server</li></ul>
+      <div class="gate">10K concurrent connections; a JSON round trip through derive; <strong>T6, T9 met</strong>; E7, E8, E11–E13 gated</div><span class="dels">20 deliverables</span></div>
+    <div class="phase"><span class="pn">M6 · Release and tools · phase 5</span><h3>LLVM, editors, agents, Std breadth</h3><ul>
+      <li>LLVM release per partition; full DWARF/PDB; release MIR passes</li>
+      <li>Daemon with one shared graph; <code>zaken lsp</code>, <code>zaken mcp</code>, <code>api diff</code>, <code>loans-at</code>, <code>can-fail</code></li>
+      <li>Std layer 3 (TLS, HTTP, crypto, compress, regex); the 10% baseline gate</li>
+      <li><strong>Flagship 3:</strong> a tool people use</li></ul>
+      <div class="gate">Std hot paths within 10% or written exceptions; <strong>T5, T10–T15 met</strong>; the full ZAB run with controls meets its gates</div><span class="dels">22 deliverables</span></div>
+    <div class="phase"><span class="pn">M7 · 1.0 · phase 6</span><h3>Proof, freeze, release</h3><ul>
+      <li>Lean mechanization of Zaken-0, each formal rule citing its table row</li>
+      <li>Grammar and Std frozen for edition 2027; edition policy</li>
+      <li>Registry with a checksum log; generated documentation and agent guide</li></ul>
+      <div class="gate">Proof done; ZAB parity gates; every budget met; three flagship programs in production use</div><span class="dels">15 deliverables</span></div>
+  </div>
+  <div class="callout"><p><strong>Every milestone also passes the standing exit checks:</strong> the flagship does something new; no red test and the full suite within 10 minutes; every structural budget met; every gated invariant holds; every timed target gated here met or answered by a written redesign the owner accepts, never carried; every <code>DEL</code> of the milestone merged or moved by an amendment; no friction entry older than two milestones; docs-only commits under 30% and no tracked evidence; agent context regenerated from measured numbers.</p></div>
+  <div class="callout ok"><p><strong>Relationship to Buk (option A, recommended once M1 passes).</strong> Land Buk's reviewed Stage 0 soundness fixes so <code>main</code> carries no known wrong code; then freeze Buk's borrow-depth work (BORROW-FOUNDATION-001) and its Std rewrite. Buk remains the semantic reference, its corpus a source of test ideas, and bsum the first port. Buk is not deleted, its compiler is not ported, and source compatibility is not promised; translating ordinary Buk code is mostly mechanical. BORROW-FOUNDATION alone is estimated at five to seven weeks at a six-writer cap and buys a qualified checker for an algebra Zaken removes; Zaken's M0–M1 cost less and answer whether the simpler model holds. Option B, if M1 fails or the owner prefers: Buk continues and Zaken stays a design study.</p></div>
+</section>
+<!-- R -->
+<section id="decisions">
+  <span class="eyebrow">R · Decisions (chapter 17, the decision record)</span>
+  <h2>Every question is decided. Each carrying decision has a verification and a fallback agreed in advance.</h2>
+  <p class="lede">The former open questions Q1–Q27 are kept as decision IDs D-Q1–D-Q27, so older references resolve; D-28–D-76 were made while finalizing. Decided by the coordinator on 26 October 2026 under the owner's instruction to finalize, and ratified by the owner's approval. <strong>A fallback never reopens the language design:</strong> it changes an implementation, or replaces a rejected pattern with a checked library alternative.</p>
+  <div class="stats">
+    <div class="stat"><b>76</b><span>decisions recorded: 6 that carry the design, 21 that refine it, 49 made while finalizing</span></div>
+    <div class="stat"><b>0</b><span>open questions; subsystem documents must have empty open-item lists or name a decision</span></div>
+    <div class="stat"><b>M0</b><span>owner approval of this record is enough to start the first milestone</span></div>
+  </div>
+
+  <h3>Decisions that carry the design</h3>
+  <div class="tablewrap"><table class="xwide">
+    <thead><tr><th>ID</th><th>Decision</th><th>Verified by</th><th>Pre-agreed fallback</th></tr></thead>
+    <tbody>
+      <tr><td class="id">D-Q1</td><td><strong>The view model is the ≤ 30-rule table in design/06-borrowck.</strong> Two adversarial rounds closed 16 P1 findings with local rules.</td><td>M1: the Zaken-0 table, the generated lattice and the dynamic oracle find zero unsound acceptances. M7: a mechanized proof.</td><td>A rule found unsound is replaced by rejecting the pattern and providing a runtime-checked Std alternative (handles, <code>RefCell</code>). <strong>Never</strong> by an inferred boundary fact. More than 30 rules fails the gate and forces this fallback.</td></tr>
+      <tr><td class="id">D-Q2</td><td><strong>Owned structs cannot hold borrowed views; they can hold static views.</strong> The census measured how often real code needs more.</td><td>ZAB family 1; flagship friction logs</td><td>Static views cover the commonest case; beyond that <code>Pool</code>/<code>Handle</code>, indices, owned copies.</td></tr>
+      <tr><td class="id">D-Q3</td><td><strong>Directory modules.</strong> Go's precedent; files split freely; interface units stay coarse.</td><td>M2 benchmarks E2/E10</td><td>— (final)</td></tr>
+      <tr><td class="id">D-Q4</td><td><strong>Stackful tasks: colourless and structured.</strong> Avoids boundary inference and immovable frames.</td><td>M1 runtime prototype: ≤ 16 KiB per idle task, ≤ 1 µs per switch, Windows guard pages reliable</td><td><strong>An OS-thread-per-task runtime with identical semantics.</strong> Programs do not change.</td></tr>
+      <tr><td class="id">D-Q5</td><td><strong>The compiler is written in Rust.</strong> Owner decision: sum types, no GC, Cranelift and LLVM, agent competence.</td><td>Loop budgets in design/00-architecture</td><td>— (owner decision)</td></tr>
+      <tr><td class="id">D-Q6</td><td><strong>Agent usability does not assume training data.</strong> A compact reference, structured diagnostics and foreign-idiom fixes carry it.</td><td>ZAB smoke runs per milestone; a full run at M6</td><td>— (no design depends on it; results steer documentation and diagnostics)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Decisions that refine the design</h3>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>ID</th><th>Decision</th></tr></thead>
+    <tbody>
+      <tr><td class="id">D-Q7</td><td>No in-process panic recovery in 1.0; isolation is by process (<code>os.Supervisor</code>)</td></tr>
+      <tr><td class="id">D-Q8</td><td>No catch-all error type in signatures; an application defines one enum</td></tr>
+      <tr><td class="id">D-Q9</td><td>Overflow traps in every build; <code>+%</code> and <code>+|</code>; <code>std/core/unchecked</code> offers <code>unsafe</code> unchecked arithmetic for audited loops</td></tr>
+      <tr><td class="id">D-Q10</td><td>A per-package orphan rule; newtypes otherwise</td></tr>
+      <tr><td class="id">D-Q11</td><td><code>const if</code> arms checked against every target the package declares; Std ships platform interfaces for all of them</td></tr>
+      <tr><td class="id">D-Q12</td><td><code>$"…"</code> is compiler-checked syntax lowered to one non-generic call; no variadic generics in 1.0</td></tr>
+      <tr><td class="id">D-Q13</td><td>No staging (no reflection inside generic bodies) in 1.0</td></tr>
+      <tr><td class="id">D-Q14</td><td>No <code>yield</code> generators in 1.0; iterators are structs or <code>iter.FromFn</code></td></tr>
+      <tr><td class="id">D-Q15</td><td>Full monomorphization with build-wide deduplication; layout-shape sharing is a later optimization</td></tr>
+      <tr><td class="id">D-Q16</td><td><code>Map</code> iterates in insertion order, with a random per-process hash seed</td></tr>
+      <tr><td class="id">D-Q17</td><td>Two iteration protocols: <code>Iterator</code> and <code>Cursor</code></td></tr>
+      <tr><td class="id">D-Q18</td><td>One <code>local</code> property plus the <code>Shareable</code> bound; <code>@shareable</code> with a reason for <code>unsafe</code> wrappers</td></tr>
+      <tr><td class="id">D-Q19</td><td>An arena-backed container outliving a scratch scope or a <code>Reset</code> aborts</td></tr>
+      <tr><td class="id">D-Q20</td><td>K&amp;R braces, no semicolons; Allman braces get a diagnostic and an automatic fix</td></tr>
+      <tr><td class="id">D-Q21</td><td>The <code>export</code> keyword; PascalCase types and functions; camelCase values</td></tr>
+      <tr><td class="id">D-Q22</td><td>No self-hosting before 1.0; leaf tools written in Zaken first</td></tr>
+      <tr><td class="id">D-Q23</td><td><code>$"…"</code> builds a lazy <code>fmt.Text</code>; <code>String.From(…)</code> allocates</td></tr>
+      <tr><td class="id">D-Q24</td><td><code>int</code> is signed 64-bit for lengths and indices; <code>usize</code>/<code>isize</code> only for FFI</td></tr>
+      <tr><td class="id">D-Q25</td><td>Debug edits relink one object; in-place binary patching is post-1.0</td></tr>
+      <tr><td class="id">D-Q26</td><td>Exported functions write <code>from(…)</code> only where E1–E3 do not decide the source</td></tr>
+      <tr><td class="id">D-Q27</td><td><code>take (x) => …</code> is the owned-lambda spelling, matching <code>take (A) => R</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Decisions made while finalizing</h3>
+  <div class="tablewrap"><table class="wide">
+    <thead><tr><th>ID</th><th>Decision</th></tr></thead>
+    <tbody>
+      <tr><td class="id">D-28</td><td><code>Cell</code> and <code>RefCell</code> may hold views (subset-checked); <code>Mutex</code>, <code>RwLock</code>, <code>Shared</code>, <code>Atomic</code>, <code>Channel</code> require <code>T: Owned</code></td></tr>
+      <tr><td class="id">D-29</td><td>Static views: only literals, <code>const</code> items and <code>embed</code> results; a static view counts as owned for containment</td></tr>
+      <tr><td class="id">D-30</td><td>Kept from Buk: <code>take p with { field: value }</code>, and <code>p with { … }</code> for Copy structs</td></tr>
+      <tr><td class="id">D-31</td><td>One <code>io.IoError</code>, owned by <code>std/io</code></td></tr>
+      <tr><td class="id">D-32</td><td><code>io.Print</code> and <code>io.PrintErr</code> panic if a write fails; <code>io.Out.Write…</code> is the fallible form</td></tr>
+      <tr><td class="id">D-33</td><td>A scope handle's <code>Spawn</code> accepts only <code>take</code> lambdas with <code>fails Never</code></td></tr>
+      <tr><td class="id">D-34</td><td>Kind and <code>local</code> declared on exported types; needs-drop and must-finish computed and hashed into <code>api</code></td></tr>
+      <tr><td class="id">D-35</td><td>A generator, deriver or type function used in a signature lives in an upstream module</td></tr>
+      <tr><td class="id">D-36</td><td>A <code>view struct</code> may own non-view fields; views of them borrow the struct</td></tr>
+      <tr><td class="id">D-37</td><td>No static mutable views; embedded code uses Std <code>StaticCell[T]</code></td></tr>
+      <tr><td class="id">D-38</td><td>Std <code>text.StaticOrString</code> (renamed from <code>Text</code> by D-72) = owned enum of <code>static str</code> or <code>String</code>; a borrowed-or-owned view type is <code>Cow[str]</code>, a view enum</td></tr>
+      <tr><td class="id">D-39</td><td>A string literal where <code>fmt.Text</code> is expected is typed as <code>fmt.Text</code></td></tr>
+      <tr><td class="id">D-40</td><td>No default parameter values in 1.0; named arguments only reorder; options structs with <code>with</code></td></tr>
+      <tr><td class="id">D-41</td><td>An ambiguous method call is written <code>I.M(x, …)</code></td></tr>
+      <tr><td class="id">D-42</td><td>An interface with a <code>@deriver</code> may have associated types and constants only with defaults</td></tr>
+      <tr><td class="id">D-43</td><td>A body sees conformances from its own module and its imports; overlap and orphans checked per package; prelude names may be shadowed</td></tr>
+      <tr><td class="id">D-44</td><td>Type-function projections are opaque in body checking; a type that is both <code>Iterator</code> and <code>Cursor</code> iterates as <code>Iterator</code></td></tr>
+      <tr><td class="id">D-45</td><td>The temporaries of <code>$"…"</code> live until the end of the enclosing block</td></tr>
+      <tr><td class="id">D-46</td><td><code>targets = [...]</code> in <code>[package]</code>, default the four 1.0 targets; <code>build.Options</code> values never in exported signatures; <code>build.Target</code> values only in platform-named modules</td></tr>
+      <tr><td class="id">D-47</td><td>In a <code>view struct</code> owning non-Copy fields, <code>from(self)</code> defaults to borrow; <code>like(self)</code> opts into inherit</td></tr>
+      <tr><td class="id">D-48</td><td>A generic instance is Copy only if the generic and all its arguments are Copy</td></tr>
+      <tr><td class="id">D-49</td><td>Rule F depends on every source-capable argument in its mode; only borrow-mode sources pass by reference</td></tr>
+      <tr><td class="id">D-50</td><td>W3's subset check reads "covered by a loan on the same or an enclosing place", so arena nodes pass</td></tr>
+      <tr><td class="id">D-51</td><td>A <code>(A) => R</code> parameter accepts only non-mutating lambdas; <code>change (A) => R</code> for mutating ones; owned lambdas do not mutate captures in 1.0</td></tr>
+      <tr><td class="id">D-52</td><td>Two-phase <code>change</code> arguments: <code>list.Push(list.Len())</code> is accepted</td></tr>
+      <tr><td class="id">D-53</td><td>Bare <code>any I</code> means <code>view any I</code>, except as a <code>change</code> parameter; <code>Box[any I]</code> is the owned form</td></tr>
+      <tr><td class="id">D-54</td><td>The bound "has no user <code>Drop</code>" is <code>T: NoDrop</code>; arena allocation requires it</td></tr>
+      <tr><td class="id">D-55</td><td>A <code>const</code> of a type that needs drop is rejected; Std types offer <code>static view</code> forms for constant data</td></tr>
+      <tr><td class="id">D-56</td><td>Layouts are produced in <code>zaken_sema::layout</code> (needed at S3, by compile-time evaluation and by codegen); scope regions are a borrow-checker rule; the catalog holds static columns only</td></tr>
+      <tr><td class="id">D-57</td><td>Minimal reflection and <code>quote</code> at M4 with basic derive; M5 adds module splices, JSON derive and the build program</td></tr>
+      <tr><td class="id">D-58</td><td>Compile-time evaluation runs without full borrow tracking; oracle mode runs it in tests; <code>meta_query</code>, <code>meta_emit</code>, <code>build_declare</code> count toward the 25 intrinsics</td></tr>
+      <tr><td class="id">D-59</td><td>The cancellation case of an error enum is marked <code>@cancellation</code>; the compiler never finds it by name</td></tr>
+      <tr><td class="id">D-60</td><td>Interior mutability has one lang item, <code>mem.Interior[T]</code>; codegen never marks a pointer to it <code>noalias</code> or <code>readonly</code></td></tr>
+      <tr><td class="id">D-61</td><td>An owned <code>take (A) => R</code> stores up to 4 words of captures inline; a larger environment is boxed in the forwarded allocator</td></tr>
+      <tr><td class="id">D-62</td><td>The whitespace-edit invariant E1 is per target: no code objects re-emitted on ELF; the touched file's partitions on PE/COFF and Mach-O</td></tr>
+      <tr><td class="id">D-63</td><td><code>analysis::errors</code> is the only reporter of ZK0416–ZK0419 and ZK0421</td></tr>
+      <tr><td class="id">D-64</td><td>A <code>take self</code> method may destructure <code>self</code>; the one permitted way to move fields out of a <code>Drop</code> type</td></tr>
+      <tr><td class="id">D-65</td><td><code>with</code> and <code>result</code> are contextual words; <code>static</code> is also a type prefix; a line beginning with <code>?.</code> continues the previous line; the precedence table includes the prefix forms</td></tr>
+      <tr><td class="id">D-66</td><td>Empty or filler <code>unsafe</code> reasons are a <code>zaken check</code> error (ZK0030), so the formatter stays total</td></tr>
+      <tr><td class="id">D-67</td><td>Semantic hashes are position-free; spans are token-relative</td></tr>
+      <tr><td class="id">D-68</td><td>Lint findings use a separate <code>ZL</code> namespace outside the diagnostic budget; JSON columns count UTF-8 bytes; an optional <code>origin</code> field carries generated-code traces</td></tr>
+      <tr><td class="id">D-69</td><td>Code ownership: the analyses own ZK0150–ZK0153; the borrow checker's drop-check is ZK0129; ZK0141/ZK0142 belong to the borrow checker</td></tr>
+      <tr><td class="id">D-70</td><td>The toolchain adds <code>lint</code>, <code>doc</code>, <code>affected</code>, <code>watch</code>, <code>run --interp</code> and <code>build --runtime none</code></td></tr>
+      <tr><td class="id">D-71</td><td><code>Shared[T]</code> (non-atomic, <code>local</code>), <code>AtomicShared[T]</code> (atomic count, <code>Shareable</code>), <code>Atomic[T]</code> (an atomic scalar)</td></tr>
+      <tr><td class="id">D-72</td><td>The owned static-or-heap string is <code>text.StaticOrString</code>; <code>fmt.Text</code> remains the lazy formatting value</td></tr>
+      <tr><td class="id">D-73</td><td>The first n items are <code>First(n)</code>; <code>Take</code> always means moving a value out</td></tr>
+      <tr><td class="id">D-74</td><td>Both compiler budgets are full: 25 of 25 intrinsics, 20 of 20 lang items. Pre-approved fallback: <code>MulWide</code> becomes the 26th if foldhash or Ryu miss their baseline by more than 10% at M6</td></tr>
+      <tr><td class="id">D-75</td><td>Two test runs: the full suite (≤ 10 min) for every change, and a milestone-exit deep run (≤ 3 h)</td></tr>
+      <tr><td class="id">D-76</td><td><code>task.Within</code> is a deadline cancel scope on the current task; <code>Range[T]</code> is a builtin type; <code>Display</code> lives in <code>std/core</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>What remains uncertain, and why it does not block starting</h3>
+  <div class="grid3">
+    <div class="panel"><h4 style="margin-top:0">Soundness is not proven until M7</h4><p class="small">The M1 gate and the oracle running on every accepted test program are the defence until then. D-Q1's fallback bounds the damage of any hole: a rejected pattern plus a checked library alternative.</p></div>
+    <div class="panel"><h4 style="margin-top:0">Performance targets are targets</h4><p class="small">Work-count invariants are gated from M2. Wall-time targets are gated at named milestones; a miss requires a written redesign, never a carry-over.</p></div>
+    <div class="panel"><h4 style="margin-top:0">Recalled external facts carry nothing</h4><p class="small">Facts the research reports mark as recalled, rather than cited, support none of the decisions above.</p></div>
+  </div>
+</section>
+<!-- R· -->
+<section id="verified">
+  <span class="eyebrow">R· · How this design was verified</span>
+  <h2>Research, adjudication, three adversarial reviews that all blocked, a delta round, and a census.</h2>
+  <p class="lede">The process is reported as it happened, including what it does not establish. Two human review rounds do not establish soundness, and this design does not claim it.</p>
+  <div class="grid2">
+    <div>
+      <h3>1 · Research</h3>
+      <ul class="small">
+        <li><strong>Three Buk audits</strong> of its language, its compiler and process, and its Std, modules and tooling, from source and records with <code>path:line</code> citations. Two earlier assessments were reused as established findings: the September 2026 critical analysis and the October 2026 borrow audit.</li>
+        <li><strong>Five external decision reports</strong>, each developing two or three candidate designs against a fixed list of hard cases: memory safety; errors and concurrency; metaprogramming and types; modules and build speed; implementation language and agent tooling. Every external claim is cited or marked as recalled.</li>
+        <li><strong>The borrow-impact census</strong> (research/09): about 1.23M lines of Rust in 7,600 types plus all of Buk's real code, which produced decisions D-29 and D-36.</li>
+      </ul>
+      <h3>2 · Adjudication by Fable</h3>
+      <p class="small">Claude Fable 5.1 reviewed the core hypothesis before writing and changed four memory-model rules: the order of the elision defaults; the "kind decides <code>from</code>" rule; mutual disjointness of one call's results; and read-only downgrade through a look access. It also adjudicated the one disagreement between research and proposal, the concurrency runtime. Per the branch's commit history (5a0e7de5c), a later Fable review added static views, the W3 cross-task rule, and the fact owners for generic instances.</p>
+    </div>
+    <div>
+      <h3>3 · Three adversarial reviews, on separate surfaces</h3>
+      <div class="tablewrap" style="margin-top:0"><table>
+        <thead><tr><th>Surface</th><th>Verdict</th><th class="num">P1</th><th class="num">P2</th><th class="num">P3</th></tr></thead>
+        <tbody>
+          <tr><td>Semantics: memory model, types, errors, concurrency safety</td><td><span class="pill no">blocked</span></td><td class="num">8</td><td class="num">16</td><td class="num">5</td></tr>
+          <tr><td>Build speed, invalidation, architecture, process, roadmap</td><td><span class="pill no">blocked</span></td><td class="num">5</td><td class="num">15</td><td class="num">8</td></tr>
+          <tr><td>Syntax, agent usability, consistency, honesty of claims</td><td><span class="pill no">blocked</span></td><td class="num">3</td><td class="num">≈14</td><td class="num">5</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small">All 16 P1 findings were fixed; the P2 and P3 findings were applied. <strong>The pattern mattered more than the counts:</strong> the in-body model held up (loan sets, NLL case #3, field-sensitive places, structured scopes), and every serious finding was at a <em>boundary</em>: what a returned view depends on, what a callee may write into a <code>change</code> parameter, which type properties cross a module, which facts an interface hash must cover. That is where Buk's cost came from too. The syntax reviewer also verified more than twelve of the proposal's Buk claims as correct, including the 58 keywords, the 259K lines and the audit's 22 defects.</p>
+      <h3>4 · The delta round</h3>
+      <p class="small">The semantics reviewer re-attacked the rewritten memory rules. <strong>Verdict: still blocked, but close.</strong> Of the original eight, five were fixed and two partly; the eighth waited on the scope chapter, since updated. The new rules created new holes, N1–N12 (6 P1, 3 P2, 3 P3), all in territory the first draft had not ruled on (function values, dynamic values, interior mutability), and each was closed with a local, signature-level amendment.</p>
+    </div>
+  </div>
+  <div class="callout risk"><p><strong>Why no third round was run on the draft, and what replaces it.</strong> A third semantics review of the final rule table R1–R27, with D-47–D-58 folded in, is <strong>pending</strong>; its findings will be recorded in <code>review-notes.md</code>. The P1 count went from 8 to 6 new, each in new territory. That is the signal the design's own process rule describes: when the same class keeps producing defects, stop fixing routes by hand. For a borrow model the remedy is mechanical: write the per-construct rule table (done: R1–R27, within its 30-rule budget), then let a generated lattice and an independent dynamic oracle attack it at M1. If M1 needs more than 30 rules, the gate fails and D-Q1's fallback applies. The model is not allowed to grow silently.</p></div>
+</section>
+
+<footer>
+  <p><strong>Sources.</strong> The proposal chapters 01–19 and <code>review-notes.md</code> in <code>zaken/proposal-002/</code>; the engineering design <code>design/00-architecture.md</code> through <code>design/14-process.md</code>; the nine research reports in <code>research/</code>, including the borrow-impact census. Buk figures come from Buk's own records on <code>main</code> at <code>3cf422e1c</code>, the September 2026 critical analysis and the October 2026 borrow audit.</p>
+  <p><strong>Status.</strong> ZAKEN-PROPOSAL-002, 26 October 2026. The design is decided; <strong>nothing is implemented and nothing about Zaken is measured</strong>. Code labelled <em>Zaken</em> is the design's language and runs nowhere yet. <em>Buk · compiles today</em> cites a path; <em>Buk · cemented design</em> is specified, not implemented. Other labels name another language.</p>
+</footer>
 </main>
 </div>
 
 <script>
-// SCRIPT
+(function () {
+  "use strict";
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+  // ---------- syntax highlighting ----------
+  // zaken: the 36 reserved keywords of 03 §3.2, the contextual words, and the predeclared names.
+  var KW = {
+    zaken: "import export func struct enum interface extend type const let var if else match for in break continue return defer try catch fail fails attempt change take unsafe extern scope spawn is and or not quote " +
+           "view from like requires any test as static captures with result " +
+           "true false none self Self void int Never",
+    buk: "module import export internal func return fails fail catch attempt try panic let var if else while for await in loop break continue defer use struct view enum union match is const type interface conform to requires change take unsafe extern and or not suspends using",
+    rust: "fn pub let mut impl struct enum match if else for in return use mod trait where async await move ref self Self Ok Err Some None unsafe static const as dyn",
+    go: "func package import return if else for range var type struct interface go defer nil map chan select",
+    zig: "fn pub const var try catch return defer errdefer orelse struct comptime if else error while usize",
+    csharp: "public private static sealed class struct var new return if for foreach in using fixed unsafe extern async await throw out is not null true false get set where string int float ulong nint nuint byte",
+    toml: "true false", json: "true false null", text: ""
+  };
+  function highlight(code, lang) {
+    if (lang === "text") return esc(code);
+    var kws = {}; (KW[lang] || "").split(" ").forEach(function (k) { if (k) kws[k] = 1; });
+    var comment = lang === "toml" ? "#[^\\n]*" : "\\/\\/[^\\n]*";
+    var re = new RegExp("(" + comment + ")|(\\$?\"(?:[^\"\\\\\\n]|\\\\.)*\")|('(?:[^'\\\\\\n]|\\\\.)')|(\\b\\d[\\d_]*(?:\\.\\d+)?\\b|\\b0x[0-9A-Fa-f]+\\b)|(@[A-Za-z_][\\w.]*|#\\[[^\\]]*\\])|([A-Za-z_]\\w*)", "g");
+    var out = "", last = 0, m;
+    while ((m = re.exec(code)) !== null) {
+      out += esc(code.slice(last, m.index));
+      var t = m[0], cls = "";
+      if (m[1]) cls = "c"; else if (m[2] || m[3]) cls = "s"; else if (m[4]) cls = "n"; else if (m[5]) cls = "a";
+      else if (kws[t]) cls = "k"; else if (/^[A-Z]/.test(t) && lang !== "json" && lang !== "toml") cls = "t";
+      out += cls ? '<span class="' + cls + '">' + esc(t) + "</span>" : esc(t);
+      last = re.lastIndex;
+    }
+    return out + esc(code.slice(last));
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("pre code[data-lang]"), function (el) {
+    el.innerHTML = highlight(el.textContent, el.getAttribute("data-lang"));
+  });
+
+  // ---------- tabs ----------
+  Array.prototype.forEach.call(document.querySelectorAll("[data-tabs]"), function (box, bi) {
+    var list = box.querySelector(".tablist");
+    var panes = Array.prototype.slice.call(box.querySelectorAll("pre[data-tab]"));
+    var note = document.createElement("p"); note.className = "tabnote"; box.appendChild(note);
+    panes.forEach(function (p, i) {
+      p.id = "tabpane-" + bi + "-" + i; p.setAttribute("role", "tabpanel"); p.setAttribute("aria-labelledby", "tab-" + bi + "-" + i);
+      var b = document.createElement("button");
+      b.type = "button"; b.setAttribute("role", "tab"); b.id = "tab-" + bi + "-" + i;
+      b.setAttribute("aria-controls", p.id); b.textContent = p.getAttribute("data-tab");
+      b.addEventListener("click", function () { show(i); });
+      b.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          var j = (i + (e.key === "ArrowRight" ? 1 : panes.length - 1)) % panes.length;
+          show(j); list.children[j].focus();
+        }
+      });
+      list.appendChild(b);
+    });
+    function show(i) {
+      panes.forEach(function (p, j) {
+        p.hidden = j !== i;
+        list.children[j].setAttribute("aria-selected", String(j === i));
+        list.children[j].tabIndex = j === i ? 0 : -1;
+      });
+      note.textContent = panes[i].getAttribute("data-note") || "";
+    }
+    show(0);
+  });
+
+  // ---------- interaction bars (research/01 §10; decision rows, slice specs) ----------
+  var pairs = [
+    ["ownership × generics", 80, 187], ["ownership × borrowing", 69, 194], ["failure × generics", 62, 177],
+    ["borrowing × generics", 57, 163], ["callables × generics", 57, 130], ["callables × ownership", 56, 132],
+    ["ownership × cleanup", 54, 149], ["cleanup × generics", 50, 136], ["ownership × failure", 39, 178],
+    ["borrowing × failure", 28, 154]
+  ];
+  var pb = document.getElementById("pairbars");
+  pairs.forEach(function (p) {
+    var row = document.createElement("div"); row.className = "bar";
+    row.innerHTML = "<span>" + esc(p[0]) + '</span><span class="track"><span class="fill alt" style="width:' + (p[2] / 200 * 100) + '%"></span><span class="fill" style="width:' + (p[1] / 200 * 100) + '%"></span></span><span class="v">' + p[1] + " / " + p[2] + "</span>";
+    pb.appendChild(row);
+  });
+
+  // ---------- boundary-rule explorer (04 §4.3, design/06-borrowck R5–R13) ----------
+  var rules = [
+    { sig: "Index.Get(self, i: int): ?str\n  // Index owns words: List[String]", v: "ok", rule: "E1 · method · borrow", text: "A method's view result depends on self. Index is an owned type, so the result borrows the Index: it stays frozen while the result lives. i is a scalar and never a source. If the body returned a view of something else, the body check would fail with ZK0125 and a fix." },
+    { sig: "Trim(s: str): str", v: "ok", rule: "E3 · one source · inherit", text: "s is the only parameter that can be a source. It is a shared view, so the result inherits what s views instead of borrowing the variable s: the trimmed text lives as long as the original text, not as long as s." },
+    { sig: "FirstWordMut(change buf: []byte): change []byte", v: "ok", rule: "E2 · one change parameter · borrow", text: "A changeable result depends on the single change parameter, in exclusive borrow mode. While the result lives, nothing else may read or write buf." },
+    { sig: "Longer(a: str, b: str): str", v: "no", rule: "E4 · two candidates", text: "ZK0114: the result is a view and a and b could both back it. The fix computes the exact set from the body, verifies that it removes the diagnostic, and offers it as machine-applicable: from(a, b). Callers that the wider dependency rejects get their own diagnostics." },
+    { sig: "Name(k: Kind): str from()", v: "ok", rule: "E4 · from() · static", text: "An empty from() means static storage: the body may return only string literals, const items or embed results. The caller may keep the result anywhere, even in a constant." },
+    { sig: "Words(text: str, in alloc): List[str]", v: "ok", rule: "E3 · the allocator is not a source", text: "List[str] is a view kind: an owned list whose elements view text. The allocator is never a source (containers hold counted handles), so text is the only source and the list inherits its dependency. Inside the body, W1 lets each pushed word flow into the list." },
+    { sig: "Normalize(text: str, in alloc): str\n  // body builds a new String", v: "no", rule: "E3 · the body is checked against it", text: "By E3 the result depends on text, so returning a String built in alloc fails the return check (ZK0126: it borrows a local). The signature must say the truth: return String. A borrowed-or-owned result uses Cow[str], a view enum, with an explicit from(text)." },
+    { sig: "Wrap[T](take x: T): Box[T]\n  // called with T = str", v: "ok", rule: "G · through a type parameter", text: "The result type mentions T, so it inherits the sources of every argument whose type mentions T. A take parameter of view kind is a source in inherit mode, so Wrap(s.AsStr()) depends on what s viewed. No from is needed." },
+    { sig: "let f = take () => s.AsStr()\nlet v = f()", v: "ok", rule: "F · a call through a function value", text: "v depends on f's arguments and captures, and also borrows f itself. So dropping f before using v is ZK0121: a view of an owned capture cannot outlive its lambda (finding N4)." },
+    { sig: "Stash2(change dst: List[str], x: str)", v: "ok", rule: "W1 / W2 · write-back", text: "W1: List[str] mentions str, so x may flow into dst. W2: after the call the caller's list absorbs x's sources. Stash2(change list, tmp.AsStr()) followed by dropping tmp and using list is ZK0121 (hard case H18)." },
+    { sig: "Stash(change dst: List[str], s: String)", v: "no", rule: "W1 · type-directed", text: "ZK0127: the body pushes s.AsStr() into dst, but List[str] does not mention String, so nothing from s may flow into dst. Take a str parameter, or store owned copies in a List[String]." },
+    { sig: "File.Write(change self, buf: []byte): int", v: "ok", rule: "W1 · nothing flows", text: "File's declared type does not mention []byte, so nothing may flow from buf into the file. buf is free again when Write returns, and the basic I/O loop works (finding N2)." },
+    { sig: "Tokens.Next(change self): ?str\n  // view struct Tokens { src: str }", v: "ok", rule: "E1 on a view struct · inherit", text: "For a view struct whose views are all shared, from(self) means whatever self views. Each token outlives the iteration step, so tokens can be collected into a list after the loop." },
+    { sig: "LineReader.Next(change self): ?str\n  // owns buf: List[byte]", v: "rt", rule: "E1 on an owned type · lending", text: "The reader owns its buffer, so each line borrows the reader and is valid until the next call. That makes it a Cursor, the lending protocol. ToOwnedList() copies when the lines must be kept (hard case H10c)." },
+    { sig: "GridLayouter.Row(self, i: int): view Row\n  // owns rows; views cells", v: "ok", rule: "D-36 / D-47 · owned field · borrow", text: "A view struct may own fields. A view of an owned field borrows the struct, so the row is valid while the layouter lives (H24). A method returning only views of the cells field may declare like(self) and inherit instead." }
+  ];
+  var rc = document.getElementById("rulechoices"), ro = document.getElementById("ruleout");
+  function showRule(i) {
+    Array.prototype.forEach.call(rc.children, function (b, j) { b.setAttribute("aria-pressed", String(i === j)); });
+    var r = rules[i];
+    var badge = r.v === "ok" ? '<span class="verdict v-ok">accepted</span>' : r.v === "no" ? '<span class="verdict v-no">needs a change</span>' : '<span class="verdict v-rt">accepted, lending</span>';
+    ro.innerHTML = '<span class="label">' + esc(r.rule) + "</span>" + badge + '<pre style="margin-top:10px"><code>' + highlight(r.sig, "zaken") + "</code></pre><p>" + esc(r.text) + "</p>";
+  }
+  rules.forEach(function (r, i) {
+    var b = document.createElement("button"); b.type = "button"; b.textContent = r.sig;
+    b.addEventListener("click", function () { showRule(i); }); rc.appendChild(b);
+  });
+  showRule(0);
+
+  // ---------- invalidation simulator (12 §12.5–12.6, 09 §9.4) ----------
+  var stages = ["Parse", "Signatures", "Check bodies", "MIR + borrow", "Instantiate", "Codegen", "Link"];
+  var scen = [
+    { id: "E2", name: "Private body", z: ["1 file", "", "1 function", "1 function", "", "1 function", "relink"],
+      b: [1, 1, 1, 2, 2, 1, 1], text: "Zaken: no interface section changes, so dependents do nothing: 1 body re-checked, 1 object emitted (the E2 invariant). Buk: contract inference runs over the package call graph; if an inferred relation, effect or execution fact changes, the public contract changes and dependents rebuild. Measured on a 50K-line program through the host: 10.66 s, 5.6 s of it MIR." },
+    { id: "E4", name: "Exported generic body", z: ["1 file", "", "1 function", "1 function", "its instances", "its instances", "relink"],
+      b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: only that item's inline hash changes; importers that instantiate it regenerate those instances. Nobody is re-checked, because instantiation never produces a type error. Buk: generic bodies travel as verified MIR capsules in the interface image, which is bound whole." },
+    { id: "E5a", name: "Private field, layout only", z: ["1 file", "layout", "", "", "", "users of the layout", "relink"],
+      b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: only the layout section changes, so importers re-emit code but are not re-checked: the split Swift's .swiftmodule lacks. Buk: version 1 binds every channel of the interface vector, so a dependency is bound by its whole produced image." },
+    { id: "E5b", name: "Private field flips local or needs-drop", z: ["1 file", "layout + api entry", "readers of the type", "readers of the type", "", "users of the layout", "relink"],
+      b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: the type's api entry carries kind, local, needs-drop and must-finish, so the flip is a visible interface change and exactly the bodies that read the type are re-checked (the fix for build-speed finding B-F1). Buk: as E5a, the whole image is re-bound." },
+    { id: "E6", name: "Exported signature", z: ["1 file", "1 item", "readers of it", "readers of it", "", "readers of it", "relink"],
+      b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: per-item api hashes and read-set keys, so re-checked bodies are at most the bodies that read the item (target T9: 0.3 s + 20 ms per dependent module). Buk: signature-edit fan-out at lookup granularity was not delivered (compiler/query-engine.md)." },
+    { id: "E11", name: "Generator body", z: ["1 file", "annotated decls", "their output", "their output", "", "their output", "relink"],
+      b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: the generator re-runs once per annotated declaration, in parallel; outputs that come out identical stop invalidation. Buk: general metaprogramming is not implemented; its design re-elaborates staged generic extents per instance." },
+    { id: "E7", name: "Option toggled", z: ["", "", "readers", "readers", "", "readers", "relink"],
+      b: [2, 2, 2, 2, 2, 2, 1], text: "Zaken: options may not change exported signatures or layouts, and reads are recorded, so only the bodies that read the option rebuild. Buk: features are designed in the manifest but not implemented; the parser rejects them." }
+  ];
+  var sc = document.getElementById("scen"), pz = document.getElementById("pipeZ"), pbk = document.getElementById("pipeB"), st = document.getElementById("scentext");
+  function renderScen(i) {
+    Array.prototype.forEach.call(sc.children, function (b, j) { b.setAttribute("aria-pressed", String(i === j)); });
+    var s = scen[i];
+    pz.innerHTML = ""; pbk.innerHTML = "";
+    stages.forEach(function (name, k) {
+      var z = document.createElement("div"); var w = s.z[k];
+      z.className = w ? "on" : ""; z.innerHTML = "<b>" + esc(name) + "</b><span>" + esc(w || "—") + "</span>"; pz.appendChild(z);
+      var b = document.createElement("div"); var lvl = s.b[k];
+      b.className = lvl === 2 ? "hot" : lvl === 1 ? "on" : "";
+      b.innerHTML = "<b>" + esc(name) + "</b><span>" + (lvl === 2 ? "whole package / image" : lvl === 1 ? "the edit" : "—") + "</span>"; pbk.appendChild(b);
+    });
+    st.textContent = s.text;
+  }
+  scen.forEach(function (s, i) {
+    var b = document.createElement("button"); b.type = "button";
+    b.innerHTML = "<span>" + esc(s.id) + "</span>" + esc(s.name);
+    b.addEventListener("click", function () { renderScen(i); }); sc.appendChild(b);
+  });
+  renderScen(0);
+
+  // ---------- hard cases (04 §4.11; design/06-borrowck §10.1) ----------
+  var hc = [
+    ["H1a", "Return one of two borrowed parameters", "ok", "from(a, b), inserted by the verified fix (R6)"],
+    ["H1b", "Get-or-insert returning a reference (NLL case #3)", "ok", "Loan sets per path; non-lexical liveness (R17)"],
+    ["H2", "Struct holding a view, returned", "ok", "As a view struct; ZK0110 as an owned struct (R1, R4)"],
+    ["H3", "Mutate a collection while iterating it", "no", "ZK0120; an index loop or RetainWhere is accepted (R14, R18)"],
+    ["H4a", "Lambda capturing a local, passed to ForEach", "ok", "A view lambda into a function-typed parameter (R24)"],
+    ["H4b", "Stored callback capturing a local by borrow", "no", "ZK0130; accepted with take captures or Shared[Cell[T]] (R4, R24)"],
+    ["H5a", "Borrow held across a blocking call", "ok", "Task stacks never move (R17)"],
+    ["H5b", "Child task borrowing a parent local", "ok", "Inside scope; rejected through a passed scope handle (R27)"],
+    ["H6", "Graph with parent pointers", "no", "As views: ZK0110; Pool + Handle or arena views accepted (R1, R26)"],
+    ["H7", "Self-referential value", "no", "ZK0110; a range plus an accessor is accepted (R1)"],
+    ["H8a", "Two change borrows of different fields in one body", "ok", "Field-sensitive places (R18)"],
+    ["H8b", "The same through two change self methods", "no", "ZK0120; a splitting method is accepted (R6, R18)"],
+    ["H8c", "SplitAt / GetDisjointMut(i, j)", "ok", "One call, disjoint results; runtime i != j (R19)"],
+    ["H9", "Arena view used after Reset", "no", "ZK0180: Reset needs change self (R26)"],
+    ["H9b", "Arena-backed list escaping a scratch scope", "rt", "Deterministic abort: counted handle (R26, D-Q19)"],
+    ["H10a", "Map.Get, List.GetMut, entry API", "ok", "E1; entry returns change V (R6)"],
+    ["H10b", "Slice-iterator items kept after the loop", "ok", "Iterator with like(self) (R9)"],
+    ["H10c", "Line-reader items kept after the next call", "no", "ZK0120; Cursor items borrow the reader; ToOwnedList copies (R6, R18)"],
+    ["H11", "Pointer returned by C turned into a view", "rt", "Only in unsafe, with an explicit from(owner) (R22)"],
+    ["H12", "Shared[Cell[int]], Mutex[T] guards", "ok", "Accepted; a RefCell conflict panics at run time (R13)"],
+    ["H13", "Write to a change field through a look self", "no", "ZK0122: look downgrades (R20)"],
+    ["H14", "Two results of one call used together", "ok", "Mutual disjointness (R19)"],
+    ["H15", "List[str] built from a parameter and returned", "ok", "E3 inherit; W1 for the pushes (R6, R9, R11)"],
+    ["H16", "A change field returned twice through a view struct", "no", "ZK0120: the second result reborrows (R9, R19)"],
+    ["H17", "List[str].Get, then Clear while the element lives", "no", "ZK0120: Get borrows the list (R9, R15)"],
+    ["H18", "Stash(change list, tmp.AsStr()), then tmp dropped", "no", "ZK0121: W2, the list absorbs tmp's sources (R12)"],
+    ["H19", "Wrap[T](take x: T): Box[T] with T = str", "ok", "Rule G: the box inherits x's sources (R7)"],
+    ["H20", "Copy receiver returning a view of itself", "ok", "The receiver is passed by reference (R10)"],
+    ["H21", "Child borrowing a local declared inside the scope", "no", "ZK0141: only owners declared outside the scope (R27)"],
+    ["H22", "User Drop on a view kind, its source dropped first", "no", "ZK0129: drop-check; a user Drop counts as a use (R23, D-69)"],
+    ["H23", "Arena node graph mutated through Cell fields", "ok", "arena.New returns view T; Cell copies in and out (R13, R26)"],
+    ["H24", "GridLayouter: owns rows, views cells (D-36)", "ok", "Row(self, i) borrows the layouter; a view of cells with like(self) outlives it (R1, R2, R9, R18)"]
+  ];
+  var hb = document.getElementById("hcbody"), hf = document.getElementById("hcfilter");
+  var labels = { all: "All", ok: "Accepted", no: "Rejected, with a rewrite", rt: "Runtime-checked or unsafe" };
+  function renderHC(kind) {
+    Array.prototype.forEach.call(hf.children, function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-k") === kind)); });
+    hb.innerHTML = "";
+    hc.forEach(function (h) {
+      if (kind !== "all" && h[2] !== kind) return;
+      var tr = document.createElement("tr");
+      var cls = h[2] === "ok" ? "v-ok" : h[2] === "no" ? "v-no" : "v-rt";
+      var word = h[2] === "ok" ? "accept" : h[2] === "no" ? "reject" : "checked";
+      tr.innerHTML = '<td class="id">' + esc(h[0]) + "</td><td>" + esc(h[1]) + '</td><td><span class="verdict ' + cls + '">' + word + "</span></td><td>" + esc(h[3]) + "</td>";
+      hb.appendChild(tr);
+    });
+  }
+  Object.keys(labels).forEach(function (k) {
+    var b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.setAttribute("data-k", k);
+    var n = k === "all" ? hc.length : hc.filter(function (h) { return h[2] === k; }).length;
+    b.textContent = labels[k] + " (" + n + ")"; b.addEventListener("click", function () { renderHC(k); }); hf.appendChild(b);
+  });
+  renderHC("all");
+
+  // ---------- table of contents highlighting ----------
+  var links = Array.prototype.slice.call(document.querySelectorAll("#toclist a"));
+  var map = {}; links.forEach(function (a) { map[a.getAttribute("href").slice(1)] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting && map[e.target.id]) {
+          links.forEach(function (a) { a.classList.remove("active"); a.removeAttribute("aria-current"); });
+          map[e.target.id].classList.add("active"); map[e.target.id].setAttribute("aria-current", "true");
+        }
+      });
+    }, { rootMargin: "-20% 0px -70% 0px" });
+    Array.prototype.forEach.call(document.querySelectorAll("main section"), function (s) { io.observe(s); });
+  }
+
+  // ---------- keyboard: n / p move between sections ----------
+  var secs = Array.prototype.slice.call(document.querySelectorAll("main section"));
+  document.addEventListener("keydown", function (e) {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== "n" && e.key !== "p") return;
+    var y = window.scrollY + 40, idx = 0;
+    secs.forEach(function (s, i) { if (s.offsetTop <= y) idx = i; });
+    var next = e.key === "n" ? Math.min(idx + 1, secs.length - 1) : Math.max(idx - 1, 0);
+    secs[next].scrollIntoView();
+  });
+
+  // ---------- theme toggle (stored only as a per-viewer convenience) ----------
+  var root = document.documentElement, btn = document.getElementById("themebtn");
+  try { var saved = localStorage.getItem("zaken-theme"); if (saved === "light" || saved === "dark") root.setAttribute("data-theme", saved); } catch (err) {}
+  btn.addEventListener("click", function () {
+    var cur = root.getAttribute("data-theme");
+    var dark = cur ? cur === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    var next = dark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("zaken-theme", next); } catch (err) {}
+  });
+})();
 </script>
 </body>
 </html>
