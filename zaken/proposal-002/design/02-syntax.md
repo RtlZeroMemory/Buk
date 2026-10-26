@@ -837,11 +837,11 @@ block budget of 50.
 
 ## 12. Open items
 
-Each item names the decision needed; the default is what this document
-implements.
+Items 1–3 are closed by decisions in
+[../17-open-questions.md](../17-open-questions.md); item 4 needs no decision.
 
-1. **03 amendments (owner, language reference).** This grammar adds to 03
-   §3.2/§3.14 and needs them recorded there:
+1. **Closed (D-65, with D-30 and D-64); 03 §3.2, §3.7 and §3.14 now record
+   them.** This grammar adds to 03 §3.2/§3.14:
    (a) `with` as a contextual word (`take p with { … }` and `p with { … }`,
    decided in D-30 and required by 00 §4, but absent from 03's keyword and
    contextual lists);
@@ -853,24 +853,18 @@ implements.
    (e) `?.` as a leading-line continuation alongside `.` (N2);
    (f) `.Case` accepted at every operand position, with "no expected type"
    reported by type checking (A10).
-   Default: adopt all six as written here.
-   (g) the struct-fields pattern `{a, b}` of D-64, which 03 §3.7's pattern
-   list does not mention;
-   (h) the keyword count: 03 §3.2 and 02 §2.4 say 36 and the list has 36,
-   but review-notes says "corrected to 37". This grammar has 36; the
-   review-notes line should be corrected.
-2. **04 §4.10 says the formatter rejects empty or filler `unsafe` reasons.**
-   That conflicts with AF-T3 (total formatter). Default: the check is the
-   syntax validation diagnostic ZK0030 reported by `zaken check`; the
-   formatter formats such files. 04 needs the wording change.
-3. **Positions in body and header hashes.** 03 §4.1 rule 5 and 04 §3 key
-   headers and bodies by syntax "with positions relative to the declaration
-   start". Relative positions change when whitespace inside a body changes,
-   so that body would be re-checked, which E1 forbids (12 §12.5: whitespace
-   re-checks 0 bodies). Default: the hashes contain no positions at all
-   (§3.3), and stored spans use `AnchoredRange` (token-relative), which stays
-   correct across trivia edits. 03 and 04 should cite §3.3 instead of
-   relative positions.
+   All six are adopted as written here (D-65).
+   (g) the struct-fields pattern `{a, b}` of D-64, now in 03 §3.7's pattern
+   list;
+   (h) the keyword count: 36 everywhere (03 §3.2, 02 §2.4, review-notes).
+2. **Closed (D-66).** Empty or filler `unsafe` reasons are the syntax
+   validation diagnostic ZK0030 reported by `zaken check`; the formatter
+   formats such files and stays total (AF-T3). 04 §4.10 now says so.
+3. **Closed (D-67).** The hashes contain no positions at all (§3.3), and
+   stored spans use `AnchoredRange` (token-relative), which stays correct
+   across trivia edits. 03-resolve-interfaces §4.1 and 04-types-hir §3.1 now
+   cite this.
 4. **Surface syntax for `local` function types** (review-notes N3) does not
-   exist in 03 or 04. Default: `local` is a computed property of function
-   types with no spelling; no grammar change.
+   exist in 03 or 04. `local` is a computed property of function types with
+   no spelling (D-Q18 defines `local` as a property), so no grammar change is
+   needed.

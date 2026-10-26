@@ -26,11 +26,11 @@ prototype that must pass before any production compiler code is written.
 | Views | `[]T`, `str`, `view struct`s, lambdas that borrow, and generic instances that hold any of these. Views refer to storage owned elsewhere. | static |
 | View boundaries | A returned view depends on parameters chosen by a signature-only default, or on an explicit `from(...)` | static, signature-local |
 | View bodies | Each view value carries the set of places it borrows. Conflicting access while it lives is rejected. | static, flow-sensitive, per function |
-| Containment | Views live only in locals, parameters and other views. They never live in owned structs, globals, escaping lambdas or tasks outside a `scope`, except views of static storage in constants. | static |
+| Containment | Views live only in locals, parameters, other views, `Cell`/`RefCell` and scope children. They never live in owned structs, globals, owned (`take`) lambdas, `T: Owned` positions or tasks outside a `scope`. Static views (`static str`) count as owned. | static |
 | Bounds, overflow | Checked on every access and every operation | dynamic (trap) |
 | Arena-backed containers outliving their arena | Counted handle on the arena | dynamic (abort) |
 | Graphs, caches, parent links | `Pool[T]` + generational `Handle[T]`, `Shared[T]`, `Weak[T]` | dynamic (checked) |
-| Interior mutability | `Cell[T]` (copy in and out), `Mutex[T]` (guard view); `RefCell`-style dynamic borrows | dynamic |
+| Interior mutability | `Cell[T]` (copy in and out), `RefCell[T]` (dynamically checked guards), `Mutex[T]` (guard view; `T: Owned`) | dynamic |
 | Data races | Exclusive `change` access plus the `local` type property at task boundaries | static |
 | Unsafety | `unsafe "reason" { }`, raw pointers `*T`, `extern` declarations | unchecked, reasoned |
 
@@ -100,7 +100,9 @@ review found them by building programs that the draft rules would accept but
 that left views dangling or aliased ([review-notes.md](review-notes.md)). The
 rules below close each hole with one stated rule. This is why the Phase 1
 generator and oracle (§4.13) come before any compiler: a paper model of
-borrowing is not trustworthy until a machine has attacked it.
+borrowing is not trustworthy until a machine has attacked it. The numbered
+rule table R1–R27 in [design/06-borrowck](design/06-borrowck.md) §4.1 restates
+these rules and is normative where wording differs.
 
 ### Kinds are declared
 
@@ -108,7 +110,7 @@ borrowing is not trustworthy until a machine has attacked it.
 | --- | --- | --- |
 | **scalar** | integers, floats, `bool`, `rune`, enums without payloads, and `@derive(Copy)` structs of scalars | Copy |
 | **owned** | Structs and enums without `view`; `String`, `Box[T]`; containers whose type arguments are owned; owned function types `take (A) => R` | Move, unless `@derive(Copy)` |
-| **view** | `str`, `[]T`, `view T` (Copy); `change T` (move-only); declared `view struct` and `view enum`; borrowing lambdas; function types `(A) => R` (Copy) and `change (A) => R` (move-only: the lambda mutates a capture); generic instances with a view-kind argument (`List[str]`, `?str`); `view any I` (Copy, dispatches only look methods) and `change any I` (move-only, dispatches every method) | Copy, unless the type contains a `change` view or a `change` function, which makes it move-only |
+| **view** | `str`, `[]T`, `view T` (Copy); `change T` (move-only); declared `view struct` and `view enum`; borrowing lambdas; function types `(A) => R` (Copy) and `change (A) => R` (move-only: the lambda mutates a capture); generic instances with a view-kind argument (`List[str]`, `?str`); `view any I` (Copy, dispatches only look methods) and `change any I` (move-only, dispatches every method) | Copy, unless the type contains a `change` view, a `change` function or an owned non-Copy field, which makes it move-only. A generic instance is Copy only if the generic is declared Copy and every argument is Copy, so `List[str]` is move-only (D-48). |
 
 A fixed array `[N]T` has the kind of `T`.
 
@@ -117,7 +119,8 @@ A fixed array `[N]T` has the kind of `T`.
 Kind is part of a type's declaration, never inferred:
 - A struct or enum that is not marked `view` may not contain a view-kind field
   or payload.
-- `@derive(Copy)` on a type that contains a `change` view is rejected.
+- `@derive(Copy)` on a type that contains a `change` view, a `change` function
+  or an owned non-Copy field is rejected.
 - `take v`, where `v: change T`, moves the view, not the value it refers to.
 
 Exported types also declare `@local` when they contain a non-thread-safe part
@@ -160,20 +163,23 @@ These cannot:
 | E3 | The result is a read-only view and exactly one parameter can be a source | that parameter |
 | E4 | Otherwise | `from(a, b)` is required. The compiler offers the exact set it computed from the body as a machine-applicable fix. `from()` (empty) means static storage, such as a string literal. |
 | G | The result's type mentions a type parameter `T` | It also inherits the sources of every argument whose type mentions `T`. This is Rust's "lifetimes inside `T`" without names. |
-| F | A call through a function value | Inherits the sources of its arguments and of the function value's captures, **and borrows the function value itself** (shared for `(A) => R`, exclusive for `change (A) => R`), so a view of an owned capture cannot outlive the lambda |
+| F | A call through a function value | Depends on every source-capable argument, each in its own mode (an owned look argument is borrowed and passed by reference), inherits the function value's captures, **and borrows the function value itself** (shared for `(A) => R` and `take (A) => R`, exclusive for `change (A) => R`), so a view of an owned capture cannot outlive the lambda (D-49) |
 
 When rule G applies to a result whose type mentions only type parameters, no `from` is needed.
 
 **Which mode:**
 - A dependency is *inherit* only when one of these holds:
-  - the source's type is a shared view (`str`, `[]T`, `view T`, or a view
-    struct whose view fields are all shared), and the result is a shared view
-    taken out of it;
+  - the source's type is a shared view (`str`, `[]T`, `view T`, `view any I`,
+    or a view struct or enum whose view fields are all shared and which owns
+    no non-Copy field), and the result contains no `change` view;
   - the source is a view-kind `take` parameter;
   - rule G or F applies.
 - In every other case the dependency is *borrow*. That includes anything derived
   through a `change` view, which is a reborrow, and anything derived from an
-  owned value, including `List[str]`.
+  owned value, including `List[str]` and an owned field of a view struct.
+- In a view struct that owns non-Copy fields, `from(self)` therefore defaults
+  to borrow. A method that returns only views of the struct's view fields
+  writes `like(self)` to inherit, and its body is checked against it (D-47).
 - So `tokens.Next()` on a view struct over `str` yields tokens that outlive the
   step. `list.Get(0)` on a `List[str]` borrows the list, so `list.Clear()` while
   the element is live is rejected.
@@ -181,8 +187,11 @@ When rule G applies to a result whose type mentions only type parameters, no `fr
 `like(self)` spells inherit-only in interface declarations (§4.5). An owned
 type that implements `Iterator` writes it on its `Next` too.
 
-**Passing follows the signature.** A parameter that can be a dependency source
-is passed by reference. Otherwise the compiler chooses by size. A receiver of scalar kind whose method returns a view of it counts as a source, so it is never copied into the callee's frame.
+**Passing follows the signature.** A look parameter that is a borrow-mode
+dependency, or a borrow-mode W1 flow, is passed by reference. An inherit-mode
+source does not refer to the parameter's own storage, so a `str` is still
+passed by value. Every other look parameter is passed by value or by reference
+according to its size and Copy-ness, never according to the body (D-49). A receiver of scalar kind whose method returns a view of it counts as a borrow-mode source, so it is never copied into the callee's frame.
 
 ### Writes into `change` parameters
 
@@ -206,9 +215,10 @@ either unsound or over-constrains ordinary I/O. The rule is therefore
   - An owned argument passed by look contributes a borrow of its place.
 - **W3, interior mutability.** Only the single-task cells `Cell` and `RefCell` (both `local`) may hold
   a view-kind `T`. Each store (`Set`, `Replace`, a write through a guard) checks,
-  in the caller's body, that the stored view's loans are a subset of the
-  container's own loans. That is invariance as a local subset check. Arena graph
-  nodes all depend on the arena, so `Cell[?view Node]` passes. `Mutex`, `RwLock`, `Shared`, `Atomic` and `Channel` require `T: Owned`, so a task can never leave a view of its own frame in a cross-task container.
+  in the caller's body, that each of the stored view's loans is covered by a
+  loan of the container on the same or an enclosing place, with the same or a
+  stronger kind (D-50). That is invariance as a local check. Each arena node is
+  its own loan on the arena, so `Cell[?view Node]` passes. `Mutex`, `RwLock`, `Shared`, `AtomicShared` and `Channel` require `T: Owned`, so a task can never leave a view of its own frame in a cross-task container.
 
 ### Examples
 
@@ -228,7 +238,7 @@ export struct Index {
 export func Trim(s: str): str { … }                         // E3, inherit (shared view source)
 export func FirstWordMut(change buf: []byte): change []byte { … }   // E2, borrow (exclusive)
 export func Name(k: Kind): str from() { … }                 // static: returns literals only
-export func ToList[I: Iterator](take it: I, in alloc): List[I.Item] { … }  // G: inherits it's sources
+export func ToList[I: Iterator](take it: I, in alloc): List[I.Item] { … }  // G: inherits its sources
 ```
 
 **Why declared, not inferred.** Under these rules a body edit can never change
@@ -253,6 +263,10 @@ range) plus an access kind (shared or exclusive).
 - A loan is created by a look or `change` access to a place. That includes
   argument passing, slicing, calling a method with a borrow dependency, and
   closure capture.
+- **Two-phase `change` arguments.** The exclusive loan of a `change` argument
+  is reserved while the other arguments are evaluated and activates when the
+  call starts, so `list.Push(list.Len())` is accepted (D-52). Before
+  activation the reserved loan permits only shared access.
 - A view built from other views takes their loans.
 - **Loans are transitive.** A loan on place `p` includes the loans held by
   `p`'s value. Borrowing `xs: List[str]` keeps the text the strings view frozen
@@ -300,13 +314,19 @@ func GetOrInsert(change m: Map[String, int], key: str, in alloc): change int {
   Std.
 - A `take self` method ends by dropping the remaining fields; `Drop` does not
   run again.
-- Partial moves out of a type that has `Drop` are forbidden.
+- Partial moves out of a type that has `Drop` are forbidden, with one
+  exception: a `take self` method may destructure `self`
+  (`let {a, b} = take self`). That does not run `Drop`, and it is the one
+  permitted way to move fields out of a `Drop` type (D-64).
 
 ## 4.5 View structs, containers, lambdas and iteration
 
 **View structs** hold views, Copy data **and owned values** (decision D-36, supported by the census in [19-borrowing-impact](19-borrowing-impact.md)). All their view fields share one dependency set; their owned fields are dropped with them. A view of an owned field borrows the struct (the mode rule of §4.3), so owning fields adds no new soundness question. A view struct is Copy only when every field is Copy and every view is shared; one with a `change` view or an owned non-Copy field is move-only. This lets a compiler pass context hold its borrowed input and its owned scratch state in one struct, as Rust's `struct Ctx<'a> { input: &'a [T], scratch: Vec<U> }` does. Through a view
-struct, `from(self)` inherits only for shared views taken out of shared
-fields. Anything reached through a `change` field reborrows `self`.
+struct, `from(self)` inherits only for shared views taken out of a struct
+whose view fields are all shared and which owns no non-Copy field. If the
+struct owns non-Copy fields, `from(self)` borrows, and a method that returns
+only views of its view fields writes `like(self)` to inherit (D-47). Anything
+reached through a `change` field reborrows `self`.
 
 **Generic containers instantiated with views are view kinds.** `List[str]` is
 an owned list whose elements view something else, like Rust's `Vec<&str>`.
@@ -344,17 +364,23 @@ error[ZK0110]: `Compiler` is an owned struct but field `parser` has view type `P
   value has a `local` function type, and the compiler rejects coercing it to a
   non-`local` one.
 - `take (A) => R` is the owned function type. Only lambdas whose captures are
-  all owned fit it.
+  all owned fit it. In 1.0 an owned lambda may not mutate its captures;
+  mutable owned state goes through `Cell` (D-51). A `take (A) => R` value
+  stores up to 4 words of captures inline; a larger environment is boxed in
+  the forwarded allocator, so creating one needs `in alloc` in scope (D-61).
 - Storing a callback in an owned struct, a `List` or a task needs
   `take (A) => R`.
-- Passing a lambda to a parameter of type `(A) => R` accepts anything.
+- A parameter of type `(A) => R` accepts every non-mutating lambda. A
+  mutating lambda needs a `change (A) => R` parameter, so a Copy function value
+  can never duplicate mutable captures (D-51).
 - **Lazy adapters over borrowing lambdas are view kinds.**
   `iter.Map((x) => dict.Get(x))` is allowed as a local view. It cannot be
   stored in an owned struct.
 
 **`any I` is a view, in two modes.** `view any I` is Copy and dispatches only
-look methods. `change any I` is move-only and dispatches every method. A
-parameter `change out: any Writer` has the second mode. An owned, boxed
+look methods. `change any I` is move-only and dispatches every method. A bare
+`any I` means `view any I`, except as the type of a `change` parameter, so
+`change out: any Writer` has the second mode (D-53). An owned, boxed
 interface value is `Box[any I]`, and it requires an owned concrete type, so a
 borrow cannot hide behind erasure.
 
@@ -414,7 +440,8 @@ The `in` parameter carries an allocator *view*:
 **Arena allocations.** `arena.New(take v)` takes `look self` and returns a
 `view T` that borrows the arena:
 - Many allocations coexist.
-- `T` may not have a user-written `Drop`. Arena memory is released wholesale,
+- `T` may not have a user-written `Drop`: `Arena.New` requires the bound
+  `T: NoDrop` (D-54). Arena memory is released wholesale,
   and a destructor that read its neighbours through `Cell` views could read
   freed nodes.
 - A graph of arena nodes mutates through `Cell` fields, which is the Rust
@@ -472,7 +499,7 @@ Std supplies these types:
 | Need | Type | Notes |
 | --- | --- | --- |
 | Shared ownership in one task | `Shared[T]`, `Weak[T]` | Non-atomic counts; the type is `local` |
-| Shared ownership across tasks | `Atomic[T]` (an atomic count) | Thread-safe; the contents must be immutable or synchronized |
+| Shared ownership across tasks | `AtomicShared[T]` (an atomic count; `Shareable`, D-71) | Thread-safe; the contents must be immutable or synchronized |
 | Mutation of shared data | `Cell[T]` (Copy values in and out), `RefCell[T]` (dynamically checked guard views), `Mutex[T]`, `RwLock[T]` | Guards are views, so they cannot be stored in owned structs |
 | Graphs, parent links, ECS | `Pool[T]` with 64-bit generational `Handle[T]`; `SecondaryMap[K, V]` | Handles are Copy and escapable; a stale access is detected |
 | Region graphs | `Arena` plus views (`change Node`) | All nodes share one dependency, the arena |
@@ -510,8 +537,9 @@ a soundness gap. The bet is that they are rare in the programs Zaken targets:
 CLIs, servers, compilers, data tools and games. The evidence so far is that
 Buk's whole Std of 9,167 lines states only four boundary fact lists, and that
 first-party Rust code tends to use owned structs with indices for long-lived
-graphs. The census in [17-open-questions](17-open-questions.md) Q2 measures the
-claim before it is committed to.
+graphs. The census in [19-borrowing-impact](19-borrowing-impact.md) measured
+the claim; its result led to static views (D-29) and to view structs that own
+fields (D-36).
 
 ## 4.10 Unsafe code and FFI
 
@@ -537,8 +565,9 @@ export func CStrView(p: *u8, owner: CBuffer): str from(owner) {
 
 - Raw pointers `*T` can be created in safe code but dereferenced only in
   `unsafe`.
-- An `unsafe` block names its reason, and the formatter rejects empty or filler
-  reasons. This is kept from Buk.
+- An `unsafe` block names its reason. An empty or filler reason is a
+  `zaken check` error (ZK0030); the formatter still formats the file, so it
+  stays total (D-66). The rule is kept from Buk.
 - A view built from a raw pointer must state its dependency with `from(...)`.
   The `unsafe` block is the promise that the stated owner really backs it.
 - `extern` functions declare their error-capture convention (`captures errno`,

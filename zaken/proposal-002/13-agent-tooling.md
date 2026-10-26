@@ -188,7 +188,7 @@ the same pinned agents, at least three times each.
 - Rounds-to-green is at most the Rust control's on family 2.
 - At most one invented identifier per ten tasks.
 
-**ZAB also decides design questions with data.** Open questions Q3 (directory
-modules versus file modules), Q8 (an opt-in dynamic error type) and Q14
-(generators) are settled partly by running the ZAB tasks under both
-alternatives.
+**ZAB also checks design decisions with data.** The decisions D-Q3
+(directory modules), D-Q8 (no catch-all error type) and D-Q14 (no generators
+in 1.0) are re-checked by running the ZAB tasks; the results steer
+documentation and diagnostics (D-Q6).

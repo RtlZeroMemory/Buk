@@ -162,7 +162,7 @@ committed; §12 lists the amendments that table needs.
 | I2 | `BitOp[T: Integer](const op: BitOpKind, x: T, n: int): T`; PopCount, LeadingZeros, TrailingZeros, ByteSwap, BitReverse, RotateLeft, RotateRight | 2 | Single instructions; portable loops are an order of magnitude slower and not reliably recognized | `Map` group scan, UTF-8 decoding, Ryu, endian conversion |
 | I3 | `FloatOp[T: Float](const op: FloatOpKind, a: T, b: T, c: T): T`; Sqrt, Fma, Floor, Ceil, Trunc, Round, Abs, CopySign, Min, Max (unused operands ignored) | 3 | Exact IEEE results (single-rounding `Fma`, correctly rounded `Sqrt`) in one instruction; no libm in `std/core` | `std/math`, `simd`, formatting |
 | I4 | `Trap(): Never` | 4 | Works with corrupted state and without any library; lowers to `ud2`/`brk` | the last step of the `Panic` lang item; `--runtime none` |
-| I5 | `AtomicLoad[T: AtomicScalar](p: *T, const order: MemOrder): T` | 5 | The memory model: only the compiler may order or fuse memory accesses | `AtomicValue`, `Atomic`, locks, the scheduler |
+| I5 | `AtomicLoad[T: AtomicScalar](p: *T, const order: MemOrder): T` | 5 | The memory model: only the compiler may order or fuse memory accesses | `Atomic`, `Atomic`, locks, the scheduler |
 | I6 | `AtomicStore[T: AtomicScalar](p: *T, v: T, const order: MemOrder)` | 6 | As I5 | as I5 |
 | I7 | `AtomicRmw[T: AtomicScalar](const op: RmwOp, p: *T, v: T, const order: MemOrder): T`; Xchg, Add, Sub, And, Or, Xor, Min, Max | 7 | As I5 | counts, run-queue indices |
 | I8 | `AtomicCmpXchg[T: AtomicScalar](p: *T, expected: T, desired: T, const success: MemOrder, const failure: MemOrder, const weak: bool): (T, bool)` | 8 | As I5 | deques, locks, the first-failure claim |
@@ -515,8 +515,8 @@ export struct Atomic[T: Owned + Shareable] {                   // atomically cou
     export func Clone(self): Atomic[T]
     export func Value(self): view T
 }
-export struct AtomicValue[T: AtomicScalar] {                   // an atomic scalar cell
-    export func New(v: T): AtomicValue[T]
+export struct Atomic[T: AtomicScalar] {                   // an atomic scalar cell
+    export func New(v: T): Atomic[T]
     export func Load(self, order: MemOrder): T
     export func Store(self, v: T, order: MemOrder)
     export func Add(self, v: T, order: MemOrder): T
@@ -560,7 +560,7 @@ export struct List[T] {
     export func ItemsMut(change self): ListItemsMut[T]
     export func AsSlice(self): []T
     export func AsSliceMut(change self): change []T
-    export func First(self, n: int): []T                       // 03 §3.1 uses `top.Take(10)`; see open item O-3
+    export func First(self, n: int): []T                       // 03 §3.1 uses `top.First(10)`; see open item O-3
     export func Clear(change self)
     export func Truncate(change self, n: int)
     export func Extend(change self, take other: List[T])
@@ -1086,8 +1086,8 @@ written in parallel, each with its exact decision:
 | --- | --- | --- |
 | O-1 | **Intrinsic table of [05-mir](05-mir.md) §4.8.4.** It lists 24 identities without `meta_emit` and `build_declare`, which D-58 counts, and without the allocation and raw-move operations that [08-interp-meta](08-interp-meta.md) §7.3 and Std's containers need. §3.3 brings the list to 25 by merging `VolatileLoad`/`VolatileStore`, dropping `MemSet` and `StackProbeInterval`, renaming `ReflectQuery` to `MetaQuery`, adding `RawMove`, `HeapOp`, `MetaEmit` and `BuildDeclare`, and adding three `ThreadSlot` selectors | MIR amends §4.8.4 to the 25 rows of §3.3; CG amends [09-codegen](09-codegen.md) §7.8 to read the probe interval as a target constant |
 | O-2 | **Lang items in [04-types-hir](04-types-hir.md) and [05-mir](05-mir.md) §4.8.5.** 04 lists `Range`, `Display`, `List` and `Task`; 05 lists `Task` and `ErrorTrace`; 05's REQ-MIR-10 expects nine items referenced from MIR and codegen. Under §3.2, `Range` is builtin, `Display` and `Task` are signature-reached, `List` is reached through `ListLiteral`, and the error-return trace is a CG store through the `ThreadSlot` trace ring | TYP and MIR amend their tables to §3.4; REQ-MIR-10 counts seven items (`Drop`, `Result`, `Scope`, `CancelMask`, `Panic`, `RuntimeStart`, `Interior`) |
-| O-3 | **`top.Take(10)`** in 03 §3.1 conflicts with the naming grammar's `Take` meaning "move out" (`Option.Take`). This design names the method `First(n)` | 03 §3.1 example updated to `top.First(10)` |
-| O-4 | **`Atomic[T]` has two meanings in the chapters**: atomically counted shared ownership (04 §4.8) and an atomic scalar (07 §7.6). This design keeps 04's meaning and names the scalar `AtomicValue[T]` | Owner confirms the names |
+| O-3 | **`top.First(10)`** in 03 §3.1 conflicts with the naming grammar's `Take` meaning "move out" (`Option.Take`). This design names the method `First(n)` | 03 §3.1 example updated to `top.First(10)` |
+| O-4 | **`Atomic[T]` has two meanings in the chapters**: atomically counted shared ownership (04 §4.8) and an atomic scalar (07 §7.6). This design keeps 04's meaning and names the scalar `Atomic[T]` | Owner confirms the names |
 | O-5 | **`Display` placement.** 10 §10.2 lists `Display` both in `core` and in `fmt`; INV-STD-1 allows one owner. This design puts it in `core` | 10 §10.2 updated |
 | O-6 | **`MulWide` is not an intrinsic** (§3.3), so foldhash and Ryu use 32-bit halves | Settled by REQ-STD-21 and REQ-STD-28 at M6: a miss beyond 10% triggers an amendment that frees a slot |
-| O-7 | **D-38's `Text`** shares its name with the lang item `fmt.Text`. Both are legal (different modules) but confusing for readers and agents; D-38 also names the view form `Cow[str]`, which this outline spells as the non-generic `text.Cow` | Owner picks a name for D-38's type (suggestion: `text.SharedText`) and confirms the non-generic `Cow` |
+| O-7 | **D-38's `Text`** shares its name with the lang item `fmt.Text`. Both are legal (different modules) but confusing for readers and agents; D-38 also names the view form `Cow[str]`, which this outline spells as the non-generic `text.Cow` | Owner picks a name for D-38's type (suggestion: `text.StaticOrString`) and confirms the non-generic `Cow` |

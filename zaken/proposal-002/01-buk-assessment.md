@@ -320,7 +320,7 @@ the Zaken section.
 | Greenfield rule, fail-closed budgets, honest gates | **R** | 11, 16 | They prevented other problems |
 | Receipts binding reviews and tests | **M** | 16 | Kept for releases; not on every edit |
 | Tracked evidence in git | **D** | 16 | Evidence goes to artifacts with a size cap |
-| F# on .NET | **X** | 11 | Rust, confirmed or overturned by a measured Rust-versus-Go spike ([11-compiler](11-compiler.md) §11.1) |
+| F# on .NET | **X** | 11 | Rust, the owner's decision (D-Q5; [11-compiler](11-compiler.md) §11.1) |
 
 ## 1.7 Lessons Zaken must not relearn
 

@@ -1,13 +1,13 @@
 # Zaken engineering design: the borrow checker (BCK)
 
 Status: design for review. Nothing here is implemented, and no number in it
-is a measurement. The normative source for every rule is
-[../04-memory.md](../04-memory.md) §4.3–4.6 and §4.11, with the scope rules
-of [../07-concurrency.md](../07-concurrency.md) §7.2 and §7.6. This document
-restates those rules as one numbered table, the Zaken-0 construct table, and
-specifies the analysis that enforces them. Where the chapters are silent or
-disagree, the gap is listed under §12 Open items with a proposed rule. No rule
-here goes beyond the chapters except those listed there.
+is a measurement. The rules come from [../04-memory.md](../04-memory.md)
+§4.3–4.6 and §4.11, with the scope rules of
+[../07-concurrency.md](../07-concurrency.md) §7.2 and §7.6. This document
+states them as one numbered table, the Zaken-0 construct table, and specifies
+the analysis that enforces them. **The table is normative** (D-Q1): where a
+chapter's wording differs, the table governs. The gaps found while writing it
+are listed under §12 and are all decided (D-28, D-47–D-56, D-65, D-69).
 
 ## 1. Purpose and scope
 
@@ -23,7 +23,8 @@ In scope:
 2. The loan analysis over MIR: loans, loan sets carried by values, places,
    liveness, conflicts, the call-site rules E/G/F/W, the return check,
    two-phase `change` arguments and the reborrowing of exclusive views.
-3. The diagnostics ZK0114, ZK0120–ZK0128, ZK0140–ZK0142, ZK0150 and ZK0180,
+3. The diagnostics ZK0114, ZK0120–ZK0123, ZK0125–ZK0129, ZK0140–ZK0142 and
+   ZK0180 (D-69),
    with their JSON `facts`, and the exact `from(...)` fix-it.
 4. The hard-case corpus (H1–H23 from 04 §4.11, H24 for decision D-36, and the
    reviewers' counterexamples) and the
@@ -32,7 +33,8 @@ In scope:
 
 Non-goals:
 - **Type properties.** Kind, Copy-ness, `local`, needs-drop, must-finish and
-  `@interior` are produced by `zaken_sema::sig::props` and `zaken_mir::mono::props`
+  `@interior` are produced by `zaken_sema::sig::props` and the pure function
+  `zaken_sema::props::instance_props`, whose results `zaken_mir::mono` caches
   (00 §5). BCK reads them.
 - **Selecting a signature's dependency.** E1–E4, G and the W1 flow sets are
   computed from signature text by `zaken_sema::sig` (RES). BCK enforces them
@@ -103,7 +105,7 @@ pub fn loans_at(cx: &BorrowCx<'_>, at: mir::Location) -> Vec<LiveLoanReport>;
 | Fact | Producer | What BCK uses |
 | --- | --- | --- |
 | `Signature` | S3 `sig` | parameter modes; `DepSpec` (R6–R9); `WriteBack` sets (R11); `Passing` (R10); `from` spans for the fix-it |
-| `TypeProps`, `InstanceProps` | S3 `sig::props`, S8 `mono::props` | kind, Copy, `has_user_drop`, `may_dangle`, `interior` (R13), `local` |
+| `TypeProps`, `InstanceProps` | S3 `sig::props`; `zaken_sema::props::instance_props` (cached by S8 `mono`) | kind, Copy, `has_user_drop`, `may_dangle`, `interior` (R13), `local` |
 | `OpRow` | catalog | operand reads, writes, moves, the loans an operation creates and their kind |
 | `MoveFacts` | S6 `moves` | maybe-initialized locals at drops; drop points; partial-move state |
 | `mir::Body` | S5 `lower` | places, scopes and source scopes, call argument modes, lambdas, `spawn` and scope markers |
@@ -142,7 +144,7 @@ S6), RT (Std runtime check). Lattice axes are those of §10.2.
 | R1 | **Kinds are declared.** Every type has one kind: scalar, owned or view. A type not marked `view` may contain no view-kind field or payload. A `view struct` or `view enum` may hold views, Copy data and owned values (D-36). All its view fields share one dependency set, and its owned fields are dropped with it. `[N]T` has `T`'s kind. A generic instance is a view kind if any type argument is one. | struct, enum, `view struct`, `view enum`, arrays, instances | SIG (ZK0110) | holder, backing |
 | R2 | **Copy-ness.** Scalars are Copy. Owned types move unless `@derive(Copy)`. `str`, `[]T`, `view T`, `view any I` and `(A) => R` are Copy. A view struct or enum is Copy only if every field is Copy and every view is shared. Anything containing a `change` view, a `change` function or an owned non-Copy field is move-only and may not derive Copy. A generic instance is Copy only if the generic is declared Copy and every argument is Copy (OI-1). | every type | SIG (ZK0111); ANL use-after-move | producer, holder |
 | R3 | **Static views.** Only literals, `const` items and `embed` results have the types `static str`, `static []T`, `static view T`. Nothing converts into them. A static view is Copy, has an empty loan set and counts as owned for containment. | literals, `const`, `embed`, owned fields | TYP (ZK0112) | backing=static, static-in-owned |
-| R4 | **Containment.** A view-kind value lives only in locals, parameters, other views, `Cell`/`RefCell` (R13) and scope children (R27). It never enters an owned struct, a global, a `take` function value or a position bounded by `T: Owned`: escaping generics, `Mutex`, `RwLock`, `Shared`, `Atomic`, `Channel`, `Box[any I]`, `fails` payloads. | fields, globals, bounds | TYP (ZK0113, ZK0130) | holder |
+| R4 | **Containment.** A view-kind value lives only in locals, parameters, other views, `Cell`/`RefCell` (R13) and scope children (R27). It never enters an owned struct, a global, a `take` function value or a position bounded by `T: Owned`: escaping generics, `Mutex`, `RwLock`, `Shared`, `AtomicShared` (D-71), `Channel`, `Box[any I]`, `fails` payloads. | fields, globals, bounds | TYP (ZK0113, ZK0130) | holder |
 | R5 | **Sources.** A dependency source is a view-kind parameter, an owned parameter passed by look or `change`, a function-typed parameter, or a scalar receiver whose method returns a view. A scalar is otherwise never a source, the `in` allocator never is, and a `take` parameter is one only in inherit mode. | parameters, `from(...)` | SIG (ZK0115) | backing=parameter, passing |
 | R6 | **Default dependency (E1–E4).** When the declared result type is a view kind regardless of type arguments, the first match decides. E1: a method depends on `self`. E2: a changeable result with exactly one `change` parameter depends on it. E3: a read-only result with exactly one source depends on it. E4: otherwise `from(...)` is required, and `from()` means static. | function results | SIG; BCK computes the E4 fix (ZK0114) | producer=method/helper, route |
 | R7 | **Rule G.** If the result type mentions a type parameter `T`, the result also inherits the sources of every argument whose type mentions `T`. If the result is a view kind only through type parameters, G alone gives the dependency and no `from` is needed. | generic functions | SIG; BCK at calls | producer=generic instance, route=generic |
@@ -161,7 +163,7 @@ S6), RT (Std runtime check). Lattice axes are those of §10.2.
 | R20 | **Look downgrades.** A `change` view reached through a look access is read-only. | field access through look | BCK (ZK0122) | route |
 | R21 | **No moving out through a borrow.** No value moves out of a place reached through a look or `change` access, including look and `change` parameters. `Replace`, `Swap` and `Take` are the alternatives. | `take p.f`, `return p.f` | BCK (ZK0123) | conflict-op=move |
 | R22 | **The return check.** At each `return`, the result's loans must be covered by the declared or defaulted dependency, in its mode. Loans of the function's own locals are never covered. A function that builds its returned view inside `unsafe` must declare `from(...)` explicitly. | `return`, lambda results | BCK (ZK0125, ZK0126) | exit=return |
-| R23 | **Drop-check.** Drops and `defer` run in one reverse declaration order. Dropping a view-kind value whose type has a user `Drop` uses its loans, unless Std declares that `Drop` `@may_dangle` inside `unsafe` with a reason. A `take self` method drops the remaining fields without running `Drop`. No partial move out of a `Drop` type is allowed. | drops, `defer`, `Drop` | BCK (ZK0150); ANL (ZK0124) | drop=view kind with user `Drop`, exit |
+| R23 | **Drop-check.** Drops and `defer` run in one reverse declaration order. Dropping a view-kind value whose type has a user `Drop` uses its loans, unless Std declares that `Drop` `@may_dangle` inside `unsafe` with a reason. A `take self` method drops the remaining fields without running `Drop`, and may destructure `self` (`let {a, b} = take self`, D-64). No other partial move out of a `Drop` type is allowed. | drops, `defer`, `Drop` | BCK (ZK0129); ANL (ZK0152) | drop=view kind with user `Drop`, exit |
 | R24 | **Lambdas.** A lambda's kind is the union of its captures' kinds. A look, `change` or `take` capture creates the matching loan or move. A lambda that mutates a capture has type `change (A) => R`, which is move-only and called with `change` access. One that captures a `local` value has a `local` function type, which never coerces to a non-`local` one. Only lambdas whose captures are all owned fit `take (A) => R`, which is the only function type that may be stored. A `(A) => R` parameter accepts every non-mutating lambda (OI-6). | lambdas, function types | TYP (ZK0130, ZK0131, ZK0132); BCK (capture loans) | holder=lambda, producer=lambda |
 | R25 | **`any I`.** `view any I` is Copy and dispatches only look methods. `change any I` is move-only and dispatches every method. A bare `any I` means `view any I`, except as the type of a `change` parameter (OI-7). An erased value borrows the value it was made from. `Box[any I]` requires an owned concrete type. | interface values | TYP (ZK0131); BCK (loans) | dynamic values |
 | R26 | **Allocators and arenas.** The `in` allocator is never a source, and containers keep counted handles: a `Reset` or a scratch exit that meets a nonzero count aborts (RT). `arena.New(look self)` returns a `view T` that borrows the arena (E1), so `Reset(change self)` conflicts with live arena views. An arena element type may not have a user `Drop` (OI-8). | `in`, `Arena`, `mem.Scratch` | BCK (ZK0180); TYP (ZK0170); RT (abort) | backing=arena |
@@ -200,7 +202,7 @@ Statements on one line are separated with `;`. A block end drops its locals.
 | R20 | `func Peek(self): []byte { return self.out }` | H13: `func Poke(self) { self.out[0] = 1 }` (ZK0122) |
 | R21 | `let old = p.name.Take()` (`name: ?String`) | `let n = take p.name` with `change p: Person` (ZK0123) |
 | R22 | `Index.Get` returning `self.words[i].AsStr()` (E1) | `func First(a: str, b: str): str from(a) { return b }` (ZK0125, fix `from(a, b)`) |
-| R23 | `var xs = List[str].New(); let s = String.From("x"); xs.Push(s.AsStr())` (`List` drop is `@may_dangle`) | H22: a user-`Drop` view struct `g` declared before its source `s`, holding `s.AsStr()` (ZK0150) |
+| R23 | `var xs = List[str].New(); let s = String.From("x"); xs.Push(s.AsStr())` (`List` drop is `@may_dangle`) | H22: a user-`Drop` view struct `g` declared before its source `s`, holding `s.AsStr()` (ZK0129) |
 | R24 | `names.SortBy((n) => n.Len())` | `bus.On((e) => { count += 1 })` (ZK0130) |
 | R25 | `func Log(change out: any Writer, line: str)` | N6: `let w: any Writer = file; let w2 = w; w.Write(b)` (ZK0131) |
 | R26 | H23 arena graph through `Cell[?view Node]` | H9: `let n = arena.New(Node{}); arena.Reset(); Visit(n)` (ZK0180); N7 (ZK0170) |
@@ -549,11 +551,12 @@ still held by `a`.
 | ZK0121 | A place is moved or dropped while a live value borrows it | R12, R18 | BCK |
 | ZK0122 | A write or `change` access through a read-only view | R20 | BCK |
 | ZK0123 | A move out of a place reached through a borrow | R21 | BCK |
-| ZK0124 | A partial move out of a type with `Drop` | R23 | ANL |
+| ZK0152 | A partial move out of a type with `Drop` (owned by ANL's moves block, D-69) | R23 | ANL |
 | ZK0125 | The returned view is not covered by the dependency; the fix gives the exact `from(...)` | R22 | BCK |
 | ZK0126 | The returned view borrows a local of the function | R22 | BCK |
 | ZK0127 | A `change` parameter holds, at exit, a view that W1 does not allow | R11 | BCK |
 | ZK0128 | A stored view is not covered by the interior container's loans | R13 | BCK |
+| ZK0129 | A source is dropped while a user `Drop` of a view still needs it (drop-check, D-69) | R23 | BCK |
 | ZK0130 | A borrowing lambda where an owned function type is required | R4, R24 | TYP |
 | ZK0131 | A `change` method or `change` function used through a read-only value (`view any I`, `(A) => R`) | R24, R25 | TYP |
 | ZK0132 | A `local` function type coerced to a non-`local` one | R24 | TYP |
@@ -561,7 +564,6 @@ still held by `a`.
 | ZK0141 | A child task borrows a place whose owner is declared inside the scope | R27 | BCK |
 | ZK0142 | A `Task` is used after its scope's join | R27 | BCK |
 | ZK0143 | A `local` value crosses a task boundary | R27 | ANL |
-| ZK0150 | A source is dropped while a user `Drop` of a view still needs it | R23 | BCK |
 | ZK0170 | An arena element type has a user `Drop` | R26 | TYP |
 | ZK0180 | Exclusive access to an allocator while its views are live | R26, R18 | BCK |
 
@@ -634,7 +636,7 @@ error[ZK0141]: the child task borrows `buf`, which is declared inside the `scope
 ```
 
 ```
-error[ZK0150]: `s` is dropped while `g` still needs it: `Guard`'s `Drop` reads its view   [R23]
+error[ZK0129]: `s` is dropped while `g` still needs it: `Guard`'s `Drop` reads its view   [R23]
   --> src/g.zk:6:1
   = help: declare `s` before `g`, so that `g` is dropped first
 ```
@@ -681,7 +683,7 @@ one missing `from` produces one error, not a cascade.
 | --- | --- | --- | --- |
 | DEL-BCK-M0-1 | M0 | This rule table as a first draft, and `rules.toml` with R1–R27 | The repository check counts ≤ 30 rows |
 | DEL-BCK-M0-2 | M0 | ZK01xx codes registered in `zaken_diag`, with `explain` stubs | The code-budget check passes |
-| DEL-BCK-M1-1 | M1 | The Zaken-0 rule table **frozen**, with §12 resolved | Owner ratification; ≤ 30 rows |
+| DEL-BCK-M1-1 | M1 | The Zaken-0 rule table **frozen** (§12 is closed by D-28, D-47–D-56 and D-69), after the third semantics review (review-notes, "Round 3") | Owner ratification; ≤ 30 rows |
 | DEL-BCK-M1-2 | M1 | A prototype checker (tiers 1 and 2) over the toy IR, with the same module split as §2 | §10.1 verdicts at 100%; INV-BCK-2 and INV-BCK-3 hold |
 | DEL-BCK-M1-3 | M1 | `lattice/expect.toml`, and a lattice run under the toy oracle | 0 unsound acceptances; every false rejection triaged |
 | DEL-BCK-M2-1 | M2 | Place trie, loan table and liveness on real MIR types; the `DepSpec`/`WriteBack` contract agreed with RES | Unit tests; RES and BCK reviewers both sign |
@@ -734,7 +736,7 @@ report no violation.
 | H19 | `Wrap[T](take x: T): Box[T]`, `T = str` | accept | R7 | `h19-wrap.zk` |
 | H20 | Copy receiver returning a view of itself | accept | R10 | `h20-copy-recv.zk` |
 | H21 | child borrows a local declared inside `scope` | ZK0141 | R27 | `h21-scope-inner.zk` |
-| H22 | user `Drop` on a view; source dropped first | ZK0150 | R23 | `h22-dropck.zk` |
+| H22 | user `Drop` on a view; source dropped first | ZK0129 | R23 | `h22-dropck.zk` |
 | H23 | arena graph mutated through `Cell` fields | accept | R13, R26 | `h23-arena-cell.zk` |
 | H24 | `GridLayouter` (D-36) owns `rows: List[Row]` and views `cells: []Cell`; `let r = g.Row(0); Use(r)` | accept. `var r = …; { let g = Layout(cells); r = g.Row(0) }; Use(r)` is ZK0121, because `Row(self, i): view Row` borrows `g` (E1, R9). A view taken from `cells` with `like(self)` outlives `g`. | R1, R2, R9, R18 | `h24-view-struct-owns.zk` |
 | F1a | `let a = w.Get(); let b = w.Get(); Use(a)` | ZK0120 | R9, R19 | `f1a-view-struct-get.zk` |
@@ -867,7 +869,8 @@ every accepted corpus and lattice program. **Independence argument:**
   operation's observed reads, writes, retags and frees against that row
   (INV-INT-4), so a wrong row is found instead of being believed by both.
 - **What they still share** is the parser, the type checker, HIR→MIR lowering
-  and layouts. A lowering bug that both see is the remaining blind spot. It is
+  and layouts (one producer, `zaken_sema::layout`, D-56). A lowering bug that
+  both see is the remaining blind spot. It is
   covered by differential testing of the interpreter against native code
   ([../11-compiler.md](../11-compiler.md) §11.7) and by MIR-level unit tests in
   05-mir.
@@ -890,10 +893,27 @@ every accepted corpus and lattice program. **Independence argument:**
 
 ## 12. Open items
 
-Each item names the decision needed. The default is the proposed rule, and it
-is already reflected in the table above.
+Every item is closed by a decision in
+[../17-open-questions.md](../17-open-questions.md); the decided rule is the one
+in the table above.
 
-| # | Issue | Source | Proposed rule (default) |
+| # | Closed by |
+| --- | --- |
+| OI-1 | D-48 |
+| OI-2, OI-3 | D-49 |
+| OI-4 | D-50 |
+| OI-5 | D-52 |
+| OI-6 | D-51 |
+| OI-7 | D-53 |
+| OI-8 | D-54 (`T: NoDrop`) |
+| OI-9 | D-47; 03 §3.6 now summarizes this table |
+| OI-10 | D-28; review-notes N5 corrected |
+| OI-11 | D-56, D-69; 00 §5 lists scope regions under BCK |
+| OI-12 | D-47 |
+
+The original analysis of each item:
+
+| # | Issue | Source | Proposed rule (now decided) |
 | --- | --- | --- | --- |
 | OI-1 | Read literally, the 04 §4.3 kind table makes `List[str]` Copy: it is a view kind, and views are "Copy unless … `change`". That would double-free. | 04 §4.3 | R2: an instance is Copy only if the generic is declared Copy and its arguments are Copy. View kind is a containment property, separate from Copy-ness. |
 | OI-2 | Rule F says "inherits the sources of its arguments". For a `(String) => str` whose body returns a view of its owned look parameter, inherit-only loses the borrow of a temporary argument, which dangles. | 04 §4.3 F | R8: a function-value call depends on every source-capable argument with the R9 mode. An owned look argument is borrowed, and is passed by reference. |
@@ -902,7 +922,7 @@ is already reflected in the table above.
 | OI-5 | Two-phase `change` arguments are not in 04. They change acceptance (`list.Push(list.Len())`). | assignment; 04 silent | R14: a `change` argument's loan activates at the call. This is sound because the reserved loan permits only shared access before activation, and every access at activation is checked. |
 | OI-6 | 04 §4.5 says "passing a lambda to a parameter of type `(A) => R` accepts anything". Accepting a mutating lambda into a Copy `(A) => R` reintroduces N3 through a parameter. It is also unstated whether `take (A) => R` may mutate its own captures. | 04 §4.5 vs N3 | R24: a `(A) => R` parameter accepts every non-mutating lambda, and a mutating one needs `change (A) => R`. In 1.0 a `take` lambda may not mutate its captures, and mutable owned state goes through `Cell`. |
 | OI-7 | N6 writes `let w: any Writer`, but 04 defines only `view any I` and `change any I`. | 04 §4.5, N6 | R25: a bare `any I` is `view any I`, except as the type of a `change` parameter, where it is `change any I`. |
-| OI-8 | "Arena `T` may not have a user `Drop`" has no bound spelling. | 04 §4.6, N7 | The type property `has_user_drop` (SIG), used as the bound `T: NoDrop` on `Arena.New`. The spelling is an owner decision. |
+| OI-8 | "Arena `T` may not have a user `Drop`" has no bound spelling. | 04 §4.6, N7 | The type property `has_user_drop` (SIG), used as the bound `T: NoDrop` on `Arena.New` (spelling decided by D-54). |
 | OI-9 | 03-language §3.6 rule 2 says "a view never depends on a `take` parameter", and rule 5 says "kind decides meaning". Both predate the S-F1/S-F4 fixes, and 04 §4.3 supersedes them. | 03 §3.6 | Follow 04 (R5, R9). 03 §3.6 needs a textual update by its owner. |
 | OI-10 | review-notes N5 says a view `T` is allowed in `Mutex` and `RwLock`. 04 W3, 07 §7.6 and this assignment allow only `Cell` and `RefCell`. | review-notes N5 | Follow 04 (R13). The review-notes row needs correction. |
 | OI-12 | After D-36, the mode of `from(self)` on a view struct cannot be read from the signature alone when the struct owns fields: the method may return a view of a view field (inherit) or of an owned field (borrow). | 04 §4.3, §4.5 (D-36) | R9: for a view struct that owns a non-Copy field, the default mode is borrow, which is always sound. A method that returns only views of its view fields writes `like(self)` to get inherit, and the body is checked against it. Structs without owned fields keep the 04 rule unchanged. |

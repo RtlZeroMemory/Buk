@@ -60,7 +60,8 @@ items and `embed` results are static ([04-memory](04-memory.md) §4.3).
 
 This covers all 228 `&'static` fields and the metadata-table idiom: command
 tables, reflection tables and built-in function tables can stay in read-only
-data. Std adds `Text`, an owned enum of `static str` or `String`. It replaces
+data. Std adds `text.StaticOrString`, an owned enum of `static str` or
+`String` (D-72). It replaces
 Rust's `Cow<'static, str>` and clap's hand-made `Str`.
 
 **Extension 2: a view struct may own non-view fields** (decision D-36). A

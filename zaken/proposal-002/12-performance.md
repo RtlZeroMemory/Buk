@@ -50,7 +50,7 @@ serial or conservative. The perf plan measured where it came from (research/02 �
 | 5 | **A fast debug backend** | Cranelift first. The backend is a measured Phase 3 question with T4 as its criterion (§12.5). | Zig's self-hosted backend is about 5× faster than LLVM at debug. TPDE is 8–24× faster than LLVM -O0. Cranelift gives only 5–15% for rustc, so its gain for Zaken is unknown. |
 | 6 | **One hermetic, content-keyed cache** | One persisted query graph for check, build, test and the daemon. Std is precompiled. Native actions hash their toolchain and include roots. | Go 1.10's content-keyed cache. Bazel needs hermeticity for remote caching. |
 | 7 | **A native, data-oriented compiler** | Rust, arenas, interning ([11](11-compiler.md) §11.5) | TypeScript's Go port: 9–13.5× faster (VS Code, 1.5M lines: 77.8 s → 7.5 s) |
-| 8 | **Fast linking** | A parallel linker (lld-link on Windows, mold or lld on ELF). In-place patching is an open question (Q25), not a commitment. | mold links Chromium debug in 1.65 s against lld's 16.64 s (author's table). Zig's ELF patcher rebuilds Zig in 228–288 ms, opt-in and without DWARF. |
+| 8 | **Fast linking** | A parallel linker (lld-link on Windows, mold or lld on ELF). In-place patching is a post-1.0 optimization (D-Q25), not a commitment. | mold links Chromium debug in 1.65 s against lld's 16.64 s (author's table). Zig's ELF patcher rebuilds Zig in 228–288 ms, opt-in and without DWARF. |
 | 9 | **Compile-time evaluation cached per key** | Generators run per declaration, never per instance. Formatting lowers to a non-generic call (§12.4). | Roslyn incremental generators; Zig's comptime memoization |
 | 10 | **Positions kept out of semantic keys; line tables by default** | Relative spans in keys. Line tables are a separate per-file product, so a line shift re-emits no code. Full DWARF or PDB on request. | rust-analyzer's position-free trees; Rust survey: `line-tables-only` saves 2–30% |
 
@@ -65,7 +65,7 @@ shape**: size, alignment and needs-drop. A small static dictionary carries
 the remaining operations. This is Go's GC-shape stenciling applied to layout.
 It is limited to shapes known at compile time, which avoids Swift's
 performance cliff, and it ships only if it saves at least 20% of codegen time
-(Q15).
+(D-Q15: a later optimization, not a language feature).
 
 ## 12.4 Features that threaten build speed, and the rules that contain them
 
@@ -96,7 +96,7 @@ The reference machine has 8 cores. Labels: **D** derived, **E** extrapolated,
 | T4 | Cold debug build to a runnable binary, 100K lines | ≤ 2 s | **E**. Assumes a backend 8–24× faster than LLVM -O0 (TPDE-class). Cranelift's factor for Zaken is unknown; if it misses, the backend changes, not the target. | 3 |
 | T5 | Cold release build, 100K lines | ≤ 30 s | **E**, LLVM-bound | 5 |
 | T6 | No-op build | ≤ 50 ms CLI | **D**. Buk's host: 177.7 ms; its own target was 30 ms. | 4 |
-| T7 | Private-function edit to a runnable binary | ≤ 500 ms p50 by relinking; ≤ 100 ms only if in-place patching proves out (Q25) | **E**. Zig's ELF patcher: 228–288 ms. Buk: 10.66 s. | 3 (relink) |
+| T7 | Private-function edit to a runnable binary | ≤ 500 ms p50 by relinking; in-place patching is a post-1.0 optimization (D-Q25) | **E**. Zig's ELF patcher: 228–288 ms. Buk: 10.66 s. | 3 (relink) |
 | T8 | Same edit, CLI, cold process | ≤ 1 s | **D**. Buk: 3.1 s for bsum. | 3 |
 | T9 | Exported signature edit used by *k* modules | ≤ 0.3 s + 20 ms·*k* | **U** | 4 |
 | T10 | One-function edit in a 1M-line program, daemon | ≤ 300 ms (relink-bound) | **U** | 5 |

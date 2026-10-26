@@ -13,8 +13,8 @@ This document specifies four S6 analyses and one transform over MIR
 - task crossing (`analysis::tasks`).
 
 The borrow checker (`analysis::borrow`) is specified in
-[06-borrowck](06-borrowck.md) (prefix BCK). This document reads its
-`LoanFacts` and never recomputes a loan.
+[06-borrowck](06-borrowck.md) (prefix BCK). No analysis here reads or
+recomputes a loan; scope regions are BCK's (D-69).
 
 ## 1. Purpose and scope
 
@@ -28,7 +28,10 @@ diagnostics:
 | `drops` | Elaborated MIR (phase `Elaborated`) | none (it runs only on clean bodies) |
 | `musfinish` | `FinishFacts`: must-finish obligations and where they are discharged | ZK0420, ZK0422 |
 | `errors` | `ErrorFacts`: error sets on every failure edge, catch coverage, the propagated set | ZK0416, ZK0417, ZK0418, ZK0419, ZK0421 |
-| `tasks` | `TaskFacts`: values crossing into tasks, the places children borrow | ZK0141, ZK0142 |
+| `tasks` | `TaskFacts`: values crossing into tasks (`local`, `Shareable`) | ZK0143 |
+
+Scope regions (what a child task may borrow, ZK0140–ZK0142) are a borrow-checker
+rule, reported by BCK ([06-borrowck](06-borrowck.md) R27; D-56, D-69).
 
 **Non-goals:**
 - Loans, conflicts, view dependencies and the scope region's conflict rules
@@ -55,7 +58,7 @@ diagnostics:
 | `zaken_mir::analysis::drops` | Drop elaboration, drop flags, open drops | **3 reviewers** (drops are soundness core, 00 §10) |
 | `zaken_mir::analysis::musfinish` | Obligations, ZK0420, ZK0422 | 1 reviewer |
 | `zaken_mir::analysis::errors` | Set flow, catch coverage, ZK0416–ZK0419, ZK0421 | 1 reviewer |
-| `zaken_mir::analysis::tasks` | Crossing and scope-borrow checks | 1 reviewer |
+| `zaken_mir::analysis::tasks` | Crossing checks | 1 reviewer |
 | `zaken_mir::analysis::dataflow` | The shared bitset dataflow engine (gen/kill, edge effects, RPO worklist) | 1 reviewer |
 
 One writer per owner module per wave (00 §10).
@@ -69,7 +72,7 @@ One writer per owner module per wave (00 §10).
 pub fn moves(b: &MirBody, cat: &Catalog, props: &dyn PropsReader) -> (MoveFacts, Diags);
 pub fn musfinish(b: &MirBody, cat: &Catalog, props: &dyn PropsReader, mv: &MoveFacts) -> (FinishFacts, Diags);
 pub fn errors(b: &MirBody, cat: &Catalog, sigs: &dyn SigReader, props: &dyn PropsReader) -> (ErrorFacts, Diags);
-pub fn tasks(b: &MirBody, cat: &Catalog, props: &dyn PropsReader, loans: &LoanFacts) -> (TaskFacts, Diags);
+pub fn tasks(b: &MirBody, cat: &Catalog, props: &dyn PropsReader) -> (TaskFacts, Diags);
 pub fn elaborate(b: &MirBody, mv: &MoveFacts, props: &dyn PropsReader) -> MirBody;   // Built -> Elaborated
 
 pub struct Diags(Vec<Diagnostic>);   // zaken_diag model; sorted by (location, code) before return
@@ -78,9 +81,10 @@ pub struct Diags(Vec<Diagnostic>);   // zaken_diag model; sorted by (location, c
 ### 3.2 Per-function schedule (S6)
 
 ```
-lower (S5) ─► moves ─┬─► borrow (BCK, reads MoveFacts) ─► tasks (reads LoanFacts)
+lower (S5) ─► moves ─┬─► borrow (BCK, reads MoveFacts; scope regions)
                      ├─► musfinish (reads MoveFacts)
-                     └─► errors
+                     ├─► errors
+                     └─► tasks
               all clean ─► elaborate ─► S8 / S9 and the interpreter's run mode
 ```
 
@@ -114,7 +118,7 @@ pub struct ErrorFacts {
     pub propagated: ErrSetId,                     // union of what reaches Fail
 }
 pub struct TaskFacts { pub spawns: Vec<SpawnFact> }
-pub struct SpawnFact { pub site: Loc, pub crossing: Range<u32>, pub borrowed_roots: Range<u32> } // ranges into side vectors
+pub struct SpawnFact { pub site: Loc, pub crossing: Range<u32> } // range into a side vector; borrowed places are in LoanFacts
 ```
 
 Each fact type's constructor is private to its producer module (INV-X-3).
@@ -129,7 +133,6 @@ diagnostics and tools (`zaken query`).
 | `OpRow` columns `reads`, `writes`, `moves`, `consumes`, `absorbs`, `crosses`, `may_fail` | catalog | Every transfer function; no analysis matches on operation names (INV-X-4) |
 | `Signature` (error sets, modes) | S3 | ZK0418, ZK0416, call effects |
 | `TypeProps` (needs-drop, has user `Drop`, must-finish, `local`, `cancel_case`, `propagates_must_finish`) and `InstanceProps` | S3 / the props function ([05-mir](05-mir.md) §12 item 1) | Drop needs, obligations, crossing |
-| `LoanFacts` (loans held by a place at a location) | BCK | ZK0142 |
 
 ## 4. Data structures
 
@@ -188,7 +191,7 @@ loop-nesting depth.
 | INV-ANL-8 | **Error-set soundness.** If `errors` reports nothing, every value reaching `Fail` belongs to the function's declared set, and every catch dispatch is exhaustive over the set reaching it (the residual propagates through a marked `try`). | Error lattice (set × handler × path) under the interpreter; ZK0418 corpus |
 | INV-ANL-9 | **Cancellation is never swallowed silently.** An accepted wildcard or member-type arm that can receive a cancel-carrying member either has every `Cancelled` case it can receive named by an earlier arm, or leaves only by re-raising the bound value unchanged, propagating another call's failure, or diverging. | ZK0419 corpus; error lattice axis "handler = wildcard / type arm, path = cancelled" |
 | INV-ANL-10 | **No `local` crossing.** Every operand listed in a catalog row's `crosses` column has a non-`local` type (for views, a non-`local` referent) when `tasks` reports nothing. | Concurrency corpus; lattice "crossing type" axis; the oracle in multi-task mode checks that no `local`-typed allocation is touched from two tasks |
-| INV-ANL-11 | **Scope borrows only outside owners.** Every loan held by a spawned environment at the `Spawn` is on a place whose root local is declared outside the target task scope (H21). | ZK0142 corpus; lattice axis "scope: locals declared inside the scope block" (04 §4.13) |
+| INV-ANL-11 | **Retired: moved to BCK.** "A child borrows only places whose owner is declared outside its scope" (H21) is a borrow-checker rule, [06-borrowck](06-borrowck.md) R27 and ZK0141 (D-56, D-69). | — |
 | INV-ANL-12 | **Catalog-only semantics.** Transfer functions read `OpRow` columns; no analysis names an `OpCode`, `Rvalue` variant or `IntrinsicId`. | INV-X-4 lint |
 | INV-ANL-13 | **Determinism.** Facts and diagnostics are identical across runs and thread counts; diagnostics are sorted by (location, code). | INV-X-1 double-run and randomized-thread tests |
 | INV-ANL-14 | **Generic bodies are analysed once.** No analysis runs per instance. A generic type parameter is treated as: may need drop, never must-finish, `local` unless bounded `Shareable`, possibly cancel-carrying when it is an error-set member. | Architecture test (S6 keys contain no type arguments); work counters (E4 re-analyses one body) |
@@ -427,8 +430,8 @@ typed throws). Subset and difference are merges of sorted vectors.
 | ZK0421 | A `DiscardTemp` local (an implicit discard of a non-`void` value) | prefix `_ =` (machine-applicable) |
 
 **Cancel-carrying members.** A member type is cancel-carrying if its
-`TypeProps.cancel_case` is set (identity of the case: open item 2; the
-default is the declared `@cancellation` case attribute), or it is a type
+`TypeProps.cancel_case` is set (the case the error enum marks `@cancellation`;
+the compiler never finds it by name, D-59), or it is a type
 parameter (its instance may be one; INV-ANL-14).
 
 **Swallowing exits (ZK0419).** The arm region is the set of blocks reachable
@@ -457,8 +460,8 @@ build input).
 
 ### 7.5 `tasks`: task crossing
 
-**Inputs:** Built MIR (with `SpawnInfo`), catalog, props, `LoanFacts`.
-**Output:** `TaskFacts`; diagnostics ZK0141, ZK0142.
+**Inputs:** Built MIR (with `SpawnInfo`), catalog, props.
+**Output:** `TaskFacts`; diagnostic ZK0143.
 
 The scope-region semantics are carried by MIR, not by this analysis:
 - `Spawn` **absorbs** the environment's loans into the scope state `_s`, so a
@@ -469,9 +472,11 @@ The scope-region semantics are carried by MIR, not by this analysis:
   of its scope; using it after the scope (or storing it in an owned value) is
   a BCK error.
 
-`tasks` adds the two checks those loans cannot express.
+The owner-outside check (H21, ZK0141) and `Task` escape (ZK0142) are BCK
+rules too ([06-borrowck](06-borrowck.md) R27 and §7.7; D-69). `tasks` adds
+the one check loans cannot express.
 
-**ZK0141: a `local` value crosses into a task.** For every operation whose
+**ZK0143: a `local` value crosses into a task.** For every operation whose
 catalog row has a non-empty `crosses` column (`Spawn`, `SpawnOwned`), each
 crossing operand's type τ is decomposed into the components that cross:
 - for an environment tuple, each field;
@@ -486,25 +491,14 @@ A component is rejected if `InstanceProps.local` is set, or if it is a type
 parameter without a `Shareable` bound. The note names the path to the `local`
 part (for example `Session.cache: Cell[int]`), computed by the props function's
 explanation query. Help: move the inner value instead (07 §7.6's `Cell[int]`
-loss), or use `Mutex`/`Atomic`. Not machine-applicable.
+loss), or use `Mutex`/`AtomicShared` (D-71). Not machine-applicable.
 
 `s.Spawn(f)` through a scope handle: S4 has already required `f: take () =>
 void` (owned captures, `fails Never`, 03 §3.11); `tasks` checks only that its
-function type is not `local` (the same ZK0141 rule on `SpawnOwned`'s `crosses`
+function type is not `local` (the same ZK0143 rule on `SpawnOwned`'s `crosses`
 role).
 
-**ZK0142: a child borrows a place owned inside its scope (H21).** For every
-`Spawn` row with an `absorbs` role, `LoanFacts` gives the loans held by the
-environment operand at the spawn location (transitively, 04 §4.4). For each
-loan, the root local of its place must be declared in a scope that is **not**
-inside the target `Task` scope (`SpawnInfo.scope_state`'s scope). Otherwise
-ZK0142, naming the declaration and the scope. Help: declare the owner before
-the `scope`, or move it into the child with `take`. The scope state `_s`
-itself is declared outside its task scope, so a `spawn` inside a lambda that
-captures `_s` passes.
-
-Complexity: O(spawn sites × (crossing components + loans held)); `LoanFacts`
-answers "loans held by place at location" from its stored per-block state.
+Complexity: O(spawn sites × crossing components).
 
 **Freestanding mode.** S4 rejects `scope` and `spawn`; no crossing row occurs.
 
@@ -512,7 +506,7 @@ answers "loans held by place at location" from its stored per-block state.
 
 Codes are registered in the diagnostic catalogue of
 [11-diagnostics-tooling](11-diagnostics-tooling.md), which owns their text and
-the ≤ 250 budget. This document introduces seven codes, uses six from
+the ≤ 250 budget. This document introduces six codes, uses six from
 [../05-errors.md](../05-errors.md) §5.9, and lists [09-codegen](09-codegen.md)'s
 one new code so the census of S6–S8 codes is in one place:
 
@@ -522,8 +516,7 @@ one new code so the census of S6–S8 codes is in one place:
 | ZK0151 move out through a view or pointer | `moves` | new |
 | ZK0152 partial move out of a type with `Drop` | `moves` | new |
 | ZK0153 move out of a dynamically indexed element | `moves` | new |
-| ZK0141 a `local` value crosses into a task | `tasks` | new |
-| ZK0142 a child borrows a place declared inside its scope | `tasks` | new |
+| ZK0143 a `local` value crosses into a task | `tasks` | new (ZK0140–ZK0142 are BCK's, D-69) |
 | ZK0416–ZK0419, ZK0421 | `errors` | from 05 §5.9 |
 | ZK0420 | `musfinish` | from 05 §5.9 |
 | ZK0422 a must-finish value in a holder that cannot finish it (a generic argument, or a non-spawn lambda's `Move` capture) | `musfinish` (bodies), S3 (declarations) | new |
@@ -545,7 +538,7 @@ one new code so the census of S6–S8 codes is in one place:
 | --- | --- | --- | --- | --- |
 | FAIL-ANL-1 | wrong code | `moves` misses a use after move (a transfer function ignores a `moves` role) | Oracle (read of a moved emulated allocation) | Fix the transfer function; a lattice cell for the operation; a second defect of the class triggers a design amendment (00 §10) |
 | FAIL-ANL-2 | wrong code | Elaboration drops twice or leaks (flag set on the wrong edge, open drop of the wrong case) | Oracle destructor-trace comparison (INV-ANL-2) | Fix; 3-reviewer change |
-| FAIL-ANL-3 | wrong code | A child task outlives an owner it borrows (H21 hole) | Oracle in multi-task mode; scope lattice | Fix `tasks`; check `LoanFacts` transitivity with BCK |
+| FAIL-ANL-3 | wrong code | A child task outlives an owner it borrows (H21 hole) | Oracle in multi-task mode; scope lattice | Fix BCK's R27 check (06, D-69); check `LoanFacts` transitivity |
 | FAIL-ANL-4 | wrong code | A `local` value crosses (props computed `local` wrong, or a component kind missed) | Oracle multi-task mode; crossing lattice | Fix the props function (S3/RES) or the decomposition here |
 | FAIL-ANL-5 | internal error | Read of a never-initialized place | §7.1.2 | Regression test in the same change (INV-X-7); the lowering bug is fixed |
 | FAIL-ANL-6 | false rejection | Path-insensitive moves (`if c { take x }` … `if not c { Use(x) }`) | Corpus; ZAB friction reports | Accepted limitation (as Rust); the diagnostic suggests restructuring |
@@ -564,7 +557,7 @@ one new code so the census of S6–S8 codes is in one place:
 | DEL-ANL-M2-2 | M2 | `drops` (elaboration, flags, open drops, destructured self) | INV-ANL-2, 3, 5 under the oracle on the M2 corpus; REQ-ANL-6 |
 | DEL-ANL-M3-1 | M3 | `musfinish` with ZK0420 and ZK0422 (bodies); S3's declaration half agreed with RES | INV-ANL-7 under the oracle; `attempt` + `match take` corpus accepted; `List[FileWriter]` rejected |
 | DEL-ANL-M3-2 | M3 | `errors` with ZK0416–ZK0419, ZK0421 | Error lattice (set × handler × path × cancellation) passes; REQ-ANL-5; fix-it tests |
-| DEL-ANL-M3-3 | M3 | `tasks` with ZK0141, ZK0142, on BCK's `LoanFacts` | Concurrency corpus (07 §7.3 patterns 1–8 accepted; 15 §15.1 rejections) |
+| DEL-ANL-M3-3 | M3 | `tasks` with ZK0143 | Concurrency corpus (07 §7.3 patterns 1–8 accepted; 15 §15.1 rejections) |
 | DEL-ANL-M3-4 | M3 | Performance: REQ-ANL-1, 2, 4 | Gated at the 2b exit with T1–T3 |
 | DEL-ANL-M4-1 | M4 | Masked cleanup connected to the Std runtime; elaborated MIR consumed by Cranelift | INV-ANL-4 runtime case passes natively; differential test interpreter vs native on the drop lattice |
 | DEL-ANL-M5-1 | M5 | Analyses run on generated declarations exactly as on source | Reflection/derive corpus: diagnostics point into `.zaken/gen` files with origin spans |
@@ -578,8 +571,8 @@ one new code so the census of S6–S8 codes is in one place:
   destructured self, defers, SCOPE-ORDER), `corpus/finish/*` (ZK0420 per
   normal cause, discharge forms, `?T`/`Result`, ZK0422 per position),
   `corpus/errors/*` (ZK0416–ZK0419, ZK0421; partial catch; generic `E`),
-  `corpus/tasks/*` (the eight patterns of 07 §7.3; ZK0141 per component kind;
-  ZK0142; H5b, H21).
+  `corpus/tasks/*` (the eight patterns of 07 §7.3; ZK0143 per component kind;
+  H5b; H21 and ZK0141–ZK0142 are in BCK's `scope/` family).
 - **Lattice axes** (generated by 13-testing):
   - moves: value kind (Copy, owned, `Drop` type, enum) × move site (local,
     field, variant field, constant element, dynamic element, through a view)
@@ -594,10 +587,10 @@ one new code so the census of S6–S8 codes is in one place:
     (`try`, full catch, partial catch, wildcard, member-type arm, `attempt`) ×
     path (success, failure, cancellation);
   - tasks: crossing type (owned, view, function value, `local`, generic with
-    and without `Shareable`) × capture mode × owner declared inside/outside
-    the scope.
+    and without `Shareable`) × capture mode (the inside/outside owner axis is
+    BCK's, 06 §10.2).
 - **Oracle:** every accepted program runs on Built MIR under the provenance
-  oracle, in must-finish mode and multi-task mode; INV-ANL-1, 2, 7, 10, 11
+  oracle, in must-finish mode and multi-task mode; INV-ANL-1, 2, 7 and 10
   are checked there.
 - **Benchmarks:** E2 and E4 work counts (REQ-ANL-4); the 10,000-statement
   function and a struct with 1,000 fields (FAIL-ANL-9).
@@ -608,7 +601,7 @@ one new code so the census of S6–S8 codes is in one place:
 2. Does every transfer function read catalog columns, with no match on
    operations and no catch-all arm?
 3. Is the fact constructed only in its producer module, and does no analysis
-   recompute another's fact (it reads `MoveFacts`/`LoanFacts`)?
+   recompute another's fact (it reads `MoveFacts`)?
 4. Do the call effects distinguish the normal and failure edges (dest
    initialized only on the normal edge; take arguments moved on both)?
 5. Does elaboration preserve order, keep masks around non-empty cleanup runs,
@@ -621,19 +614,16 @@ one new code so the census of S6–S8 codes is in one place:
 
 ## 12. Open items
 
-1. **`take self` and partial moves (04 §4.4).** §7.1.4 resolves the
-   interaction of "`Drop` does not run again" with "partial moves out of a
-   type that has `Drop` are forbidden" by the destructured-self rule. Decision
-   needed: the owner confirms the rule, and 04 §4.4 states it in one sentence.
-   **Default:** the rule as written here.
-2. **Identity of a `Cancelled` case.** Shared with [05-mir](05-mir.md) §12
-   item 2. **Default:** a declared `@cancellation` case attribute recorded in
-   `TypeProps.cancel_case`; ZK0419 and cancellation points read it.
-3. **Failure-handling diagnostics in S6, not S4.** This document makes
-   `analysis::errors` the only reporter of ZK0416–ZK0419 and ZK0421, which
-   requires [04-types-hir](04-types-hir.md) to record handling forms and not
-   to report them. **Default:** as specified; TYP confirms the interface of
-   [05-mir](05-mir.md) §3.3.
-4. **ZK0422 at two stages.** The must-finish generic-argument rule is reported
+1. **Closed (D-64).** `take self` and partial moves: a `take self` method may
+   destructure `self` without running `Drop`, the one permitted way to move
+   fields out of a `Drop` type; 04 §4.4 states it.
+2. **Closed (D-59).** The cancellation case is marked `@cancellation` and
+   stored as `TypeProps.cancel_case`; ZK0419 and cancellation points read it.
+3. **Closed (D-63).** `analysis::errors` is the only reporter of ZK0416–ZK0419
+   and ZK0421; body checking records how each call's failure is handled and
+   reports nothing.
+4. **Closed (D-69).** Scope-region diagnostics ZK0140–ZK0142 belong to BCK;
+   `tasks` reports only ZK0143.
+5. **ZK0422 at two stages.** The must-finish generic-argument rule is reported
    by S3 for declarations and by `musfinish` for bodies, through one pure
    function. **Default:** as specified; RES confirms the declaration half.

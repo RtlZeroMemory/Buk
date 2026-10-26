@@ -8,7 +8,11 @@ are checked in parallel against declared signatures. Debug builds use a fast
 backend and release builds use LLVM. One process serves the command line, the
 editor and agents.
 
-Status: Zaken proposal. Research basis:
+Status: Zaken proposal. The normative engineering specification is the
+[design/](design/00-architecture.md) set (00–14): crate ownership, the IR
+specifications, the rule table, invariants and milestones. This chapter gives
+the strategy and its reasons; where the two differ, the design set governs.
+Research basis:
 - [research/08-ext-impl-agentic.md](research/08-ext-impl-agentic.md) (implementation language)
 - [research/02-buk-compiler-process.md](research/02-buk-compiler-process.md) (Buk's lessons)
 - [research/07-ext-modules-build.md](research/07-ext-modules-build.md) §3 (build architecture)
@@ -56,16 +60,11 @@ after a parser change. The required mitigations:
 - **loop budgets as gates:** `cargo check` after a one-file edit ≤ 3 s, and one
   crate's tests ≤ 15 s (§11.8).
 
-**What would change the recommendation.** Phase 0 runs a measured spike.
-Agents build the same lexer-to-typed-IR prototype, about 5K lines, in Rust and
-in Go. Go wins if Rust shows any of the following:
-- an incremental `cargo check` above 3 s on Windows;
-- one IR crate's tests above 15 s;
-- agent compile rounds-to-green more than 1.5× Go's;
-- an IR that needs `Rc<RefCell<…>>` or widespread `unsafe` to be workable.
-
-C# is the third choice, if a NativeAOT spike starts in under 50 ms with no
-trimming problems.
+**Rust is decided.** The choice is the owner's decision (D-Q5 in
+[17-open-questions](17-open-questions.md)); no language spike precedes it.
+M0 measures `cargo check` on a synthetic crate of about 50K lines in the
+target IR style, as a check of the loop budgets above. A miss requires a
+written redesign (17 §17.4), not a change of language.
 
 **Self-hosting.** Not before 1.0, and not until Zaken reaches parity with Rust
 on the project's own agent benchmark ([13-agent-tooling](13-agent-tooling.md)
@@ -83,7 +82,7 @@ later, as Go 1.5 translated its C compiler to Go.
  syntax trees ──► 2. module index (per module): declarations and names, no bodies
       │
       ▼  3. signature resolution (module graph order; cheap)
- resolved signatures ──► .zki `api` + `layout` sections (per item hashes)
+ resolved signatures ──► .zki `api` + `layout` sections (per item hashes; layouts from zaken_sema::layout)
       │
       ▼  4. body checking (per function, all in parallel)
  typed tree (HIR): types resolved, calls resolved, desugared loops/match/try, explicit temporaries
@@ -92,7 +91,7 @@ later, as Go 1.5 translated its C compiler to Go.
  MIR: control-flow graph over places and catalogued operations
       │  6. MIR analyses (per function, parallel), each the single owner of its facts:
       │     • initialization, moves and drops (drop elaboration)
-      │     • loans and views (borrow check)
+      │     • loans and views (borrow check, including scope regions)
       │     • must-finish obligations, error edges, `try` completeness
       │  7. compile-time evaluation: the MIR interpreter (also the dynamic borrow oracle)
       ▼
@@ -102,7 +101,7 @@ later, as Go 1.5 translated its C compiler to Go.
       ├── debug:   fast backend (Cranelift first; an owned backend later if measurements justify it)
       └── release: LLVM via its C API, per stable partition
       │
-      ▼ 10. link (lld-link on Windows, mold or lld on ELF; relinking only; in-place patching is open question Q25)
+      ▼ 10. link (lld-link on Windows, mold or lld on ELF; relinking only; in-place patching is post-1.0, D-Q25)
  executable
 ```
 
@@ -121,6 +120,9 @@ later, as Go 1.5 translated its C compiler to Go.
 
 Only phase 3 follows the module graph, and it is not purely syntactic. It
 computes type properties from type definitions: `local`, needs-drop and kind.
+Layouts come from `zaken_sema::layout`, a pure function of types and target
+that feeds the `.zki` `layout` section, compile-time evaluation and code
+generation (D-56).
 It also runs some compile-time evaluations on demand:
 - constants used in types;
 - type functions;
@@ -161,17 +163,18 @@ more producers; 10 of the 22 wrong-code defects were producers disagreeing
 | Resolved signatures: types, modes, view kinds, `from` sets, error sets | Signature resolution | Body checking, `.zki`, tools |
 | Type of every expression, resolved calls | Body checking (HIR) | MIR lowering, tools |
 | Control flow, places, temporaries | MIR lowering | All MIR analyses |
-| Per-operation semantics (reads, writes, loans created, moves, may fail, may block, may panic) | **The operation catalog** (§11.4) | All MIR analyses, the interpreter |
+| Per-operation static semantics (reads, writes, loans created, moves, may fail, may block, may panic) | **The operation catalog** (§11.4) | All MIR analyses; the oracle checks its rows |
 | Initialized, moved and dropped state at every point | Move and drop analysis | Borrow check, codegen |
-| Live loans and conflicts | Borrow check | Diagnostics, tools |
+| Live loans and conflicts, including scope regions (what a child task may borrow) | Borrow check | Diagnostics, tools |
+| Layout of every type and instance | `zaken_sema::layout` | `.zki`, the interpreter, codegen |
 | `local` and view kind of a type | Type definitions (signature phase) | Borrow check, concurrency checks |
 | Compile-time values and generated code | The evaluator, keyed by content | Body checking (via `.zaken/gen`) |
 
 The rule is enforced by Rust's privacy rules. Each fact is a typed table that
 only its producer module can construct, and analyses see MIR operations only
 through the catalog's API. A second producer would have to construct a type it
-cannot name. Code generation is the only other crate allowed to match on
-operations. Analyses read facts and never
+cannot name. Only the catalog generator, the interpreter's `execute` and code
+generation match on operations (INV-X-4). Analyses read facts and never
 recompute them. Buk's "verified equals re-derived" checks cost 24.7% of compile
 work and could not disagree by construction (research/02 §2). Zaken does not
 have them.
@@ -183,10 +186,12 @@ Every MIR operation has one row in one table:
 - the places it writes;
 - the loans it creates, and their kind;
 - whether it moves or consumes an operand;
-- whether it can fail, panic or block;
-- its interpreter semantics.
+- whether it can fail, panic or block.
 
-The catalog is one data file, with one row per operation, from which the
+The catalog holds these static columns only (D-56). Execution semantics live
+in `zaken_interp::execute`, which matches every catalog operation. The oracle
+checks the accesses it observes against the catalog's rows, so the check is
+not circular. The catalog is one data file, with one row per operation, from which the
 Rust code is generated. That keeps it within the 1,500-line file budget and
 makes the rows reviewable as a table. Analyses ask the catalog; they never match on operation
 names themselves. A gate rejects a semantic analysis that pattern-matches an
@@ -224,8 +229,8 @@ language's operations and the ≤ 25 intrinsics, not containers.
   resident. The CLI is a cold daemon, so there is one producer of "is this
   stale", not two.
 - **Keys are content hashes over what was read.**
-  - A function body is keyed by its syntax, with positions relative to the
-    function, plus the `api` hashes of every item and every (type, interface)
+  - A function body is keyed by its syntax hash, which contains no positions
+    (spans are token-relative, D-67), plus the `api` hashes of every item and every (type, interface)
     conformance the checker **read**. The checker records:
     - the conformances it found;
     - the conformances it looked up and did not find;
@@ -244,7 +249,7 @@ language's operations and the ≤ 25 intrinsics, not containers.
   when its inputs changed: the red-green rule of rustc and salsa.
 - **Relinking, not patching, is the 1.0 path.** A body edit re-emits one object
   and relinks: lld-link on Windows, mold or lld on ELF.
-  - In-place binary patching is open question Q25. Zig's patcher is ELF-only,
+  - In-place binary patching is a post-1.0 optimization (D-Q25). Zig's patcher is ELF-only,
     opt-in and has no DWARF yet, and no PE/COFF precedent was found.
   - The daemon must produce the same program behaviour and the same objects as
     the CLI. Byte-identical images are not required.
@@ -281,7 +286,7 @@ which turned each run into a bisection exercise.
 | --- | --- |
 | Rust source file | ≤ 1,500 lines, no allowlist |
 | Function | ≤ 200 lines |
-| Crates | 5–8: `syntax`, `sema` (index, signatures, bodies), `mir` (lowering, analyses, interpreter, catalog), `codegen` (Cranelift, LLVM), `driver` (cache, CLI, daemon, LSP and MCP), `diag` (diagnostic model and rendering) |
+| Crates | 8 ([design/00](design/00-architecture.md) §2): `base`, `diag` (diagnostic model and rendering), `syntax`, `sema` (index, signatures, bodies, layout), `mir` (lowering, catalog, analyses, monomorphization), `interp` (interpreter, compile-time evaluation, oracle), `codegen` (Cranelift, LLVM), `driver` (cache, CLI, daemon, LSP and MCP) |
 | Verification code | ≤ 10% of the compiler, independent algorithms only |
 | Compiler self-build | `cargo check` after a one-file edit ≤ 3 s; rebuilding the driver after a one-crate edit ≤ 20 s |
 | Edit to focused test | ≤ 10 s. The corpus runs through one prebuilt driver binary, not through per-crate test binaries. |
@@ -294,13 +299,14 @@ the phase exits that gate them.
 
 ## 11.9 Order of construction
 
-The order is designed so that each step validates the riskiest open question
+The order is designed so that each step validates the riskiest assumption
 before anything depends on it. [16-roadmap](16-roadmap.md) has the phases and
-their exit gates.
+their exit gates; [design/14-process](design/14-process.md) has the milestones.
 
-0. **Implementation-language spike (Phase 0).** The Rust-versus-Go measurement
-   of §11.1, run on a synthetic crate of about 50K lines in the target IR style.
-   The Phase 1 prototypes are written in the winning language.
+0. **M0 foundations (Phase 0).** The workspace, `zaken_base`, `zaken_diag`,
+   the budgets and the repository check command, the benchmark harness
+   skeleton and the corpus runner. The `cargo check` measurement of §11.1 on a
+   synthetic crate of about 50K lines checks the loop budgets.
 1. **Semantics before code.** The Zaken-0 core calculus and the per-construct
    semantics table for views, modes, moves, drops, errors and scopes
    ([04-memory](04-memory.md) §4.13).
@@ -309,14 +315,14 @@ their exit gates.
    language.
 3. **The runtime prototype**: stackful tasks, measured on Windows and Linux
    ([07-concurrency](07-concurrency.md) §7.11).
-5. **Front end through MIR and the interpreter**: `zaken check` and `zaken run`
+4. **Front end through MIR and the interpreter**: `zaken check` and `zaken run`
    via the interpreter, before any native code generation.
-6. **The debug backend and the linker path**: native executables.
-7. **Std breadth**, driven by a flagship program that grows every milestone.
-8. **Generators and the build program.**
-9. **The release backend**, LLVM.
-10. **LSP and MCP servers** over the same cache. The JSON diagnostic contract
-    exists from step 5.
+5. **The debug backend and the linker path**: native executables.
+6. **Std breadth**, driven by a flagship program that grows every milestone.
+7. **Generators and the build program.**
+8. **The release backend**, LLVM.
+9. **LSP and MCP servers** over the same cache. The JSON diagnostic contract
+   exists from step 4.
 
 ## 11.10 Process rules
 

@@ -99,7 +99,7 @@ func FetchAll(urls: []Url, in alloc): List[Page] fails net.HttpError {
     }
 }
 
-// 2. Timeout: the child is cancelled and joined; none means "timed out"
+// 2. Timeout: a deadline cancel scope on the current task, no child task (D-76); none means "timed out"
 let page: ?Page = try task.Within(2.Seconds(), () => http.Get(u))   // fails with Get's errors
 
 // 3. Cancellation of a sibling
@@ -205,6 +205,10 @@ use profile = match scope.Spawn(|| GetProfile())
 - CPU-bound loops call `task.Check()`.
 - `task.Shield(() => …)` defers cancellation until the block ends. It is for
   critical sections such as flushing a journal.
+- `task.Within(d, () => …)` is a deadline cancel scope on the **current** task:
+  it spawns no child. When the deadline passes, the current task's blocking
+  calls inside the block fail with `Cancelled`, and `Within` returns `none`
+  (D-76).
 - Pending kernel I/O with a borrowed buffer (io_uring, IOCP) is cancelled and
   **drained** before the operation returns. The task's stack frame, and so the
   buffer, stays alive until the kernel has released it. Stackful tasks make
@@ -238,7 +242,8 @@ The loss: a `Cell[int]` moved wholesale into another task is rejected, though it
 would be safe. The workaround is to move the `int`.
 
 Synchronization types in Std are `Mutex[T]` and `RwLock[T]` (guards are
-views), `Atomic[T]`, channels and `WaitGroup`. All of them are task-aware: they
+views), `Atomic[T]` (an atomic scalar), `AtomicShared[T]` (atomically counted
+shared ownership), channels and `WaitGroup`. All of them are task-aware: they
 park the task, not the OS thread.
 
 ## 7.7 The runtime
@@ -336,7 +341,7 @@ measures:
 **Abandonment criteria**, written down in advance:
 - If idle tasks commit more than 16 KiB each, or a switch costs more than 1 µs,
   or Windows guard pages cannot be made reliable, the semantics stay (no colour,
-  structured scopes, typed cancellation). The runtime then becomes threads plus
-  a stackless lowering, and that compiler cost is re-planned.
+  structured scopes, typed cancellation). The runtime then becomes an
+  OS-thread-per-task runtime with identical semantics (D-Q4).
 - Programs do not change either way. That is the point of committing to the
   semantics first.

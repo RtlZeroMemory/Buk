@@ -33,7 +33,7 @@ export func Main(args: []str, in alloc): int fails io.IoError {
     }
     var top = counts.Items().ToList()
     top.SortBy((e) => -e.value)
-    for e in top.Take(10) {
+    for e in top.First(10) {
         io.Print($"{e.value,7} {e.key}\n")            // io.Print panics if stdout fails
     }
     return 0
@@ -64,18 +64,19 @@ What the reader already knows from this example:
   formatter enforces one style ([03 §3.12](#312-why-the-syntax-looks-like-this)).
 - **Continuation.** A line that ends in a binary operator, `,`, `(`, `[`, `{`,
   `.`, `=` or `=>` continues on the next line. A line that **begins** with `.`
-  continues the previous line, so method chains break before the dot, as in
+  or `?.` continues the previous line, so method chains break before the dot, as in
   Swift and Kotlin. Leading binary operators are not allowed: the operator ends
   the previous line instead.
-- **Enum-case shorthand** `.Case` is valid only where an expected type is
-  known: in patterns, and after `=`, `==`, `!=`, `(`, `,`, `return`, `fail`, `=>` and `??`.
+- **Enum-case shorthand** `.Case` parses at any operand position; type checking
+  reports it where no expected type is known (patterns, `=`, `==`, arguments,
+  `return`, `fail`, `??` and the like supply one).
   Inside the braces of a `match` or `catch`, each line starts a new arm, so an
   arm that begins with `.Case` is an arm, not a continuation.
 - **String literals** cannot contain raw line breaks; `\n` is the escape.
   Multi-line text uses `"""…"""` raw strings.
 - An explicit `;` separates two statements, fields or enum cases on one line. The formatter rewrites it as a newline.
 - **Reserved keywords (36):** `import export func struct enum interface extend type const let var if else match for in break continue return defer try catch fail fails attempt change take unsafe extern scope spawn is and or not quote`.
-- **Contextual words**, reserved only where they appear: `view` (before `struct` and `enum`, and in the single-value view type `view T`), `from` and `like` (after a result type), `requires` (after a signature, for compile-time predicates), `any` (in types), `test` (at top level), `as` (in imports), `static` (before `func` in an interface) and `captures` (after an `extern` signature, such as `captures errno`).
+- **Contextual words**, reserved only where they appear: `view` (before `struct` and `enum`, and in the single-value view type `view T`), `from` and `like` (after a result type), `requires` (after a signature, for compile-time predicates), `any` (in types), `test` (at top level), `as` (in imports), `static` (before `func` in an interface, and as a type prefix: `static str`), `with` (in `p with { … }`), `result` (in `requires result: Bound`) and `captures` (after an `extern` signature, such as `captures errno`).
 - **Predeclared names**, not keywords: `true false none self Self void int Never` and the scalar type names.
 - **Naming convention**, enforced by `zaken check` as an error with a
   machine-applicable rename (there are no warnings):
@@ -142,17 +143,20 @@ export func Area(s: Shape): f64 {
 | Views | `[]T`, `str`, `view T`, `change T`, `change []T` | Non-owning: a read-only slice, text, one value read-only, one value exclusive, an exclusive slice; see §3.6. `change T` and `change []T` appear as types only in fields and results; a parameter uses the mode form `change buf: []T`, and the formatter rewrites `buf: change []T` in a parameter to it. |
 | Optional | `?T` | Sugar for `Option[T]`; `none`; `a ?? b`; `a?.b`; `a!` unwraps or panics |
 | Tuples | `(A, B)` | Structural |
-| Functions | `(A, B) => R`, `(A) => R fails E`, `take (A) => R` | One spelling for every function value. A fallible function type in result or field position is parenthesized: `func Make(): ((int) => int fails ParseError)`. |
+| Ranges | `Range[T]` (builtin) | `0..n` (half-open), `0..=n` (inclusive); used by `for` and slicing |
+| Functions | `(A, B) => R`, `(A) => R fails E`, `change (A) => R`, `take (A) => R` | One spelling for every function value; `change` marks a lambda that mutates a capture, `take` an owned one (§3.9). A fallible function type in result or field position is parenthesized: `func Make(): ((int) => int fails ParseError)`. |
 | Structs, enums | nominal | Enums carry payloads; `match` is exhaustive |
-| Interfaces | `any I` for a dynamically dispatched value | Explicit cost, explicit spelling |
-| Text | `str` (UTF-8 view), `String` (owned, Std) | String literals are `str` with static storage |
+| Interfaces | `view any I`, `change any I`, `Box[any I]` | Dynamic dispatch, explicit cost (§3.10) |
+| Text | `str` (UTF-8 view), `static str`, `String` (owned, Std) | String literals are `static str`; in a position that expects `fmt.Text` a literal is typed `fmt.Text` |
 
 - **Conversions are explicit.** `i32(x)` checks the value and traps if it does
   not fit; `x.Truncate[u8]()` truncates. There is no implicit numeric widening.
   An integer literal takes the type its context requires and defaults to `int`.
 - **No null.** Absence is `?T`.
 - **Copy.** Scalars, fixed arrays of Copy values and structs that
-  `@derive(Copy)` are Copy. Everything else moves.
+  `@derive(Copy)` are Copy, and so are the shared views (§3.6). A generic
+  instance is Copy only if the generic and all its arguments are Copy, so
+  `List[str]` moves. Everything else moves.
 
 ## 3.5 Bindings, ownership and the three modes
 
@@ -182,6 +186,8 @@ Rules:
    process and runs nothing.
 5. The `change` prefix also creates an exclusive view of a place: `let part =
    change buf[0..n]`.
+6. `take p with { field: value }` consumes `p` and returns it with the named
+   fields replaced; a Copy struct writes `p with { … }`.
 
 ## 3.6 Views and borrowing
 
@@ -193,7 +199,7 @@ generic types that hold any of these (such as `List[str]`). These types are the
 `?change T`.
 
 ```zaken
-export view struct Tokens {          // a view struct holds views and Copy data only
+export view struct Tokens {          // a view struct holds views, Copy data and owned fields
     src: str
     pos: int
 
@@ -209,43 +215,60 @@ export func Longer(a: str, b: str): str from(a, b) {   // two candidates: must b
 }
 ```
 
-The rules (the full model is in [04-memory](04-memory.md)):
-1. **Inside a body, the compiler infers everything.** Each view value carries
-   the set of places it borrows. A place cannot be changed, moved or dropped
-   while a live view borrows it. Two exclusive views of overlapping places
-   cannot be live at once.
-2. **At a boundary, the dependency is declared or defaulted from the signature
-   alone.** A view result depends on:
-   - `self`, for methods;
-   - otherwise the single `change` parameter, for a changeable view;
-   - otherwise the single parameter that can hold storage.
-
-   Otherwise `from(a, b)` is required, and the compiler offers the exact set as
-   a fix. A view never depends on a `take` parameter. The body is checked
-   against the dependency.
-3. **One dependency set per view value.** A view struct has no lifetime
-   parameters; all its fields share one source set.
-4. **Views live only in views.** An owned struct cannot contain a view-kind
-   field. A view cannot be stored in a global (except views of static storage,
-   `from()`, which may live in constants), returned beyond its source,
-   captured by an escaping closure or sent to another task outside a `scope`.
-5. **Kind decides meaning.** `from(self)` on a view struct means "whatever
-   `self` views". On an owned type it means "borrows `self`". A view-struct
-   method can return views of what the struct views, never of the struct's own
-   fields.
-6. **One call, disjoint results.** Several views returned by one call
-   (`SplitAt`) are disjoint from each other. They conflict only with their
-   sources.
-7. **Look downgrades.** A `change` view reached through a look access is
-   read-only.
-8. **Copy-ness.** `str`, `[]T` and `view T` are Copy; `change T`, `change []T`
-   and any view struct that contains one are move-only.
-9. **No moving out through a borrow.** Moving a value out of a place reached
-   through a view is an error; use `Replace`, `Swap` or `Take`.
-10. **Writes into `change` parameters** follow rules W1–W3
-    ([04-memory](04-memory.md) §4.3).
-11. **Generic results inherit through type parameters** (rule G): `Wrap[T](take
-    x: T): Box[T]` with `T = str` is a view that depends on what `x` viewed.
+The rules summarize the rule table R1–R27 in
+[design/06-borrowck](design/06-borrowck.md) §4.1, which is normative; the
+rationale is in [04-memory](04-memory.md).
+1. **Kinds are declared** (R1). Every type is scalar, owned or view. Only a
+   `view struct` or `view enum` may hold view fields. It may also own other
+   fields, which drop with it. All its views share one dependency set.
+2. **Static views** (R3). Literals, `const` items and `embed` results are
+   `static str`, `static []T` or `static view T`. Nothing else converts to them.
+   They are Copy and count as owned, so an owned struct may hold one.
+3. **Containment** (R4). A view lives only in locals, parameters, other views,
+   `Cell`/`RefCell` and scope children. It never enters an owned struct, a
+   global, a `take` function value or a `T: Owned` position (`Mutex`, `RwLock`,
+   `Shared`, `AtomicShared`, `Channel`, `Box[any I]`, error payloads).
+4. **Copy-ness** (R2). `str`, `[]T`, `view T`, `view any I` and `(A) => R` are
+   Copy. A view struct is Copy only if every field is Copy and every view is
+   shared. `change` views, `change` functions and owned non-Copy fields make a
+   type move-only. A generic instance is Copy only if the generic and all its
+   arguments are Copy.
+5. **Inside a body, the compiler infers everything** (R14–R18). Each view
+   carries the places it borrows. A place cannot be changed, moved or dropped
+   while a live view borrows it, and two overlapping exclusive views are never
+   live at once. Liveness is non-lexical. A `change` argument's loan starts
+   when the call starts, so `list.Push(list.Len())` is accepted.
+6. **At a boundary, the dependency is declared or defaulted from the signature
+   alone** (R5, R6). Sources are view parameters, owned parameters passed by
+   look or `change`, and function parameters; never the `in` allocator, and a
+   `take` parameter only in inherit mode. A view result depends on `self` for
+   methods (E1), else on the single `change` parameter for a changeable view
+   (E2), else on the single source (E3). Otherwise `from(a, b)` is required,
+   with the exact set as a fix; `from()` means static. The body is checked
+   against it (R22).
+7. **Generic results and function values** (R7, R8). A result that mentions
+   `T` also inherits from every argument whose type mentions `T`:
+   `Wrap[T](take x: T): Box[T]` with `T = str` depends on what `x` viewed. A
+   call through a function value depends on every source-capable argument,
+   each in its own mode, and borrows the function value.
+8. **Borrow or inherit** (R9). A dependency inherits the argument's sources
+   only for a view-kind `take` parameter, under rule G or F, or for a shared
+   view source and a result with no `change` view. Otherwise it borrows. In a
+   view struct that owns non-Copy fields, `from(self)` borrows; a method that
+   returns only views of its view fields writes `like(self)` to inherit.
+9. **Writes into `change` parameters are typed** (R11–R13). A view flows into a
+   `change` parameter only if the parameter's type mentions its type, and the
+   caller's place absorbs it. Only `Cell` and `RefCell` may hold views; each
+   store must be covered by the cell's own loans.
+10. **Exclusive views** (R19, R20). `change` views are move-only and are
+    reborrowed when passed. Only Std `unsafe` code returns several disjoint
+    ones from one call (`SplitAt`). A `change` view reached through look access
+    is read-only.
+11. **No moving out through a borrow; drops** (R21, R23). Use `Replace`, `Swap`
+    or `Take`. A user `Drop` on a view kind uses its views. A `take self`
+    method may destructure `self` (`let {a, b} = take self`) without running
+    `Drop`.
+12. **Lambdas and `any I`** (R24, R25) follow §3.9 and §3.10.
 
 When a structure needs references the rules cannot express (graphs, parent
 links, caches), Std provides `Pool[T]` with generational `Handle[T]`, `Arena`,
@@ -275,8 +298,8 @@ let port = config.port ?? 8080
 ```
 
 - `match` is exhaustive. Arms are separated by newlines. A pattern may be a
-  case with bindings, a literal, a range (`1..=9`), `_`, or alternatives (`.A |
-  .B`).
+  case with bindings, a literal, a range (`1..=9`), `_`, alternatives (`.A |
+  .B`), or struct fields (`let {a, b} = take x`).
 - The mode of a match is the mode of its scrutinee: `match x` binds views,
   `match change x` binds changeable views, `match take x` moves the payloads.
 - `break`, `continue` and `return` behave as in C-family languages.
@@ -327,8 +350,9 @@ let outcome = attempt Load(path)                       // Result[Config, ConfigE
   calls explicit `Try…` APIs that fail with `AllocError`.
 - **Printing.** `io.Print(text)` and `io.PrintErr(text)` write to stdout and
   stderr and panic if the write fails, like Rust's `println!`. `io.Out.Write…`
-  is the fallible form. `$"…"` is a value of type `fmt.Text`, a lazy formatter
-  that allocates nothing; its holes (`{expr}`, `{expr,7}`, `{x:.2}`) are checked
+  is the fallible form. Both take `fmt.Text`: a string literal there is typed
+  `fmt.Text`, so `io.Print("hi\n")` needs no conversion. `$"…"` is a value of
+  type `fmt.Text`, a lazy formatter that allocates nothing; its holes (`{expr}`, `{expr,7}`, `{x:.2}`) are checked
   at compile time ([08-metaprogramming](08-metaprogramming.md) §8.6a).
 
 ## 3.9 Functions, closures and generics
@@ -355,11 +379,17 @@ export func Max[T: Ordered](a: T, b: T): T { return if a >= b { a } else { b } }
   `change` if the body changes it, or moved if the body writes `take x`. A
   lambda that borrows anything is a view value.
 - **`take (x) => …` moves every capture into the lambda** (Rust's `move`). Use it to make an owned, storable lambda from captures the body only reads.
-- **Escaping.**
-  - `(A) => R` may hold borrows: it is a view kind, so a function-typed
-    **parameter** accepts view lambdas, which may not escape.
+- **Function types.**
+  - `(A) => R` may hold borrows: it is a view kind, and a parameter of this
+    type accepts only non-mutating lambdas, which may not escape.
+  - A lambda that mutates a capture has type `change (A) => R`: it is
+    move-only, is called with `change` access, and needs a parameter of that
+    type.
   - `take (A) => R` is the owned function type. Only lambdas whose captures are
-    all owned fit it.
+    all owned fit it, and in 1.0 they may not mutate their captures (a counter
+    uses `Cell`). Up to 4 words of captures are stored inline; a larger
+    environment is boxed in the forwarded allocator, so creating one needs
+    `in alloc` in scope.
   - Storing a callback (in a field, a `List` or a task) needs `take (A) => R`
     ([04-memory](04-memory.md) §4.5).
 - **Generics** use square brackets: `[T: Bound]` and `[const N: int]`. Bodies
@@ -394,6 +424,11 @@ export struct UserId { value: u64 }
   modules costs nothing).
 - Interfaces may declare methods, associated types (`type Item`), associated
   constants, static functions and default methods.
+- When two interfaces give a type methods of the same name, the call is
+  written `I.M(x, …)`.
+- `any I` is a view: bare `any I` means `view any I` (look methods only),
+  except as a `change` parameter, which is `change any I`. `Box[any I]` is the
+  owned form.
 - A generic conformance names its bounds on `extend`: `extend[T: Eq] Box[T]: Eq
   { … }` ([06-types](06-types.md) §6.2).
 
@@ -457,6 +492,7 @@ scope s {
 
 Lifetimes and lifetime parameters, references in owned structs, `async`/`await`,
 exceptions and unwinding, implicit numeric conversions, null, overloading,
+default parameter values,
 inheritance, higher-kinded types, specialization, user macros over tokens,
 global type inference, private error-set inference, warnings (a diagnostic is an
 error or nothing), and textual includes. Each absence is argued in the chapter
@@ -470,7 +506,7 @@ left to right; comparisons do not chain.
 | Level | Operators |
 | --- | --- |
 | 1 | postfix `.` `()` `[]` `!` `?.` |
-| 2 | unary `-` `not` |
+| 2 | prefix `-` `not` `try` `attempt` `take` `change` `spawn` |
 | 3 | `*` `/` `%` |
 | 4 | `+` `-` `+%` `+\|` |
 | 5 | `<<` `>>` |
@@ -478,13 +514,18 @@ left to right; comparisons do not chain.
 | 7 | `^` |
 | 8 | `\|` |
 | 9 | `..` `..=` |
-| 10 | `==` `!=` `<` `<=` `>` `>=` |
+| 10 | `==` `!=` `<` `<=` `>` `>=`, `is` Pattern |
 | 11 | `and` |
 | 12 | `or` |
 | 13 | `??` |
+| 14 | postfix `catch` handler |
+
+The full grammar is in [design/02-syntax](design/02-syntax.md).
 
 - **Named arguments.** `name: value` after the positional arguments, as in
-  `b.CompileC(files, flags: ["-O2"])`.
+  `b.CompileC(files, flags: ["-O2"])`. Names only reorder: there are no
+  default parameter values, and optional settings use an options struct with
+  `with` updates.
 - **List literals.** `[1, 2, 3]` infers a fixed array (`[3]int`), or is
   converted where a `List` is expected.
 - **Block values.** A block used as an expression (an `if` or `match` arm, a

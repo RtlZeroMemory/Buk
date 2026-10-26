@@ -22,10 +22,11 @@ budgets and `expand`.
 Status: Zaken proposal. Buk's own metaprogramming is about 1,400 lines of
 design of which scalar `const` and four compiler-known derives run
 ([01-buk-assessment](01-buk-assessment.md) §1.4). Zaken's metaprogramming
-arrives in steps ([16-roadmap](16-roadmap.md)): Phase 2a brings scalar `const`,
-`const` parameters and `requires`; Phase 3 brings derived `Eq`, `Hash`, `Copy`
-and `Debug`; Phase 4 brings reflection, `quote`, splices, the JSON deriver and
-the build program.
+arrives in steps ([16-roadmap](16-roadmap.md)): Phase 2a (M2) brings scalar
+`const`, `const` parameters and `requires`; Phase 3 (M4) brings minimal
+reflection and `quote`, enough for basic derive, so `@derive(Eq, Hash, Copy,
+Debug)` is Std code from the start; Phase 4 (M5) adds module splices, the JSON
+deriver and the build program (D-57).
 
 ## 8.1 Comparison
 
@@ -99,7 +100,12 @@ const assert(meta.SizeOf[Packet]() <= 64, "Packet must fit one cache line")
 - **The evaluator** interprets the compiler's MIR, the same IR the borrow
   checker reads ([11-compiler](11-compiler.md)). The same interpreter, run in a
   checking mode, is the dynamic oracle that tests the borrow checker
-  ([04-memory](04-memory.md) §4.13). One component serves two purposes.
+  ([04-memory](04-memory.md) §4.13). One component serves two purposes. For
+  speed, compile-time evaluation runs without full borrow tracking; the tests
+  run it in oracle mode, so compile-time code is checked too (D-58).
+- **Layouts.** `meta.SizeOf` and every other layout the evaluator needs come
+  from `zaken_sema::layout`, the one layout producer, which also feeds the
+  `.zki` layout section and code generation (D-56).
 
 ## 8.3 Compile-time parameters and `const if`
 
@@ -124,8 +130,9 @@ export func Sum(xs: []f32): f32 {
   once. The ban on reflection applies to generic *function* bodies; type
   functions (§8.4) run per type argument when a generic *type* is instantiated.
 - **Target-tainted values.** A value computed from `build.Target` or
-  `build.Options` is tainted. A tainted value in an exported signature,
-  constant or layout is an error outside a platform-named module, so a
+  `build.Options` is tainted. One derived from `build.Options` may never appear
+  in an exported signature, constant or layout. One derived from
+  `build.Target` may, but only in a platform-named module (D-46). So a
   package's public interface does not change with the build target by
   accident.
 
@@ -190,7 +197,9 @@ reflection.
 derives it. `@derive(I)` on a type runs that generator once for that type
 declaration. The generator returns the conformance. The compiler reserves the
 conformance head before running it, then checks the emitted body like
-handwritten code.
+handwritten code. An interface with a `@deriver` may declare associated types
+and constants only with defaults, so the signature phase never has to run a
+deriver to learn them (D-42).
 
 ```zaken
 // Zaken proposal (Std): the Eq deriver

@@ -108,11 +108,11 @@ or timestamps, and is sorted. It has separately hashed sections:
 
 | Section | Contents | What depends on its hash |
 | --- | --- | --- |
-| `api` | Exported names and complete signatures: types, modes, view dependencies, error sets, interfaces, constant values. Per exported type: its kind, `@local`, needs-drop and must-finish (computed from structure where not declared). One entry per (type, interface) conformance, present or absent. An exported alias hashes its text plus its target's `api` hash. | Type checking of importers, **per imported item** |
+| `api` | Exported names and complete signatures: types, modes, parameter names (named arguments make them API), view dependencies, error sets, interfaces, constant types, and constant values as separate entries produced after the module's bodies. Per exported type: its kind, `@local`, needs-drop and must-finish (computed from structure where not declared). One entry per present (type, interface) conformance; a lookup that finds none is recorded in the reader's read set. An exported alias hashes its text plus its target's `api` hash. | Type checking of importers, **per imported item** |
 | `layout` | Size, alignment and offsets of exported types with private fields; enum tags | Code generation of importers only (they re-emit, never re-check) |
 | `inline` | Typed IR of exported generic bodies, and of the private generic helpers, interface default methods and type functions they reach | Instantiation in importers that use those items (per item) |
 | `comptime` | Typed IR of exported functions callable at compile time, hashed per item | Only the compile-time evaluations that called that item |
-| `tooling` | Documentation, spans, parameter names | The editor only; never a build input |
+| `tooling` | Documentation, spans | The editor only; never a build input |
 
 **What this buys:**
 - **A body edit to a non-generic function changes no section except its own
@@ -152,6 +152,7 @@ interface is the declared signatures.
 name    = "acme"                        # import root; globally unique when published
 version = "1.4.0"
 zaken   = "2027"                        # language edition (semantics change only at edition boundaries)
+# targets = [...]                       # optional; the default is the four 1.0 targets
 
 [dependencies]
 json   = { url = "https://pkgs.zaken.dev/json", version = "2.3.1" }   # a minimum version
@@ -178,6 +179,10 @@ That is the whole format. There are no features, `build-dependencies`,
 - Build modes are three fixed ones: `debug`, `release` and `small`.
 - `[unsafe] allow` names dependencies only. The root package's own `unsafe`
   code is always allowed, and `zaken audit` lists it (§9.6).
+- `targets = [...]` in `[package]` lists the targets the package supports. The
+  default is the four 1.0 targets (x86_64 Windows, x86_64 and aarch64 Linux,
+  aarch64 macOS). Target files and every `const if` arm are checked against
+  this list (D-46, D-Q11).
 
 **Resolution: minimal version selection.** Each package states minimum versions.
 The build uses, for each package and major version, the highest minimum
@@ -203,8 +208,9 @@ for builds without network access.
 2. **Typed options**, readable in code as compile-time constants
    (`build.Options.LogLevel`).
    - Only the root package sets options, so conflicting requests cannot arise.
-   - **An option may not affect any exported signature or layout.** Options
-     change bodies only.
+   - **An option may not affect any exported signature, constant or layout.**
+     Options change bodies only. A value derived from `build.Target` may
+     affect them, but only in platform-named modules (D-46).
 3. **Optional functionality is a separate module or package.** With lazy
    dependencies and module granularity, unused parts are never fetched or
    compiled.
@@ -267,6 +273,12 @@ cached build graph instead of doing the work itself. A package with a
 | `zaken api diff` | Compares exported interfaces between two revisions |
 | `zaken tree`, `zaken vendor`, `zaken audit` | Dependencies and trust |
 | `zaken lsp`, `zaken mcp` | Editor and agent servers sharing the compiler's cache |
+| `zaken lint` | Lint findings in the separate `ZL` code namespace (D-68) |
+| `zaken doc` | Generates documentation from `///` comments and exported interfaces |
+| `zaken affected --since <rev>` | Lists the modules whose results can change (§9.8) |
+| `zaken watch` | Keeps the query graph resident and re-checks on every save |
+| `zaken run --interp` | Runs through the MIR interpreter instead of native code |
+| `zaken build --runtime none` | Builds without the task runtime, for freestanding targets |
 
 ## 9.10 Deliberately excluded
 

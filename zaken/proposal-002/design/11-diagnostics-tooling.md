@@ -216,7 +216,7 @@ block belongs to one subsystem document, which allocates inside it.
 | Block | Owner (design doc) | Subject | Budget at 1.0 | Codes fixed by the chapters |
 | --- | --- | --- | ---: | --- |
 | ZK0001–ZK0099 | SYN ([02](02-syntax.md) §4.9) | Lexing, parsing, syntax validation, foreign idioms | 50 | — |
-| ZK0100–ZK0199 | BCK ([06-borrowck](06-borrowck.md)) and ANL ([07-analyses](07-analyses.md)) | Ownership. Sub-blocks: 0110–0119 view kinds and boundaries (BCK); 0120–0129 loan conflicts (BCK); 0130–0139 lambdas and captures (BCK); 0140–0149 scopes and task crossing (BCK 0140–0142, ANL 0143); 0150–0159 moves, initialization and drops (ANL); 0170–0179 arena and allocator rules (TYP 0170); 0180–0189 arena reset (BCK); 0160–0169 and 0190–0199 reserved | 45 | ZK0110–ZK0115, ZK0120–ZK0128, ZK0130–ZK0132, ZK0140–ZK0143, ZK0150–ZK0153, ZK0170, ZK0180 (as allocated by 06 and 07; see §12 item 5) |
+| ZK0100–ZK0199 | BCK ([06-borrowck](06-borrowck.md)) and ANL ([07-analyses](07-analyses.md)) | Ownership. Sub-blocks: 0110–0119 view kinds and boundaries (BCK); 0120–0129 loan conflicts (BCK); 0130–0139 lambdas and captures (BCK); 0140–0149 scopes and task crossing (BCK 0140–0142, ANL 0143); 0150–0159 moves, initialization and drops (ANL); 0170–0179 arena and allocator rules (TYP 0170); 0180–0189 arena reset (BCK); 0160–0169 and 0190–0199 reserved | 45 | ZK0110–ZK0115, ZK0120–ZK0123, ZK0125–ZK0129, ZK0130–ZK0132, ZK0140–ZK0143, ZK0150–ZK0153, ZK0170, ZK0180 (as allocated by 06 and 07; ZK0129 is the drop-check, D-69) |
 | ZK0200–ZK0299 | RES ([03-resolve-interfaces](03-resolve-interfaces.md)) | Names, imports, modules, visibility, naming convention, coherence, `.zki` | 30 | ZK0240 `null`/`nil` (AF-L7), ZK0241 foreign member names `.Count()`, `.Length` (AF-L7) |
 | ZK0300–ZK0399 | TYP ([04-types-hir](04-types-hir.md)) | Types, inference, generics, interfaces, conversions, patterns, exhaustiveness | 40 | — |
 | ZK0400–ZK0449 | ANL ([07-analyses](07-analyses.md)) | Failure: `try`, `catch`, `attempt`, `fail`, discards, must-finish | 15 | ZK0416–ZK0421 (05 §5.9), ZK0422 (07) |
@@ -659,25 +659,17 @@ push-only diagnostics (no cancellation of stale results).
 
 ## 12. Open items
 
-1. **13 §13.3's example has no `origin` field**, but AF-L5 requires origin
-   traces. Default: v1 includes optional `origin` and `notes` (§4.3), and 13
-   §13.3 should say the example shows the required fields only.
+1. **Closed (D-68).** v1 includes the optional `origin` field for
+   generated-code traces, and `notes` (§4.3); 13 §13.3's example shows the
+   required fields only.
 2. **`zaken query effects` (10 §10.4) versus `allocates`/`blocks`/`unsafe`
    (13 §13.4).** Default: both exist; `effects` returns the three answers in
    one object. 13 §13.4 should list `effects` and `instances` (15).
-3. **Lint codes.** AF-C7 puts advice in `zaken lint` but no chapter gives
-   lint findings a code space. Default: `ZL0001–ZL0999` under
+3. **Closed (D-68).** Lint findings use `ZL0001–ZL0999` under
    `zaken.lint.v1`, outside the 250 budget.
-4. **Column units.** 13 §13.3 does not say what `col` counts. Default: UTF-8
-   bytes, 1-based, exclusive ends (§4.2).
-5. **Code conflicts between subsystem documents** (needs the BCK and ANL
-   owners to agree; DIAG owns the allocation):
-   (a) **ZK0150 is allocated twice**: 06-borrowck R23 uses it for "a source is
-   dropped while a user `Drop` of a view still needs it"; 07-analyses uses
-   ZK0150–ZK0153 for moves and initialization. Default: 07 keeps
-   ZK0150–ZK0153 (the moves sub-block); 06's drop-check code becomes ZK0129,
-   the last code of the loan-conflict sub-block (a drop is a use of loans).
-   (b) **ZK0141 and ZK0142** are listed by 06 as BCK diagnostics (and 00 §5,
-   as amended, makes scope regions a borrow-checker rule) but by 07 as
-   reported by `analysis::tasks`. Default: BCK reports them; 07's `tasks`
-   row should list only ZK0143.
+4. **Closed (D-68).** `col` counts UTF-8 bytes, 1-based, with exclusive ends
+   (§4.2).
+5. **Closed (D-69).** Code ownership between subsystem documents: 07 keeps
+   ZK0150–ZK0153 (moves and drops); 06's drop-check is ZK0129, the last code of
+   the loan-conflict sub-block; ZK0140–ZK0142 are BCK's, and 07's `tasks`
+   reports only ZK0143. 06 and 07 now say so.

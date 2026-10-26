@@ -55,8 +55,9 @@ part of its error model. The operating system reclaims memory, handles and
 locks. What is lost is user-level cleanup such as deleting temporary files or
 flushing logs. Std offers one process-wide `OnPanic` hook for flushing logs; it
 is not unwinding. In-process recovery from bugs (Go's `recover`, Erlang-style
-supervision of tasks) is not available. [17-open-questions](17-open-questions.md)
-Q7 asks whether task-level isolation should come later.
+supervision of tasks) is not available. Isolation is by process: Std's
+`os.Supervisor` restarts child processes (D-Q7 in
+[17-open-questions](17-open-questions.md)).
 
 ### Syntax and rules
 
@@ -350,7 +351,7 @@ A panic exits with 101.
 | --- | --- |
 | Inferred error sets | Boundary inference (P3); agents read sets from signatures |
 | `From` / `Into` conversion on propagation | Structural sets remove most of the need; conversion is an explicit `catch` that shows what happens |
-| A catch-all error type (`anyerror`, `Box<dyn Error>`) in signatures | Hides what can fail; Swift's `any Error` allocates. Applications define one enum where they want a single type. [17-open-questions](17-open-questions.md) Q8 asks about an opt-in `DynError` for prototypes. |
+| A catch-all error type (`anyerror`, `Box<dyn Error>`) in signatures | Hides what can fail; Swift's `any Error` allocates. Applications define one enum where they want a single type. Decided by D-Q8 ([17-open-questions](17-open-questions.md)): no catch-all type in signatures. |
 | `errdefer` | Destructors plus guard types (a `TempFile` that deletes itself unless `Keep()` is called) cover it with one mechanism |
 | Unwinding, `recover`, exceptions for bugs | §5.2 |
 | Postfix `?` | Prefix `try` reads as "this may leave" before the reader reaches the call |

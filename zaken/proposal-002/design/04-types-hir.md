@@ -86,8 +86,9 @@ pub struct CheckedBody {
 }
 ```
 
-S4's key is `(body syntax hash with function-relative positions, signature
-hash of the owner, ReadSet digest)`. The driver revalidates a cached body by
+S4's key is `(position-free body syntax hash, signature hash of the owner,
+ReadSet digest)`; the syntax hash contains no positions at all (D-67,
+[02-syntax](02-syntax.md) §3.3). The driver revalidates a cached body by
 re-asking each recorded read and comparing its hash (red-green).
 
 ### 3.2 Facts read and produced
@@ -120,23 +121,24 @@ pub trait EvalEnv {
 **Lang items this subsystem names** (INV-X-10 caps the total at 20; the list
 is owned by [12-std](12-std.md), and this table lets it count S4's share):
 
-| Lang item | Why S4 needs it |
+| Lang item (12-std §3.4) | Why S4 needs it |
 | --- | --- |
-| `Option` | `?T`, `none`, `??`, `?.`, `!`, C2 |
-| `Result` | `attempt`, `try r` |
-| `Iterator`, `Cursor` | `for` (built-in types conform to them through Std conformances; no separate `IntoIter` item) |
-| `Range` | `a..b` values and `for i in 0..n` |
-| `Display` | `$"…"` holes and their `Specs` constant |
-| `fmt.Text` (with its constructor and plan type as members) | `$"…"` lowering |
-| `List` | C5 array-literal conversion |
-| `Box` | C8 and `Box[any I]` |
-| `Add`, `Eq`, `Ordered`, `Index` (and the other operator interfaces in one family) | operator resolution |
-| `Copy`, `Drop` | the Copy bound; `with` and partial-move checks |
-| `Scope`, `Task` | `scope s`, `spawn` result types |
+| L3 `Option` | `?T`, `none`, `??`, `?.`, `!`, C2 |
+| L4 `Result` | `attempt`, `try r` |
+| L5 `Iterator`, L6 `Cursor` | `for` (built-in types conform to them through Std conformances; no separate `IntoIter` item) |
+| L12 `FormatText` (`fmt.Text` with `FromPlan` and `Plan`) | `$"…"` lowering; string literals typed `fmt.Text` (D-39). `Display` is reached through `FromPlan`'s `[]view any Display` parameter type, not as a lang item |
+| L13 `ListLiteral` | C5 array-literal conversion; `List` conforms, and the compiler never names `List` |
+| L14 `Box` | C8 and `Box[any I]` |
+| L7 `Eq`, L8 `Ordered`, L9 `Additive`, L10 `Multiplicative`, L11 `Index` | operator resolution |
+| L1 `Drop`, L2 `Copy` | the Copy bound; `with` and partial-move checks |
+| L15 `Allocator` | `in alloc` parameters and forwarding |
+| L17 `Panic` | `panic`, `assert`, `!` on `none` |
+| L18 `Scope` | `scope s`, `spawn`; `Task[T, E]` is reached through `Scope.Spawn`'s result type, not as a lang item |
 
-Unwrapping `none` calls the existing `panic` intrinsic, not a lang item. The
-count above is 14 single items plus the operator family; 12-std must fit the
-operator family and its own items under 20, or amend INV-X-10.
+**Not lang items:** `Range[T]` is a builtin type (`a..b` values and
+`for i in 0..n`, D-76); `Display` and `Task` are reached through signatures;
+`List` through `ListLiteral`. The total, with the items other subsystems name,
+is 20 of 20 (12-std §3.4, D-74).
 
 `SigEnv` is the **only** way S4 reaches information outside its body. It
 takes a `&mut ReadRecorder` on every call, so a read that is not recorded does
@@ -244,11 +246,11 @@ hash of the canonical encoding), computed once on interning.
    of the lang `Box` is `Any { mode: Owned }`, an owned kind, formed only by
    coercion C8 from `Box[T]` with `T: I` and `T: Owned`. `AnyMode::Owned` is
    rejected anywhere else. Method calls on a `Box[any I]` deref to `change any
-   I` or `view any I` by the receiver's access.
+   I` or `view any I` by the receiver's access (D-53).
 2. **`?T`** is `Adt { item: lang Option, args: [T] }`; `none` is its empty case.
 3. **Type-function projections are opaque in S4**, even when their arguments
    are concrete: S4 sees only the `requires result:` bounds. Evaluation happens
-   at instantiation (S8). S4 therefore never evaluates a type function.
+   at instantiation (S8). S4 therefore never evaluates a type function (D-44).
 4. **Untyped constants** (`const MaxLine = 4096`) have an untyped-literal type
    that adapts at each use like a literal.
 
@@ -379,7 +381,7 @@ pub enum Coercion {
     WrapSome,               // C2: T → ?T at a coercion site
     StaticToView,           // C3: static str → str
     ToAny { conf: ConfRef },// C4: concrete → view/change any I
-    ArrayToList,            // C5: array literal → List[T], via the lang item; uses the allocator
+    ArrayToList,            // C5: array literal → a `ListLiteral` container (L13); uses the allocator
     LambdaToFn,             // C6: lambda → expected function type (capture kinds checked)
     Downgrade,              // C7: change T → view T, change []T → []T
     BoxToAny { conf: ConfRef }, // C8: Box[T] → Box[any I]
@@ -437,7 +439,7 @@ Notes on the node list:
 | Table | Content | In the semantic key? |
 | --- | --- | --- |
 | `expr_ty`, `pat_ty` | type of every expression and pattern | yes (part of `HirBody`) |
-| `HirSpans` | for every `ExprId`, `PatId`, `StmtId`, `LocalId`: a span **relative to the body start**, plus the body's file and absolute start | no; a separate product read only by diagnostics, tools and debug info |
+| `HirSpans` | for every `ExprId`, `PatId`, `StmtId`, `LocalId`: a **token-relative** span (`AnchoredRange`, D-67), which stays correct across trivia edits | no; a separate product read only by diagnostics, tools and debug info |
 | `ReadSet` | §3.4 | completes the S4 key; not part of the HIR hash |
 | `props_digest` | hash of the sorted `(StableItemKey, props hash)` of every nominal type occurring in `expr_ty`, `pat_ty` or a local's type | yes |
 
@@ -505,7 +507,9 @@ implementation algorithms with their complexity and rejected alternatives.
    3]` to `[3]int` unless a `List` is expected (C5). A literal that does not fit
    its type is an error (`300` as `u8`). Defaulting happens at the end of the
    statement, or earlier when a method is called on the literal (`2.Seconds()`
-   resolves `2` to `int` first).
+   resolves `2` to `int` first). A string literal is `static str`, except where
+   `fmt.Text` is expected, where it is typed `fmt.Text` (D-39), so
+   `io.Print("hi\n")` needs neither overloading nor a conversion.
 4. **Generic arguments at calls** are inferred by unifying parameter types with
    argument types, then the result type with the expected type. Arguments
    that remain unknown are an error asking for explicit `[…]`.
@@ -554,7 +558,7 @@ For `x.M(…)` with `x: T` (after `Deref` through `view T`/`change T`):
    dispatchable.
 5. Two or more candidates at step 2 or 3 is an ambiguity error. The fix is the
    qualified call form `I.M(x, …)`, which is ordinary path syntax (an
-   interface member used as a function with the receiver first).
+   interface member used as a function with the receiver first) (D-41).
 6. **Static members** `T.Zero()` with `T` a parameter or a concrete type
    resolve through the same steps without a receiver.
 
@@ -628,7 +632,8 @@ Each desugaring is fixed; MIR sees only the node list of §4.2.
      `Loop { body: { match Iterator.Next(change it) { .Some(x) => B; none =>
      break } } }`. The `Next` call has a `FailSite` with handling `Unmarked`
      unless `try for`.
-   - Else if `E: Cursor`: the same with `Cursor.Next`.
+   - Else if `E: Cursor`: the same with `Cursor.Next`. A type that is both
+     uses `Iterator` (D-44).
    - `[]T`, `change []T`, `str` and `Range` conform to `Iterator` through Std
      conformances (Std owns `Iterator`, so the orphan rule allows them); the
      loop iterates a copy of the view (`change []T` is reborrowed). A place of
@@ -668,7 +673,7 @@ Each desugaring is fixed; MIR sees only the node list of §4.2.
       by an `ArrayLit` of `Coerce(ToAny)` over each hole (each hole a look
       borrow). **The temporary's scope is the innermost enclosing block**, not
       the statement, so `let line: fmt.Text = $"…"` stays valid for the rest of
-      the block (03 §3.8); returning the value beyond the block is rejected by
+      the block (03 §3.8, D-45); returning the value beyond the block is rejected by
       the borrow checker because it views locals.
     - The value is `Call { Fn: lang fmt_text_new, args: [Static(plan),
       Coerce(Slice of the temp)] }`: one non-generic call, no instance per
@@ -681,11 +686,11 @@ Each desugaring is fixed; MIR sees only the node list of §4.2.
     Copy and uses copies.
 12. **Named arguments** → declaration-order `args` via `Temp(NamedArgOrder)`
     locals when out of order (§4.2). There are no default parameter values:
-    every parameter is passed, positionally or by name.
+    every parameter is passed, positionally or by name (D-40).
 13. **Enum-case shorthand** `.Case` resolves against the expected type; with no
     expected type it is an error.
-14. **`0..n`** in expression position is a `StructLit` of the lang-item `Range`
-    type; in a `Slice` it is folded into `lo`/`hi`.
+14. **`0..n`** in expression position is a value of the builtin type `Range[T]`
+    (D-76); in a `Slice` it is folded into `lo`/`hi`.
 15. **Compound assignment** on non-scalar types (`s += t` for a user `Add`) →
     `Assign { place, Call(Iface Add, [place, t]) }`; on built-in scalars →
     `CompoundAssign`.
@@ -710,8 +715,9 @@ if only read; `Change` if changed (including a changed Copy value); `Move` if
 the body writes `take x`, or for every capture of a `take (x) => …` lambda. The
 lambda's function type is `change (A) => R` iff any capture is `Change`;
 `local` iff any captured type is `local`; `take` iff written `take` (and then
-every capture must be owned: C6). Its kind is the join of its captures' kinds
-(04 §4.5). The lambda's error set is the union of the residual sets of its
+every capture must be owned: C6). In 1.0 a `take` lambda may not mutate its
+captures, and a mutating lambda fits only a `change (A) => R` parameter
+(D-51). Its kind is the join of its captures' kinds (04 §4.5). The lambda's error set is the union of the residual sets of its
 body's propagating sites.
 
 ### 7.8 Other body-level checks owned by S4
@@ -833,29 +839,30 @@ covers lowering of every desugaring (13-testing).
 ## 12. Open items
 
 Contradictions found in 00 and the chapters, with the resolution this document
-applies:
+applies. Every item is closed by 00 or by a decision in
+[../17-open-questions.md](../17-open-questions.md):
 
-1. **S6 keys omit type properties (00 §3).** S6 is keyed by "MIR hash plus
-   callee signature hashes", but borrow and drop analyses read kind and
-   needs-drop. A private field edit that flips a type's kind (E5b) leaves the
-   HIR unchanged, so early cutoff would leave S6 stale. Resolution:
-   `props_digest` (INV-TYP-13), carried through MIR into S6 keys. Amend 00 §3's
-   S5 and S6 key columns.
-2. **`match` in HIR (00 §4, 11 §11.2).** 00 says "`match` sugar" is desugared,
-   11 says `match` is. Resolution: `Match` stays a node with exhaustiveness
-   proven in S4; `is`, `??`, `?.`, `!` and `for` desugar into it; decision trees
-   are built by MIR lowering.
-3. **`scope`/`spawn` as desugarings.** The assignment lists them with the
-   desugarings, while 00 §8 gives `scope` lowering to 10-runtime. Resolution:
-   typed HIR nodes here, lowering in MIR/RT.
-4. **Bare `any I`.** 03 and 06 write `any Writer` and `[]any Widget`; 04 §4.5
-   defines only `view any I` and `change any I`. Resolution: §4.1 decision 1.
-5. **W3 bounds.** review-notes N5 says `Mutex` and `RwLock` may hold view-kind
-   `T`; 04 §4.3 and D-28 say only `Cell`/`RefCell`. This document follows 04
-   and D-28; review-notes should be corrected.
-6. **Keyword count.** 03 §3.2 says 36 reserved keywords; review-notes says the
-   count was corrected to 37. Not a typing question; flagged for the owner of
-   03.
-7. **`io.Print` accepts "`fmt.Text` (or a `str`)" (08 §8.6a)** without
-   overloading. No coercion is added here; Std must give `Print` one parameter
-   type both conform to (for example `view any Display`). Flagged for 12-std.
+1. **Closed (00 §3).** S6 keys include type properties: `props_digest`
+   (INV-TYP-13), carried through MIR into S6 keys. 00 §3's S6 key column now
+   names it.
+2. **Closed (00 §4).** `Match` stays a HIR node with exhaustiveness proven in
+   S4; `is`, `??`, `?.`, `!` and `for` desugar into it; decision trees are
+   built by MIR lowering.
+3. **Closed (00 §8).** `scope`/`spawn` are typed HIR nodes here, lowered in
+   MIR and RT.
+4. **Closed (D-53).** Bare `any I` means `view any I`, except as a `change`
+   parameter (§4.1 decision 1).
+5. **Closed (D-28).** Only `Cell` and `RefCell` hold view-kind `T`;
+   review-notes N5 now says so.
+6. **Closed.** The keyword count is 36 everywhere (03 §3.2, 02 §2.4,
+   review-notes).
+7. **Closed (D-39).** A string literal where `fmt.Text` is expected is typed
+   `fmt.Text` (literal typing, §7.1 rule 3), so `io.Print` takes one
+   `fmt.Text` parameter with no overloading and no coercion.
+8. **Closed (D-40–D-45).** Decided while finalizing and applied here: no
+   default parameter values (D-40, desugaring 12); `I.M(x, …)` for ambiguous
+   calls (D-41, §7.3 step 5); conformance visibility (D-43,
+   [03-resolve-interfaces](03-resolve-interfaces.md) §4.5); opaque type-function
+   projections and `Iterator` before `Cursor` (D-44); `$"…"` temporaries live
+   to the end of the block (D-45, desugaring 10). D-42 and D-46 are S3 rules
+   (03-resolve-interfaces).

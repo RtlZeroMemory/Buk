@@ -32,7 +32,7 @@ In scope:
   quality targets.
 
 **Non-goals:**
-- In-place binary patching (Q25: relink only for 1.0).
+- In-place binary patching (D-Q25: relink only for 1.0).
 - A custom code generator for release (00 §1).
 - Cross-compilation beyond the three host targets (00 §1).
 - Semantic decisions. Code generation never accepts or rejects a program; a
@@ -53,8 +53,9 @@ In scope:
 | `zaken_codegen::link` | Linker discovery, response files, invocation, the entry point | 1 reviewer |
 | `zaken_codegen/rt/<target>.s` | The stack-switch routines, assembled at toolchain build | **3 reviewers** (runtime, 00 §10) |
 
-The layout **algorithm** is specified in §7.3; where its implementation lives
-is open item 3.
+The layout **algorithm** is specified in §7.3; it is implemented in
+`zaken_sema::layout` (D-56, open item 3), and `abi` keeps the per-instance
+cache and all ABI lowering.
 
 ## 3. Interfaces
 
@@ -85,7 +86,7 @@ pub struct EmittedObject { pub key: Hash128, pub bytes: CacheRef, pub line_maps:
 | --- | --- | --- |
 | `InstanceSet` (instances, keys, partition members) | **Produced** by `mono` | Deterministic set; ordering by `InstanceHash` |
 | `InstanceProps` cache | **Produced** by `mono` (the pure function's owner: open item 1) | Read by `abi`, `part`, the backends |
-| `Layout` of every instance | **Produced** by `abi` (00 §5) | Read only by S9 (open item 3 for S7/S8 uses) |
+| `Layout` of every instance | **Produced** by `zaken_sema::layout` (00 §5, D-56); cached per instance by `abi` | Read by S3 (`.zki`), S7, S8 and S9 |
 | Objects, line objects, executable | **Produced** by `codegen`, `link` | Content-keyed products (INV-X-2) |
 | Elaborated MIR | Read (S6 `drops`) | Codegen never reads Built MIR |
 | Signatures, `TypeProps`, lang items | Read (S3, 12-std) | ABI decisions read only signatures and types (04 §4.2) |
@@ -121,7 +122,7 @@ pub struct InstanceMir {                  // NOT a copy of the body (00 §4)
     pub folded: Range<u32>,              // TypeQuery / TypeParamConst folds: (stmt, constant)
 }
 
-// zaken_codegen::abi
+// zaken_sema::layout (Layout, D-56); zaken_codegen::abi (AbiSig and the per-instance cache)
 pub struct Layout { pub size: u64, pub align: u32, pub fields: Range<u32>, pub variants: VariantsLayout, pub niche: Option<Niche> }
 pub enum VariantsLayout { Single, Tagged { tag: ScalarTy, tag_offset: u32, cases: Range<u32> }, Niche { dataful: CaseIdx, niche: Niche } }
 pub struct AbiSig {                       // a signature lowered to scalars and pointers
@@ -165,7 +166,7 @@ full instance name (`List[String].Push`).
 | INV-CG-7 | **On targets with separate line objects (ELF from M4; PE/COFF and Mach-O only if the open item 6 spike succeeds), code objects contain no absolute source positions** under the default line-table setting; line information lives in per-file line objects (§7.10). On the other targets, absolute lines enter only the code objects' line rows and their keys, never code. | E1 on ELF: 0 code objects emitted for a line insertion; byte comparison of objects before and after. Elsewhere: E1 re-emits only the touched file's partitions, and their `.text` bytes are unchanged |
 | INV-CG-8 | **Determinism** (INV-X-1): objects, line objects and the linker response file are byte-identical across runs and thread counts. Member order, symbol order and section order are sorted by hash or key. | Double-run test; randomized-thread-count test |
 | INV-CG-9 | **Error capture is atomic with the foreign call** (INV-MIR-11): the platform `errno`/`GetLastError` read is emitted immediately after the call returns, in the same machine basic block, with no Zaken call or switch point between. | Disassembly test per target; FFI corpus case with an `errno`-clobbering drop |
-| INV-CG-10 | **Probes cover every large frame.** Every function whose frame exceeds `StackProbeInterval` touches each page of its frame in order; task stacks have a guard region of at least that interval. | Per-backend test: a function with a 64 KiB frame on a fresh task stack faults in the guard page, never past it |
+| INV-CG-10 | **Probes cover every large frame.** Every function whose frame exceeds the target's stack-probe interval touches each page of its frame in order; task stacks have a guard region of at least that interval. | Per-backend test: a function with a 64 KiB frame on a fresh task stack faults in the guard page, never past it |
 | INV-CG-11 | **The fallible-call convention is total.** Every call with a `FailEdge` tests the returned status and branches; every `Fail` terminator writes the error slot and returns a non-zero status; `fails Never` functions have neither. | ABI conformance tests; differential tests |
 | INV-CG-12 | **Interior mutability blocks aliasing assumptions.** No pointer parameter or load whose pointee type contains the lang item `Interior` is marked `readonly` or `noalias` for the parts that contain it. | IR-attribute test on `Cell`, `Mutex` and scope-state signatures |
 | INV-CG-13 | **The three release MIR passes preserve MIR invariants** and observable behaviour. | `verify` on `Optimized` MIR; differential tests interpreter vs release |
@@ -182,11 +183,11 @@ full instance name (`List[String].Push`).
 | REQ-CG-5 | **T14**: Std import overhead ≤ 20 ms. Std is shipped precompiled (objects, `.zki`, inline MIR); a program never compiles Std's non-generic code. | Gated at M4: a hello-world build vs an empty-Std build |
 | REQ-CG-6 | **Work counts (12 §12.5):** E0 emits 0 code objects; E1 emits 0 code objects where the target supports separate line objects (ELF; §7.10) and only the touched file's partitions elsewhere; E2 emits exactly 1 code object; E3 emits 1 plus those of compile-time evaluations' dependents; E4 emits the partitions containing the edited generic's instances; E5a re-emits importers' objects without re-checking them; E7 emits only objects whose emission read the toggled option. | Benchmark invariants, gated from M4 |
 | REQ-CG-7 | **Generated-code quality**: Std hot paths in release builds within 10% of the named Rust or C baseline (10 §10.3: pdqsort, SwissTable, foldhash, Ryu/Eisel–Lemire, futex locks, B-tree), or a written exception. | Std benchmark suite, gated at M6 |
-| REQ-CG-8 | Release code with overflow and bounds checks on: the flagship programs' inner loops within 3% of the same code with checks off after LLVM optimization, or Q9's `unchecked` question reopens. | Q9 measurement at M4 (debug) and M6 (release) |
+| REQ-CG-8 | Release code with overflow and bounds checks on: the flagship programs' inner loops within 3% of the same code with checks off after LLVM optimization, or a written redesign follows (D-Q9 keeps traps; `std/core/unchecked` serves audited loops). | D-Q9 measurement at M4 (debug) and M6 (release) |
 | REQ-CG-9 | Debug code runs within 5× of release code on the benchmark suite. **U**. | Benchmark suite, reported from M4; a warning, not a gate |
 | REQ-CG-10 | Large constants (the 4,096-element array literal) are emitted as one data blob, never as per-element stores; emission time is linear in data size. | Pathology fixture: ≤ 5 ms in either backend |
 | REQ-CG-11 | Peak memory of S8–S10 for a 100K-line program ≤ 512 MiB above the front end. **U**. | Benchmark harness |
-| REQ-CG-12 | Layout-shape sharing (Q15) ships only if it saves ≥ 20% of debug codegen time on the benchmark suite. | Q15 prototype at M4 |
+| REQ-CG-12 | Layout-shape sharing (D-Q15) ships only if it saves ≥ 20% of debug codegen time on the benchmark suite. | D-Q15 prototype at M4 |
 
 ## 7. Algorithms
 
@@ -203,8 +204,9 @@ collector reads its Elaborated MIR through the substitution and adds:
 - for each `MakeDyn`, the vtable instance (concrete type, interface): the drop
   glue and every interface method;
 - lambda bodies (`Closure`) and spawn entries (`Spawn`, `SpawnOwned`);
-- the `Panic`, `CancelMask`, `ErrorTrace` and `Scope` lang-item functions the
-  body's operations lower to.
+- the `Panic`, `CancelMask` and `Scope` lang-item functions the body's
+  operations lower to (error-return traces are a store through the
+  `ThreadSlot` trace-ring word, not a lang-item call; 05 §7.8).
 
 Deduplication uses a sharded concurrent map keyed by `InstanceHash`. The
 resulting **set** is deterministic; `InstanceId`s are assigned after the walk
@@ -237,7 +239,7 @@ function's code lives is open item 1.
 
 ### 7.3 Layout and ABI
 
-**Layout rules** (the algorithm; one implementation, open item 3):
+**Layout rules** (the algorithm; one implementation, `zaken_sema::layout`, D-56):
 1. Scalars: natural size and alignment; `bool` is one byte (0 or 1); `rune`
    is a `u32`; `int` is `i64`.
 2. Structs without `@repr(C)`: fields sorted by descending alignment, ties in
@@ -399,13 +401,15 @@ re-emitting.
 
 ### 7.8 Stack probes and runtime intrinsics
 
-**Probes.** Every function whose frame exceeds `StackProbeInterval` (4 KiB on
-all three targets) probes each page of its frame in order before using it
+**Probes.** Every function whose frame exceeds the target's stack-probe
+interval (4 KiB on all three targets) probes each page of its frame in order before using it
 (INV-CG-10): LLVM `"probe-stack"="inline-asm"` on ELF and Mach-O and the
 platform `__chkstk` on Windows; Cranelift's inline probe strategy. Smaller
 frames need no probe: the next push or call lands in the guard page. The
-runtime allocates guard regions of at least `StackProbeInterval` and reads the
-value through the intrinsic ([05-mir](05-mir.md) §4.8.4, row 22).
+runtime allocates guard regions of at least that interval. The interval is a
+**target constant**, not an intrinsic: Std reads it at compile time through
+`MetaQuery` (`const Guard = build.Target.StackProbeInterval()`,
+[12-std](12-std.md) §3.3).
 
 **Stack switch.** `StackStart` and `StackSwitch` lower to C-ABI calls of two
 routines per target, written as assembly in `zaken_codegen/rt/<target>.s`,
@@ -441,7 +445,7 @@ builds (`--runtime none`) emit no entry; the program supplies one.
   object, native objects from the build program
   ([../09-modules-build.md](../09-modules-build.md)), platform libraries.
 - **Relink only.** Every edit relinks the full input list; there is no
-  incremental linking and no in-place patching (Q25). REQ-CG-2 budgets 350 ms
+  incremental linking and no in-place patching (D-Q25). REQ-CG-2 budgets 350 ms
   for the link of a 100K-line program, which assumes mold- or lld-class
   throughput (12 §12.2 lever 8; **E**).
 - The linker's own diagnostics (undefined symbols from `extern`, duplicate
@@ -499,11 +503,15 @@ help, and the default stays line tables only (12 §12.2 lever 10).
   thread and stack, outside any task unless it calls `task.Enter`
   ([../15-edge-cases.md](../15-edge-cases.md) §15.1); probes still apply. A
   panic aborts; nothing unwinds into C.
-- **Short foreign calls run inline** on the task stack; the "in FFI" marker
-  the scheduler's monitor reads (07 §7.7) is a store Std performs around the
-  call in its wrappers, not a code-generation feature.
+- **Short foreign calls run inline** on the task stack. The "in FFI" marker
+  the scheduler's monitor reads (07 §7.7) is a **code-generation bracket
+  around every `extern` call**: a release-store increment of the calling
+  thread's FFI counter (reached through `ThreadSlot.FfiCounter`) before the
+  call and another after it, so the counter is odd inside a foreign call
+  (contract C3 of [10-runtime](10-runtime.md) §3.3). User `extern` calls are
+  bracketed too, not only Std wrappers.
 
-### 7.12 Layout-shape sharing (Q15, conditional)
+### 7.12 Layout-shape sharing (D-Q15: a later optimization, conditional)
 
 A debug-only experiment at M4: instances whose type arguments are used only
 by pointer, by view or by `MemCopy` share one body per **shape** (size,
@@ -543,11 +551,11 @@ no dormant path).
 | DEL-CG-M4-3 | M4 | Linking on the three targets; the entry point; runtime intrinsics; stack probes | INV-CG-10 on all targets; Std runtime runs natively |
 | DEL-CG-M4-4 | M4 | Line tables: per-file line objects on ELF; in code objects on PE/COFF and Mach-O; the open item 6 spike | INV-CG-7; gdb, lldb and WinDbg show correct lines on all targets; the spike's result is recorded and §7.10 amended if it succeeds |
 | DEL-CG-M4-5 | M4 | FFI: `extern`, captures, `@repr(C)` | INV-CG-9; FFI corpus |
-| DEL-CG-M4-6 | M4 | Budgets T4, T7, T8, T14 (REQ-CG-1, 2, 3, 5); Q15 decision (REQ-CG-12); Q9 debug measurement | Gated at the M4 exit; a miss is fixed or answered by a written redesign (12 §12.5) |
+| DEL-CG-M4-6 | M4 | Budgets T4, T7, T8, T14 (REQ-CG-1, 2, 3, 5); D-Q15 decision (REQ-CG-12); D-Q9 debug measurement | Gated at the M4 exit; a miss is fixed or answered by a written redesign (12 §12.5) |
 | DEL-CG-M5-1 | M5 | Callbacks and `task.Enter`; code for generated declarations; COMDAT dedup between precompiled Std and user builds | INV-CG-4 on the flagship-2 TCP service; callback corpus |
 | DEL-CG-M6-1 | M6 | LLVM backend, the three MIR passes, ThinLTO opt-in | Differential tests interpreter vs Cranelift vs LLVM on the whole corpus; INV-CG-13 |
 | DEL-CG-M6-2 | M6 | Full DWARF and PDB | Variables and types visible in gdb/lldb/WinDbg on the flagship programs |
-| DEL-CG-M6-3 | M6 | T5 (REQ-CG-4); Std baselines within 10% (REQ-CG-7); Q9 release measurement (REQ-CG-8) | Gated at the M6 exit |
+| DEL-CG-M6-3 | M6 | T5 (REQ-CG-4); Std baselines within 10% (REQ-CG-7); D-Q9 release measurement (REQ-CG-8) | Gated at the M6 exit |
 | DEL-CG-M7-1 | M7 | Reproducible builds; frozen symbol scheme; a written statement that the Zaken ABI is unstable across toolchain versions and the C ABI is the stable one | Two clean builds on different machines produce byte-identical objects and executables |
 
 ## 10. Tests
@@ -598,34 +606,36 @@ no dormant path).
 
 ## 12. Open items
 
-1. **Where the instance-properties function lives** (00 §5 vs §2; shared with
-   [05-mir](05-mir.md) §12 item 1). **Default:** the pure function in
-   `zaken_sema::props::instance`; `zaken_mir::mono` owns only the cache.
-2. **The `Interior` lang item** (shared with [05-mir](05-mir.md) §12 item 3).
-   INV-CG-12 needs a type property that marks interior mutability, and no
-   chapter names one. **Default:** lang item `mem.Interior[T]`, counted in the
-   ≤ 20 lang items of 12-std, recorded as a `TypeProps` bit.
-3. **Where the layout function lives.** 00 §5 makes layout an S9-only fact,
-   but `.zki`'s `layout` section is written at S3 (09 §9.4), and `TypeQuery`
-   must be folded at S8 and evaluated at compile time by S7 with the target's
-   real sizes. **Default:** the layout algorithm of §7.3 is one pure,
+Items 1–6 are closed by 00 or by decisions in
+[../17-open-questions.md](../17-open-questions.md); they keep their numbers
+because the text above refers to them.
+
+1. **Closed (00 §5).** The instance-properties function is the pure
+   `zaken_sema::props::instance_props`; `zaken_mir::mono` owns only the cache.
+2. **Closed (D-60).** One lang item `mem.Interior[T]` (12-std L16), recorded as
+   a `TypeProps` bit; codegen never marks a pointer to it `noalias` or
+   `readonly` (INV-CG-12).
+3. **Closed (D-56).** The layout algorithm of §7.3 is one pure,
    target-parametrized function in `zaken_sema::layout`, used by S3 (exported
    types), S7, S8 and S9; `zaken_codegen::abi` owns the per-instance cache and
-   all ABI lowering. 00 §5's row is amended to "layout function: `sema::layout`;
-   per-instance cache: S9".
-4. **Representation of owned function values.** A `take (A) => R` value has
+   all ABI lowering. 00 §5 says so.
+4. **Closed (D-61).** Representation of owned function values. D-61: up to 4
+   words of captures inline; a larger environment is boxed in the forwarded
+   allocator, so creating one needs `in alloc` in scope. The design analysis
+   follows. A `take (A) => R` value has
    one type for every capture set, so its captures need storage the type does
    not size. **Default:** four words (code pointer, environment-vtable pointer
-   holding drop glue and size, and two inline words); environments larger than
+   holding drop glue and size, and four inline words (D-61)); environments larger than
    two words live in a block from the creating function's forwarded allocator,
    so creating such a lambda requires `in alloc` in scope (a typing rule for
    04-types-hir; it keeps allocation visible, 02 P5).
-5. **E1 wording.** 12 §12.5 says E1 emits "0 objects". With line tables as a
+5. **Closed (D-62).** E1 wording. 12 §12.5 says E1 emits "0 objects". With line tables as a
    separate product (11 §11.6), a line insertion re-emits one small line
    object per touched file. **Default:** the invariant reads "0 code objects
    emitted"; line objects are counted separately (`codegen.line_objects`) and
    reported, not gated.
-6. **Separate line tables on PE/COFF and Mach-O.** 11 §11.6 and 12 §12.2
+6. **Closed (D-62: E1 is per target).** Separate line tables on PE/COFF and
+   Mach-O. 11 §11.6 and 12 §12.2
    lever 10 state that line tables are a separate per-file product, so a line
    shift re-emits no code. This design confirms that only for ELF (§7.10).
    **Default:** ELF uses line objects; Windows and macOS keep line rows in the

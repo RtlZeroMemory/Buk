@@ -133,6 +133,7 @@ check in the Zaken repository from the first commit.
 | IRs between syntax and the backend | 2 (typed tree, MIR) | 4 (syntax, bound tree, HIR, MIR with 5 phases) |
 | Compiler source file | ≤ 1,500 lines, no allowlist | up to 13,340 lines |
 | Facts inferred across a module boundary | 0 | ≈10 dimensions |
+| View-semantics rules | ≤ 30 (27 used, [design/06](design/06-borrowck.md)) | no rule table; a 12-atom relation algebra (audit RC6) |
 
 The token count of the reference is measured with the tokenizer of the agents
 the project uses, and reported by the repository's check command.

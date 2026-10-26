@@ -58,7 +58,7 @@ still resolve.
 
 | ID | Decision |
 | --- | --- |
-| D-28 | `Cell` and `RefCell` may hold views (subset-checked); `Mutex`, `RwLock`, `Shared`, `Atomic` and `Channel` require `T: Owned` ([04](04-memory.md) §4.3 W3) |
+| D-28 | `Cell` and `RefCell` may hold views (subset-checked); `Mutex`, `RwLock`, `Shared`, `AtomicShared` and `Channel` require `T: Owned` ([04](04-memory.md) §4.3 W3) |
 | D-29 | Static views: only literals, `const` items and `embed` results are static; a static view counts as owned for containment |
 | D-30 | Kept from Buk: the consuming update `take p with { field: value }`, and `p with { … }` for Copy structs |
 | D-31 | One `io.IoError`, owned by `std/io` |
@@ -107,6 +107,19 @@ still resolve.
 | D-74 | The compiler budgets are full: 25 of 25 intrinsics, 20 of 20 lang items ([design/12-std](design/12-std.md)). Pre-approved fallback: if foldhash or Ryu miss their baseline by more than 10% at M6 without a wide-multiply intrinsic, `MulWide` is added and the intrinsic budget becomes 26 by amendment. |
 | D-75 | Two test runs: the full suite (≤ 10 min) for every change, and a milestone-exit deep run (≤ 3 h: full lattice, fuzzing, benchmarks, oracle over everything) |
 | D-76 | `task.Within` is a deadline cancel scope on the current task (no child task); `Range[T]` is a builtin type; `Display` lives in `std/core` |
+| D-77 | **FFI is a first-class subsystem** ([20-ffi-unsafe](20-ffi-unsafe.md), [design/15-ffi-unsafe](design/15-ffi-unsafe.md)). The toolchain ships clang from the same LLVM release: `zaken cc` compiles C (and `.s` assembly) for `[native]` sources without a system compiler, and the same frontend imports headers. |
+| D-78 | Header import produces two generated, readable modules. **Raw**: exact C types, layouts verified against clang's computed sizes and offsets at import time. **Safe**: wrappers generated from ownership facts, giving views from (pointer, length) pairs, owned handles whose `Drop` calls the C free function, `?T` for nullable returns, and error sets from return-code conventions. The facts come from a binding file (`bind.toml`) and from annotations already in headers (Clang nullability attributes, `malloc`/`returns_nonnull`, Windows SAL). |
+| D-79 | Raw pointer types: `*T` and `*change T` (single item); `[*]T` and `[*]change T` (many items; arithmetic only in `unsafe`); `[*:0]T` (sentinel-terminated, for C strings); `?*T` nullable with the null niche. C strings convert with `str.FromCStr` (UTF-8 checked) and `String.ToCString(in alloc)`. |
+| D-80 | The closed list of unsafe operations: dereferencing a raw pointer, pointer arithmetic, calling an `unsafe func` or `extern` function, reading a union field, accessing a `static var`, bit reinterpretation (`mem.Bits`), and asserting `@shareable` or Std's `may_dangle`. Each `unsafe` block names its reason; `unsafe func` declarations state their preconditions in a `requires` doc block. |
+| D-81 | Debug and test builds check unsafe preconditions where they can be checked (null, alignment, sentinel presence, slice-from-raw length within the allocation when known). `zaken test --oracle` runs tests in the interpreter with Tree-Borrows provenance, a built-in Miri that finds undefined behaviour in unsafe Zaken code; foreign calls in that mode go to a libc shim or are reported as unsupported. `zaken build --sanitize=address,thread,undefined` uses LLVM's sanitizers. `zaken audit` lists every unsafe block, extern and `@shareable`. |
+| D-82 | Exporting to C: `export extern "C" func` and `@repr(C)` types; `zaken c-header` emits a C header for the exported API; `[package] kind = "staticlib" | "dylib"` builds C-consumable libraries. Zaken panics never unwind into C. |
+| D-83 | Callbacks: C function pointers are `extern "C" (A) => R` types. A Zaken `take` lambda becomes a C callback through `ffi.Callback` (a trampoline plus a context pointer). Calls arriving on foreign threads enter the runtime with `task.Enter`. |
+| D-84 | Windows bindings in Std (`std/os/windows`) are generated from Microsoft's win32metadata, as windows-rs does, using its SAL annotations for the safe layer. Linux and macOS bindings come from header import of the system SDK. |
+| D-85 | Not in 1.0: inline assembly (use `.s`/`.asm` files in `[native]` with `extern` declarations, as Go does), direct C++ import (use C shims), and cross-compiling C dependencies (C uses the host target's SDK). |
+| D-86 | A move out of a place reached through a borrow is reported by the moves analysis (ZK0151); the borrow checker does not report it |
+| D-87 | A must-finish type used as a generic argument is reported by body checking (ZK0422); a must-finish value captured by a non-spawn lambda is reported by the analyses (ZK0423) |
+| D-88 | `zaken query effects Name` returns the three answers (allocates, blocks, reaches unsafe) together; `allocates`, `blocks` and `unsafe` remain as single queries |
+| D-89 | Every remaining "default" in a design document's Open items is adopted as written; the design documents carry no open items at approval |
 
 ## 17.4 What remains uncertain, and why it does not block starting
 

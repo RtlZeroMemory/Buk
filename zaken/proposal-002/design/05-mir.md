@@ -335,8 +335,8 @@ pub enum TryMarker { Present, Missing }
 **Cancellation points are not a terminator.** Tasks are stackful and
 cancellation arrives as the `Cancelled` case of a blocking operation's error
 type (05 §5.8). A cancellation point in MIR is therefore a `Call` whose
-`FailEdge` can carry a member type whose `TypeProps.cancel_case` is set
-(§12, item 2). No other construct can observe cancellation. **Rejected:** a
+`FailEdge` can carry a member type whose `TypeProps.cancel_case` is set (the
+case marked `@cancellation`, D-59). No other construct can observe cancellation. **Rejected:** a
 dedicated `CancelPoint` terminator. It would need compiler-known suspension
 points, which stackful tasks do not have (07 §7.8), and it would give
 cancellation a second path into the CFG.
@@ -455,7 +455,7 @@ column except `name`, `interp` and `codegen`.
 | `DropIf` | flag, place | place, flag | — | C: place | — | no | callee | callee | `drop_if` / branch + glue |
 | `Check` | cond | — | — | — | — | no | no | by kind | `check` / branch to panic lang item |
 | `CancelMask`, `CancelUnmask` | — | task mask (runtime) | — | — | — | no | no | none | `cancel_mask` / call lang `CancelMask` pair |
-| `TraceRecord` | — | task trace ring | — | — | — | no | no | none | `trace` / call lang `ErrorTrace` |
+| `TraceRecord` | — | task trace ring | — | — | — | no | no | none | `trace` / store through the `ThreadSlot` trace-ring word (§7.8) |
 | `Discard` | a | — | — | C: a (via a following `Drop`) | — | no | no | none | `discard` / nothing |
 | `Goto`, `Branch`, `Switch`, `Unreachable` | cond/on | — | — | — | — | no | no | none (`Unreachable`: UB-free trap) | control flow |
 | `Call` | args by mode | dest, change-args' referents | Look args passed as borrows (§7.7): shared (callee, call duration); Change args: exclusive (callee, call duration); result: `sig`; `Indirect`: `by-type` on the function value | Take args: M | Ab: `sig` (W2 into `change` args' places) | callee | callee | callee | `call` / call per ABI |
@@ -504,7 +504,7 @@ column except `name`, `interp` and `codegen`.
 | `MakeDyn` | a | — | inherits a | Copy (`view any I`) or M (`change any I`) | |
 | `RawAddr` | — | — | none | — | `unsafe` scopes only; no loan, by design |
 | `PtrOffset` | p, n | — | none | — | `unsafe` only; no bounds check |
-| `Spawn` | env, scope state | scope state (runtime) | shared loan of scope state (holder: result `Task`) | M: env | Ab: env → scope state; X: env |
+| `Spawn` | env, scope state, `&_ff` (first-failure slot, §7.9) | scope state (runtime) | shared loan of scope state (holder: result `Task`) | M: env | Ab: env → scope state; X: env |
 | `SpawnOwned` | f, scope | scope state (runtime) | none | M: f | X: f |
 
 `Spawn` and `SpawnOwned` lower to calls of the lang item `Scope` protocol
@@ -512,46 +512,55 @@ column except `name`, `interp` and `codegen`.
 `absorbs` and `crosses` columns carry the task-region and crossing semantics
 that `analysis::tasks` and the borrow checker read generically.
 
-#### 4.8.4 Intrinsics (24 identities; budget ≤ 25, INV-X-9)
+#### 4.8.4 Intrinsics (25 identities; budget ≤ 25, INV-X-9)
 
 Std declares each with `@intrinsic(.Name)` ([../10-stdlib.md](../10-stdlib.md)
 §10.1); resolution is by declared identity, never by spelling. A family
 selector (`op: u8`) is a compile-time enum and does not count as a separate
-identity. 12-std owns the list's public API; this table owns their semantics.
+identity. The list and its numbering I1–I25 are [12-std](12-std.md) §3.3,
+which owns the public signatures and reasons; this table owns their semantics.
+The budget is full (D-74).
 
 | # | Identity | Selector members | R / W | B | P | Irreducible reason |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `ArithOverflow` | Add, Sub, Mul | args | no | none | Returns `(T, bool)`; the flag cannot be computed in Zaken without the trap the operation avoids |
-| 2 | `BitOp` | PopCount, LeadingZeros, TrailingZeros, ByteSwap, BitReverse, RotateLeft, RotateRight | args | no | none | Single instructions; a Zaken loop would not be recognised reliably |
-| 3 | `FloatOp` | Sqrt, Fma, Floor, Ceil, Trunc, Round, Abs, CopySign, Min, Max | args | no | none | Exact IEEE semantics and single instructions; no libm dependency in `std/core` |
-| 4 | `Trap` | — | — | no | explicit | The abort primitive under `panic` |
-| 5 | `AtomicLoad` | ordering in selector | deref:p | no | none | Memory model |
-| 6 | `AtomicStore` | ordering | W deref:p | no | none | Memory model |
-| 7 | `AtomicRmw` | Xchg, Add, Sub, And, Or, Xor, Min, Max (× ordering) | R/W deref:p | no | none | Memory model |
-| 8 | `AtomicCmpXchg` | strong/weak × orderings | R/W deref:p | no | none | Memory model |
-| 9 | `Fence` | ordering | — | no | none | Memory model |
-| 10 | `MemCopy` | NonOverlapping, Overlapping | R deref:src, W deref:dst | no | none | Untyped bulk copy for containers; `unsafe` only |
-| 11 | `MemSet` | — | W deref:dst | no | none | Same |
-| 12 | `VolatileLoad` | — | deref:p | no | none | Must not be elided or merged |
-| 13 | `VolatileStore` | — | W deref:p | no | none | Same |
-| 14 | `SimdLanewise` | arithmetic, compare, select, fma | args | no | none | Vector registers have no Zaken spelling (10 §10.5) |
-| 15 | `SimdShuffle` | — | args | no | none | Same |
-| 16 | `SimdMemory` | Load, Store | R/W deref:p | no | none | Same |
-| 17 | `SimdReduce` | Sum, Min, Max, And, Or | args | no | none | Same |
-| 18 | `TypeQuery` | SizeOf, AlignOf, NeedsDrop | — | no | none | Thin generic shells (10 §10.3 rule 2) need layout facts; folded to a constant at S8 |
-| 19 | `StackStart` | — | W deref:ctx | no | none | Prepares a new task stack's initial context; needs the ABI's register conventions |
-| 20 | `StackSwitch` | — | R/W deref:from, deref:to | **yes** | none | Saves and restores callee-saved registers and the stack pointer (and, on Windows, the TEB stack bounds); cannot be written in Zaken |
-| 21 | `ThreadSlot` | Get, Set | thread register | no | none | The scheduler's per-OS-thread pointer (07 §7.7); no thread-local storage in the language |
-| 22 | `StackProbeInterval` | — | — | no | none | The guard size the backend's stack probes assume; the runtime sizes guard pages from it (09-codegen §7.8) |
-| 23 | `CpuHas` | feature | — | no | none | Runtime CPU-feature query (10 §10.5) |
-| 24 | `ReflectQuery` | the reflection query set of 08-interp-meta | — | no | none | Compile-time only: `const_ok = true`, and code generation rejects it (an internal error if reached) |
+| I1 | `ArithOverflow` | Add, Sub, Mul | args | no | none | Returns `(T, bool)`; the flag cannot be computed in Zaken without the trap the operation avoids |
+| I2 | `BitOp` | PopCount, LeadingZeros, TrailingZeros, ByteSwap, BitReverse, RotateLeft, RotateRight | args | no | none | Single instructions; a Zaken loop would not be recognised reliably |
+| I3 | `FloatOp` | Sqrt, Fma, Floor, Ceil, Trunc, Round, Abs, CopySign, Min, Max | args | no | none | Exact IEEE semantics and single instructions; no libm dependency in `std/core` |
+| I4 | `Trap` | — | — | no | explicit | The abort primitive under `panic` |
+| I5 | `AtomicLoad` | ordering in selector | deref:p | no | none | Memory model |
+| I6 | `AtomicStore` | ordering | W deref:p | no | none | Memory model |
+| I7 | `AtomicRmw` | Xchg, Add, Sub, And, Or, Xor, Min, Max (× ordering) | R/W deref:p | no | none | Memory model |
+| I8 | `AtomicCmpXchg` | strong/weak × orderings | R/W deref:p | no | none | Memory model |
+| I9 | `Fence` | ordering | — | no | none | Memory model |
+| I10 | `MemCopy` | NonOverlapping, Overlapping | R deref:src, W deref:dst | no | none | Untyped bulk copy for containers; `unsafe` only |
+| I11 | `Volatile` | Load, Store | R or W deref:p | no | none | Must not be elided or merged (one identity, as `SimdMemory`) |
+| I12 | `RawMove` | Read, Write | Read: R deref:p, moves the value out; Write: W deref:p, no drop of the old contents | no | none | A move through a raw place is invisible to `moves` and a raw assignment drops the old value (INV-MIR-9); containers need bitwise moves in and out of uninitialized storage |
+| I13 | `HeapOp` | Allocate, Release, Resize | allocation | no | none | Allocation must work in compile-time evaluation, where `extern` is refused, and the interpreter must see allocation boundaries for provenance ([08-interp-meta](08-interp-meta.md) §7.3) |
+| I14 | `SimdLanewise` | arithmetic, compare, select, fma, conversions | args | no | none | Vector registers have no Zaken spelling (10 §10.5) |
+| I15 | `SimdShuffle` | — | args | no | none | Same |
+| I16 | `SimdMemory` | Load, Store | R/W deref:p | no | none | Same |
+| I17 | `SimdReduce` | Sum, Min, Max, And, Or | args | no | none | Same |
+| I18 | `TypeQuery` | SizeOf, AlignOf, NeedsDrop | — | no | none | Thin generic shells (10 §10.3 rule 2) need layout facts from `zaken_sema::layout` (D-56); folded to a constant at S8 |
+| I19 | `StackStart` | — | W deref:ctx | no | none | Prepares a new task stack's initial context; needs the ABI's register conventions |
+| I20 | `StackSwitch` | — | R/W deref:from, deref:to | **yes** | none | Saves and restores callee-saved registers and the stack pointer (and, on Windows, the TEB stack bounds); cannot be written in Zaken |
+| I21 | `ThreadSlot` | GetWorker, SetWorker, FfiCounter, GetTraceRing, SetTraceRing | thread register | no | none | The scheduler's per-OS-thread pointer (07 §7.7), the FFI counter word CG brackets every `extern` call with, and the trace-ring word CG writes error-return traces to ([10-runtime](10-runtime.md) C2, C3, C9); no thread-local storage in the language |
+| I22 | `CpuHas` | feature | — | no | none | Runtime CPU-feature query (10 §10.5) |
+| I23 | `MetaQuery` | reflection, target and option queries (including the target's stack-probe interval), `embed` | — | no | none | Compile-time only: answers from the compiler's tables (08's `meta_query`) |
+| I24 | `MetaEmit` | — | — | no | none | Compile-time only: materializes `quote` fragments into typed declarations (08's `meta_emit`, D-58) |
+| I25 | `BuildDeclare` | — | — | no | none | Compile-time only, in `Mode::Build`: appends an action to the build graph (08's `build_declare`, D-58) |
 
-**Compile-time evaluation (`const_ok`).** Rows 19–21 (`StackStart`,
+Removed from the first draft (12-std §3.3): `MemSet` (zero-initialization is a
+language operation and `Fill` is a Std loop); `StackProbeInterval` (a target
+constant, read through `MetaQuery`, 09-codegen §7.8); `VolatileLoad` and
+`VolatileStore`, merged into `Volatile`.
+
+**Compile-time evaluation (`const_ok`).** I19–I21 (`StackStart`,
 `StackSwitch`, `ThreadSlot`) have `const_ok = false`: the interpreter reports a
-compile-time error naming the evaluation. Row 23 (`CpuHas`) is `const_ok =
-true` but answers from the **target's baseline feature set**, never from the
-host CPU, so evaluation stays hermetic and deterministic (INV-X-1; 08 §8.10).
-Row 24 is compile-time only. Every other row is `const_ok = true`.
+compile-time error naming the evaluation. I22 (`CpuHas`) is `const_ok = true`
+but answers from the **target's baseline feature set**, never from the host
+CPU, so evaluation stays hermetic and deterministic (INV-X-1; 08 §8.10).
+I23–I25 are compile-time only, and code generation rejects them (an internal
+error if reached). Every other row is `const_ok = true`.
 
 Raw-pointer dereference, offset and casts are **MIR operations**
 (`Proj::DerefRaw`, `PtrOffset`, `PtrCast`), not intrinsics: `*T` is a language
@@ -559,24 +568,26 @@ type ([../03-language.md](../03-language.md) §3.14).
 
 #### 4.8.5 Lang items referenced by MIR and code generation
 
-12-std owns the master list of at most 20 lang items (INV-X-10). MIR lowering
-and code generation reference exactly this subset of nine:
+12-std owns the master list L1–L20 (INV-X-10, [12-std](12-std.md) §3.4). MIR
+lowering and code generation reference exactly this subset of seven:
 
 | Lang item | Kind | Used by | Why it cannot be avoided |
 | --- | --- | --- | --- |
 | `Drop` | interface | lowering (drop glue), elaboration | Drop glue calls `Drop.Drop(take self)` |
 | `Result` | enum | lowering of `attempt` | `attempt` builds `Ok`/`Err` |
-| `Scope` | type with `Enter`, `Join`, `Spawn` entry functions | lowering of `scope`, `spawn`, `s.Spawn` | The runtime is Std code (07 §7.7) |
-| `Task` | type | lowering of `spawn` (result type) | `Task[T, E]` is what `spawn` returns |
+| `Scope` | type with `Enter`, `Spawn`, `SpawnOwned`, `Join`, `ClaimFailure`, `CountLateFailure` | lowering of `scope`, `spawn`, `s.Spawn`, the first-failure slot (§7.9) | The runtime is Std code (07 §7.7). `Task[T, E]` is not a lang item: it is reached through `Scope.Spawn`'s result type |
 | `CancelMask` | function pair | code generation of `CancelMask`/`CancelUnmask` | Masking is runtime state (07 §7.5) |
 | `Panic` | function | code generation of `Check`, `Trap` paths | Std prints the message and trace, then aborts |
-| `ErrorTrace` | function | code generation of `TraceRecord` | The ring lives in task state (05 §5.10) |
 | `RuntimeStart` | function | code generation of the entry point | `Main` runs as the first task (07 §7.7) |
 | `Interior` | type (the `UnsafeCell` analog) | code generation (`readonly`/`noalias`), the oracle | A look view of a type containing `Interior` may be written through; see [09-codegen](09-codegen.md) §12 |
 
-In freestanding mode (`--runtime none`) `Scope`, `Task`, `CancelMask` and
-`RuntimeStart` are absent: S4 rejects `scope`/`spawn`, and code generation
-lowers `CancelMask`/`CancelUnmask` to nothing.
+Error-return traces need no lang item: code generation stores into the trace
+ring through the `ThreadSlot` trace-ring word (§7.8).
+
+In freestanding mode (`--runtime none`) `Scope` and `CancelMask` are absent:
+S4 rejects `scope`/`spawn`, and code generation lowers
+`CancelMask`/`CancelUnmask` to nothing. `RuntimeStart` comes from
+`std/core/freestanding` (12-std L20).
 
 ## 5. Invariants
 
@@ -614,7 +625,7 @@ lowers `CancelMask`/`CancelUnmask` to nothing.
 | REQ-MIR-7 | Each `defer` body is emitted at most once per exit class (normal fall-through, return, failure, each loop target) it can be reached from. | Corpus code-size test on a function with 8 defers and 6 exit classes: ≤ 48 copies, and exactly the reachable ones |
 | REQ-MIR-8 | Pattern compilation produces a decision tree of size ≤ 4 × (arms × columns); beyond that it falls back to sequential arm testing. | Pathology fixture with a 64-arm, 6-column match |
 | REQ-MIR-9 | The verifier is ≤ 10% of `zaken_mir`'s lines (11 §11.8) and adds ≤ 15% to S5 time when enabled. It is compiled only under `debug_assertions` and in the test runner. | Repository check (line count); benchmark with `--verify-mir` |
-| REQ-MIR-10 | ≤ 25 intrinsic identities and exactly the nine lang items of §4.8.5 are referenced from `zaken_mir` and `zaken_codegen`. | Repository check over the generated tables and `LangItems` uses |
+| REQ-MIR-10 | ≤ 25 intrinsic identities and exactly the seven lang items of §4.8.5 (`Drop`, `Result`, `Scope`, `CancelMask`, `Panic`, `RuntimeStart`, `Interior`) are referenced from `zaken_mir` and `zaken_codegen`. | Repository check over the generated tables and `LangItems` uses |
 | REQ-MIR-11 | Catalog generation is deterministic and takes ≤ 1 s; no generated file exceeds 1,500 lines. | Repository check |
 
 ## 7. Algorithms
@@ -790,9 +801,10 @@ body (04 §4.2). `ArgOperand.mode` is the declared mode; the operand is:
 ### 7.8 Error-return traces
 
 `TraceRecord` statements are emitted only when `LowerOptions.traces` is true.
-Code generation lowers each to a call of the lang item `ErrorTrace` with the
-site's return address; the ring of 32 entries lives in the task's state
-(05 §5.10). In release builds without traces, no statement exists, so the
+Code generation lowers each to a store of the site's return address into the
+trace ring, whose address it reads through the `ThreadSlot` trace-ring word
+(I21; [12-std](12-std.md) §3.3, [10-runtime](10-runtime.md) C9); the ring of
+32 entries lives in the task's state (05 §5.10). No lang item is called. In release builds without traces, no statement exists, so the
 failure path costs nothing extra.
 
 ### 7.9 `scope` and `spawn`
@@ -802,16 +814,30 @@ scope { body }           lowers to
 
   StorageLive(_s: ScopeState)
   _s = Call Scope.Enter()                    // lang item; cannot fail
+  StorageLive(_ff: ?Es); _ff = none          // first-failure slot; Es = body set | children's sets
   [Task scope { state: _s }]
-    body…                                    // spawns: _t = Spawn(id) with env built in the parent
+    body…                                    // spawns: _t = Spawn(id, &_ff) with env built in the parent
     // normal end of the body, value v computed into a temporary:
-    Call Scope.Join(take _s) -> normal | fail(e: children's set)
+    Call Scope.Join(take _s)                 // masked; waits for every child
+    if _ff is .Some(e) { fail e }            // a child failed first
     drops of locals declared inside the scope (inner to outer)
   [/Task scope]
-  // any exit edge leaving the Task scope from inside (failure, return, break):
+  // a failure edge e leaving the Task scope (including a Cancelled caused by a child's failure):
+  if Scope.ClaimFailure(_s) { _ff = widen(e) } else { drop e; Scope.CountLateFailure(_s) }
   Drop(_s, cause)                            // Scope's Drop cancels and joins; cannot fail
-  then the drops of locals declared inside the scope, then the outer drop tree
+  then the drops of locals declared inside the scope, then: fail take _ff!
+  // return and break edges leaving the Task scope:
+  Drop(_s, cause), then the drops of locals declared inside the scope, then the outer drop tree
 ```
+
+**The first-failure slot `_ff`.** A child that fails claims the scope through
+`Scope.ClaimFailure` and writes its error into the parent's `_ff` through a
+pointer in its task record; it then cancels the siblings and the body. The
+body's resulting `Cancelled` takes the failure edge, loses the claim and is
+dropped, so the scope fails with the child's error, not with the body's
+`Cancelled` (07 §7.4). A body failure that wins the claim is reported itself.
+The runtime side, the spawn thunk and the ordering argument are in
+[10-runtime](10-runtime.md) §7.12.
 
 **Lowering rule SCOPE-ORDER (INV-MIR-10).** On every exit from a task scope,
 the join (normal) or the cancelling drop (every other exit) of `_s` comes
@@ -920,8 +946,8 @@ obligations; those are analysis facts. Budget: ≤ 1,500 lines (REQ-MIR-9).
 | DEL-MIR-M3-1 | M3 | `scope`/`spawn`/`SpawnOwned` lowering with SCOPE-ORDER | INV-MIR-10 verified; scope lattice axis passes under the oracle |
 | DEL-MIR-M3-2 | M3 | Catch metadata, trace records, capture slots | ZK0417/ZK0419 corpus passes through `analysis::errors`; FFI capture test |
 | DEL-MIR-M3-3 | M3 | Performance: REQ-MIR-2, 4, 5, 7, 8 | Gated at the 2b exit with T1–T3 |
-| DEL-MIR-M4-1 | M4 | Intrinsics 19–22 (stack start/switch, thread slot, probe interval) and lang items `Scope`, `Task`, `CancelMask`, `RuntimeStart` connected to Std | Runtime in Std runs the M4 corpus natively; REQ-MIR-10 |
-| DEL-MIR-M5-1 | M5 | `ReflectQuery` rows; MIR for generated declarations (quote/splice output lowers like source) | Generated code passes the verifier; reflection corpus |
+| DEL-MIR-M4-1 | M4 | Intrinsics I19–I21 (stack start/switch, thread slot with its FFI-counter and trace-ring selectors), I12–I13 (`RawMove`, `HeapOp`), and lang items `Scope`, `CancelMask`, `RuntimeStart` connected to Std | Runtime in Std runs the M4 corpus natively; REQ-MIR-10 |
+| DEL-MIR-M5-1 | M5 | `MetaQuery`, `MetaEmit` and `BuildDeclare` rows (minimal `MetaQuery` reflection for basic derive arrives at M4, D-57); MIR for generated declarations (quote/splice output lowers like source) | Generated code passes the verifier; reflection corpus |
 | DEL-MIR-M6-1 | M6 | `Optimized` phase invariants for the three release passes ([09-codegen](09-codegen.md) §7.6) | Verifier phase rules; differential tests interpreter vs release |
 | DEL-MIR-M7-1 | M7 | Catalog and lowering cross-checked against the mechanized Zaken-0 rules | Every catalog semantic column traced to a proof rule or marked "Std obligation" |
 
@@ -969,22 +995,19 @@ obligations; those are analysis facts. Budget: ≤ 1,500 lines (REQ-MIR-9).
 
 ## 12. Open items
 
-1. **Where `InstanceProps` is computed (00 §5 vs §2).** 00 §5 places the pure
-   function in `zaken_mir::mono::props` and says S4 calls it, but
-   `zaken_sema` may not depend on `zaken_mir`. Decision needed in 00:
-   **default** — move the pure function to `zaken_sema::props::instance`
-   (it reads only `TypeProps` and type arguments); `zaken_mir::mono` calls it
-   and owns only the per-instance cache. This document assumes the default
-   (`PropsReader` in §3.1).
-2. **Identity of a `Cancelled` case.** 05 §5.8 and 03 §3.8 identify
-   cancellation by a case named `Cancelled`; 10 §10.1 forbids resolution by
-   spelling. Decision needed (a 17-open-questions entry): **default** — a
-   declared case attribute `@cancellation` (at most one per error type,
-   payload-free), checked by S3 and recorded as `TypeProps.cancel_case` in the
-   `api` section. Cancellation points (§4.5) and ZK0419 read that bit.
-3. **The `Interior` lang item.** No chapter names the primitive that marks
-   interior mutability (`Cell`, `RefCell`, `Mutex`, `Atomic`, the scope
-   state). Code generation needs it to decide `readonly`/`noalias`, and the
-   oracle needs it to permit writes through look views. Decision needed in
-   12-std: **default** — one lang item `mem.Interior[T]`, counted in the
-   ≤ 20 lang items.
+Every item is closed by 00 or by a decision in
+[../17-open-questions.md](../17-open-questions.md):
+
+1. **Closed (00 §5).** `InstanceProps` is computed by the pure function
+   `zaken_sema::props::instance_props`; `zaken_mir::mono` calls it and owns
+   only the per-instance cache (`PropsReader` in §3.1).
+2. **Closed (D-59).** The cancellation case of an error enum is marked
+   `@cancellation` (at most one per error type, payload-free), checked by S3
+   and recorded as `TypeProps.cancel_case` in the `api` section; the compiler
+   never finds it by name. Cancellation points (§4.5) and ZK0419 read it.
+3. **Closed (D-60).** Interior mutability has one lang item, `mem.Interior[T]`
+   (12-std L16); code generation never marks a pointer to it `noalias` or
+   `readonly`.
+4. **Closed (12-std O-1, O-2, O-5).** The intrinsic table is 12-std's I1–I25,
+   the lang-item subset is seven, and failure exits of a task scope go
+   through the first-failure slot `_ff` (§7.9).

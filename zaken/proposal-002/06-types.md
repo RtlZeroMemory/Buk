@@ -24,7 +24,7 @@ Status: Zaken proposal.
 | `void` | | Result type of functions that return nothing; written only in function types |
 | `Never` | | The type of `panic(…)` and `fail` expressions; `fails Never` = cannot fail |
 | Structs | `struct Point { x: f64; y: f64 }` | Nominal product; fields are private unless marked `export` |
-| View structs | `view struct Cursor { … }` | Hold views and Copy data only ([04-memory](04-memory.md)) |
+| View structs | `view struct Cursor { … }` | Hold views, Copy data and owned values (D-36, [04-memory](04-memory.md)) |
 | Enums | `enum Shape { Circle(r: f64); Empty }` | Nominal sum with named payloads; exhaustive `match` |
 | View enums | `view enum Token { Ident(name: str); End }` | An enum whose payloads may hold views; a view kind |
 | Tuples | `(int, str)` | Structural; also used to return several values |
@@ -101,8 +101,9 @@ implicit.
 release, which makes behaviour depend on the build mode. Go wraps silently.
 Zaken checks always, as Swift does. The cost is one branch on the overflow
 flag, and LLVM removes it where ranges are known. `+%` and `+|` state modular
-and saturating intent. [17-open-questions](17-open-questions.md) Q9 measures the
-cost on hot loops and asks whether an `unchecked` block is ever needed.
+and saturating intent. Overflow traps in every build; `std/core/unchecked`
+offers `unsafe` unchecked arithmetic for audited hot loops (D-Q9 in
+[17-open-questions](17-open-questions.md)).
 
 ## 6.3 Interfaces
 
@@ -248,4 +249,4 @@ export func Render(widgets: []any Widget, change out: any Writer) fails io.IoErr
 | Literal `300` assigned to `u8` | Compile-time error; `u8(300)` traps at run time; `300.Truncate[u8]()` gives 44 |
 | Comparing an `f64` with NaN | IEEE semantics; `f64` conforms to `PartialOrdered`, not `Ordered`, so `Sort` on floats needs `SortBy(TotalOrder)` |
 | An interface method that returns `Self` | Allowed; such an interface is not dyn-compatible |
-| A conformance in a third package | Rejected by the orphan rule; use a newtype. [17-open-questions](17-open-questions.md) Q10 counts how often this bites. |
+| A conformance in a third package | Rejected by the orphan rule; use a newtype (D-Q10 in [17-open-questions](17-open-questions.md)). |

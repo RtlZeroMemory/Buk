@@ -117,7 +117,7 @@ pub enum EvalSite {
 pub struct EvalEnv<'a> {
     pub mir: &'a dyn MirProvider,          // MIR **before drop elaboration**, by instance
     pub catalog: &'a catalog::Catalog,
-    pub layouts: &'a dyn LayoutLookup,     // see OI-1
+    pub layouts: &'a dyn LayoutLookup,     // zaken_sema::layout (D-56)
     pub decls: &'a dyn ReflectSource,      // signatures, decl tables, conformance index, attributes
     pub options: &'a BuildOptions,         // target and options; every read is recorded
     pub files: &'a dyn InputFiles,         // embed: manifest input roots only
@@ -759,11 +759,14 @@ only by the quote materializer. The surface:
 
 ## 12. Open items
 
-| # | Issue | Source | Proposed resolution (decision needed) |
+Every item is closed by a decision in
+[../17-open-questions.md](../17-open-questions.md):
+
+| # | Issue | Source | Closed by |
 | --- | --- | --- | --- |
-| OI-1 | **Layouts.** 00 §5 makes `Layout` an S9 (`zaken_codegen::abi`) fact read by S9 only. A byte-addressed heap (S7) and `meta.SizeOf` in `const assert` and type functions (S3) need layouts long before S9, and `zaken_interp` cannot depend on `zaken_codegen`. | 00 §2, §5 | Amend 00: move the producer to `zaken_mir::layout`, a pure function of `InstanceProps` and the target, with readers S3 (through S7), S7, S8 and S9. Layout queries are target-tainted (§7.8). |
-| OI-2 | 11 §11.4 says each catalog row carries "its interpreter semantics". If that semantics were generated from the row, INV-INT-4 would compare the catalog with itself. | 11 §11.4 | The row names the `exec` handler only. The semantics is hand-written in `exec.rs`, and the declared effects are checked against it. |
-| OI-3 | The roadmap puts basic derive (Eq, Hash, Copy, Debug) at M4/Phase 3 and reflection and `quote` at M5/Phase 4. Without a reflection subset at M4, those derives would have to be compiler-known, which is library code in the compiler (00 §1, INV-X-10). | 00 §9; 16 §16.2 | DEL-INT-M4-2: deliver minimal reflection and `quote` at M4, and write the four derivers in Std. |
-| OI-4 | 08 §8.6 row 8 freezes regex tables "into static data", but nothing says what a `const` of a type that needs drop means. | 08 §8.6 | A `const` value's type must not need drop (ZK0622). Std types that are built at compile time expose a `static view` form, for example `static Regex`, whose interned storage is never freed. |
-| OI-5 | 08 §8.2 says compile-time code runs on "the provenance-tracking heap". This design tracks allocation provenance in Const mode, but runs the Tree Borrows tags only in Oracle mode, for speed (REQ-INT-1). | 08 §8.2 | Accept the split. Aliasing UB in Std is caught by Oracle runs of Std's tests, and Const results stay deterministic. |
-| OI-6 | The intrinsic budget (≤ 25) now includes `meta_query`, `meta_emit` and `build_declare`, in addition to the allocation, stack-switch and atomic intrinsics. | 00 §11 rule 2 | Register all three in 12-std's intrinsic list with their irreducibility reasons. |
+| OI-1 | **Layouts.** S7's byte-addressed heap and `meta.SizeOf` in `const assert` and type functions (S3) need layouts long before S9, and `zaken_interp` cannot depend on `zaken_codegen`. | 00 §2, §5 | **D-56:** layouts are produced by `zaken_sema::layout`, a pure function of types and target, read by S3 (through S7), S7, S8 and S9; S9 keeps the per-instance cache and ABI lowering. Layout queries are target-tainted (§7.8). |
+| OI-2 | 11 §11.4 said each catalog row carries "its interpreter semantics"; generated semantics would make INV-INT-4 compare the catalog with itself. | 11 §11.4 | **D-56:** the catalog holds static columns only; execution semantics are hand-written in `zaken_interp::execute`, and the declared effects are checked against it. 11 §11.4 now says so. |
+| OI-3 | Basic derive at M4 needs a reflection subset at M4, or the derives would be compiler-known. | 00 §9; 16 §16.2 | **D-57:** minimal reflection and `quote` at M4 (DEL-INT-M4-2), the four derivers in Std; M5 adds splices, json derive and the build program. |
+| OI-4 | What a `const` of a type that needs drop means. | 08 §8.6 | **D-55:** it is rejected (ZK0622); Std types offer `static view` forms for constant data. |
+| OI-5 | Compile-time code tracks allocation provenance in Const mode, but Tree Borrows tags only in Oracle mode. | 08 §8.2 | **D-58:** evaluation runs without full borrow tracking; the oracle mode runs it in tests. |
+| OI-6 | The intrinsic budget includes `meta_query`, `meta_emit` and `build_declare`. | 00 §11 rule 2 | **D-58, D-74:** registered as 12-std's I23–I25 (`MetaQuery`, `MetaEmit`, `BuildDeclare`); the budget is 25 of 25. |

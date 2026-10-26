@@ -39,7 +39,8 @@ across module boundaries.
 - Body checking, inference and the HIR ([04-types-hir](04-types-hir.md)).
 - The encoding of MIR bodies inside `inline` and `comptime` (owned by
   [05-mir](05-mir.md); this document owns only the container and hashing).
-- Computing sizes and offsets (owned by `zaken_codegen::abi`,
+- Computing sizes and offsets (owned by `zaken_sema::layout`, a pure function
+  of types and target, D-56; ABI lowering stays in `zaken_codegen`,
   [09-codegen](09-codegen.md)); this document owns only the `layout` section
   schema.
 - Running evaluations (owned by [08-interp-meta](08-interp-meta.md)); this
@@ -125,12 +126,13 @@ entries, conformance answers and evaluation results its items read.
 | `ConformanceIndex` | `coherence` (S3) | `DeclTable` conformance heads, imported `api` |
 | `.zki` `api`, `tooling` sections | `zki` | the facts above |
 | `.zki` `inline`, `comptime` payloads | `zaken_mir::zki_body` (05-mir) | — (opaque to this crate; hashed here) |
-| `.zki` `layout` payload | `zaken_codegen::abi::zki_layout` (09-codegen) | — (opaque; hashed here) |
+| `.zki` `layout` payload | `zaken_sema::layout` (D-56) | — (opaque; hashed here) |
 | `EvalResult` | `zaken_interp` (S7) | demanded by `sig` through `EvalRequest` |
 
-`zaken_sema` cannot depend on `zaken_mir` or `zaken_codegen` (00 §2). The three
-body/layout sections are therefore produced by later crates as
-`SectionBuf { entries: Vec<ZkiEntry> }` and handed to `zki::assemble` by the
+`zaken_sema` cannot depend on `zaken_mir` or `zaken_codegen` (00 §2). The two
+body sections are therefore produced by a later crate, and the `layout`
+section by `zaken_sema::layout` (D-56), each as
+`SectionBuf { entries: Vec<ZkiEntry> }`, and handed to `zki::assemble` by the
 driver. The container, sorting and hashing stay here, so there is one encoder
 of the file format.
 
@@ -163,7 +165,7 @@ pub struct Decl {
     pub attrs: AttrRange,              // syntax of `@derive`, `@local`, `@must_finish`, …
     pub header: SyntaxRef,             // signature syntax; no body
     pub body: Option<SyntaxRef>,       // for S4; hashed separately
-    pub header_hash: Hash256,          // relative positions only
+    pub header_hash: Hash256,          // position-free (D-67)
     pub body_hash: Option<Hash256>,
 }
 
@@ -204,8 +206,9 @@ Rules applied by `index`:
 4. Naming convention for declarations and members (PascalCase types, functions,
    constants, cases; camelCase fields and parameters) is checked here, with a
    machine-applicable rename.
-5. `header_hash` covers the header syntax with positions relative to the
-   declaration start; trivia and comments are excluded. A file rename inside
+5. `header_hash` covers the header syntax with no positions at all; trivia and
+   comments are excluded, and stored spans are token-relative, so a whitespace
+   edit changes no hash (D-67, [02-syntax](02-syntax.md) §3.3). A file rename inside
    the module changes nothing (E10). A body edit changes only `body_hash`.
 
 ### 4.2 Resolution
@@ -341,8 +344,8 @@ must be `Owned` (a declared type whose kind is not view) or a type parameter
 bounded `Owned`; `Never` is the empty set. Nothing is inferred.
 
 **Parameter names are API.** Named arguments (03 §3.14) bind by name, so a
-renamed parameter breaks callers. Names go in `api`, not `tooling` (09 §9.4
-lists them under `tooling`; see Open items).
+renamed parameter breaks callers. Names go in `api`, not `tooling` (09 §9.4).
+There are no default parameter values; named arguments only reorder (D-40).
 
 ### 4.4 Type properties
 
@@ -430,7 +433,9 @@ pub enum ConfAnswer { Present { entry: ConfEntryRef, hash: Hash256 }, Absent }
    conformance declared in a module `M` does not import is invisible to `M`.
    This keeps lookups a function of the upstream closure, so no module ever
    waits for a downstream one. It is sound because Zaken has no negative
-   reasoning: an absent conformance can only cause a rejection.
+   reasoning: an absent conformance can only cause a rejection. Overlap and
+   the orphan rule are checked per package, and a module's own declarations
+   may shadow prelude names (D-43).
 2. **Orphan rule (per package).** A conformance `T: I` must be declared in the
    package that declares `T`'s head item or the one that declares `I`. A
    blanket conformance (`extend[T: Display] List[T]: Display`) must be in the
@@ -461,7 +466,7 @@ instantiation) and every **module splice** of the module. Derives are **not**
 evaluated in S3: the conformance head is reserved at S2 and its method
 signatures come from the interface, so derived bodies are produced on demand
 for S4. A deriver's interface may declare associated types and constants only
-with defaults.
+with defaults, so the signature phase never runs a deriver (D-42).
 
 ```rust
 pub struct EvalRequest {
@@ -484,7 +489,7 @@ pub struct EvalResult { pub value: ConstValueRef, pub tainted_target: bool,
    computed from a tainted one.
    - An **Options**-tainted value in an exported signature, an exported
      constant or the layout of an exported type is an error in every module
-     (09 §9.5: options change bodies only).
+     (09 §9.5: options change bodies only; D-46).
    - A **Target**-tainted value there is an error outside a platform-named
      module. A module is platform-named iff a segment of its path is a tag from
      the fixed table (`linux`, `windows`, `macos`, `posix`, `x86_64`, `aarch64`).
@@ -593,7 +598,7 @@ arrays and structs as counts plus fields in declaration order.
 - `K`: type. `V`: `ConstEnc` value and its two taint bits.
 - `A`: generics, expanded target encoding.
 
-**`layout` payloads** (encoded by `zaken_codegen::abi`): for a non-generic
+**`layout` payloads** (encoded by `zaken_sema::layout`, D-56): for a non-generic
 exported type, size, alignment, field offsets in declaration order (private
 fields included, unnamed), the enum tag encoding and niche; for a generic
 exported type, the **recipe**: the full field list including private field
@@ -722,7 +727,8 @@ target, compiler_id, versions }`:
    are resolved on demand, so declaration order is irrelevant. Alias cycles
    are detected by an on-stack mark and reported. O(size of headers).
 4. **Identical interface across targets.** For each module with suffix files,
-   run S2/S3 once per supported target and compare `api` section hashes
+   run S2/S3 once per supported target (the `[package] targets` list,
+   default the four 1.0 targets, D-46) and compare `api` section hashes
    (excluding Target-tainted `V` entries, INV-RES-5); on a
    mismatch, diff the sorted rows and report each differing entry with the
    targets involved. Std ships its platform modules' interfaces for all
@@ -837,37 +843,32 @@ checked:
 
 ## 12. Open items
 
-Each item is a contradiction found in 00 or the chapters. This document applies
-the stated resolution; each needs a one-line amendment where noted.
+Each item is a contradiction found in 00 or the chapters, with the resolution
+this document applies. Items marked **Closed** are settled by 00 or by a
+decision in [../17-open-questions.md](../17-open-questions.md).
 
-1. **Instance-property function home (00 §5, §2).** 00 places the pure
-   instance-property function in `zaken_mir::mono::props` and says S4 calls
-   it, but `zaken_sema` may not depend on `zaken_mir`. Resolution here: the
-   function is `zaken_sema::props::instance_props`; `mono` caches its results.
-   Amend 00 §5's producer column.
-2. **`.zki` assembly (00 §2, §5).** 00 says `zaken_sema` owns "the `.zki` writer
-   and reader", but the `layout` payload needs `zaken_codegen::abi` (whose
-   `Layout` fact 00 says only S9 reads) and `inline`/`comptime` need MIR.
-   Resolution: `zaken_sema::zki` owns the container, `api`, `tooling` and
-   hashing; payloads come from `zaken_codegen::abi::zki_layout` and
-   `zaken_mir::zki_body`; the driver assembles. Amend 00 §5's `Layout` readers
-   to include the `layout` section encoder.
+1. **Closed (00 §5).** Instance-property function home. The pure function is
+   `zaken_sema::props::instance_props`; `mono` caches its results. 00 §5 now
+   says so.
+2. **Closed (D-56, 00 §2 and §5).** `.zki` assembly. `zaken_sema::zki` owns the
+   container, `api`, `tooling` and hashing; the `layout` payload comes from
+   `zaken_sema::layout`, the `inline`/`comptime` payloads from
+   `zaken_mir::zki_body`; the driver assembles.
 3. **Exported constant values (09 §9.4 vs 00 §3).** 09 puts constant values in
    `api`, which S3 builds before bodies; 08 §8.2 allows a constant computed by
    a same-module function. Resolution: separate `K` (type, S3) and `V` (value,
-   S7) entries (§4.6). Amend 09 §9.4's `api` row.
-4. **Parameter names (09 §9.4).** Listed under `tooling`, but named arguments
-   make them API. Resolution: in `api`. Amend 09 §9.4.
-5. **Supported target list (D-Q11, 09 §9.5).** "Every target the package
-   declares support for" has no manifest field. Resolution here: the four 1.0
-   targets of 00 §1, always; platform-only code goes in platform-named modules.
-   If the owner wants a narrower list, `[package] targets = [...]` must be
-   added to 09 §9.5.
-6. **Options taint (08 §8.3 vs 09 §9.5).** 08 allows tainted values in platform
-   modules for both `Target` and `Options`; 09 forbids options in any exported
-   signature or layout. Resolution: options are forbidden everywhere, target
-   taint only outside platform-named modules. Amend 08 §8.3.
-7. **Conformance entries "present or absent" (09 §9.4).** Absent conformances
-   cannot be enumerated in a file. Resolution: only present entries are
-   stored; absence is recorded in the reader's read set (§4.5). Amend the
-   wording of 09 §9.4.
+   S7) entries (§4.6). **Closed:** 09 §9.4's `api` row now says so.
+4. **Closed (09 §9.4).** Parameter names are in `api`, because named arguments
+   make them API (named arguments only reorder, D-40).
+5. **Closed (D-46).** Supported target list: `[package] targets = [...]`,
+   default the four 1.0 targets of 00 §1 (09 §9.5).
+6. **Closed (D-46).** Options taint: options are forbidden in every exported
+   signature, constant and layout; target taint only outside platform-named
+   modules. 08 §8.3 now says so.
+7. **Closed (00 §5, 09 §9.4).** Only present conformance entries are stored;
+   absence is recorded in the reader's read set (§4.5).
+8. **Closed (D-39–D-45).** Decided while finalizing and applied where they
+   touch this document: deriver interfaces have defaulted associated items
+   only (D-42, §4.6); conformance visibility, per-package coherence and
+   prelude shadowing (D-43, §4.5). D-39, D-40, D-41, D-44 and D-45 are body
+   checking rules ([04-types-hir](04-types-hir.md)).

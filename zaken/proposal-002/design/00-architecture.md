@@ -14,7 +14,7 @@ IDs it delivers or touches. Reviewers check the change against those IDs. A
 change that breaks an invariant without first amending this design is rejected,
 whatever its tests say. Drift is caught at the point where it starts.
 
-Status: Zaken proposal (design for review). Implementation language: **Rust**
+Status: final design for approval (decision record: [../17-open-questions.md](../17-open-questions.md)). Implementation language: **Rust**
 (owner decision, 26 October 2026).
 
 ## 1. Goals and non-goals of the implementation
@@ -170,7 +170,7 @@ Performance is planned, not tuned later:
 - **Fast paths for debug builds:**
   - Cranelift with line tables only;
   - no MIR optimization passes;
-  - instances shared by layout shape only if Q15 proves it worthwhile.
+  - instances shared by layout shape only as the post-1.0 optimization of D-Q15.
 - **Generated-code quality:**
   - LLVM for release;
   - MIR passes before LLVM limited to the ones that pay: inlining of tiny
@@ -196,6 +196,7 @@ Performance is planned, not tuned later:
 | [12-std](12-std.md) | Std architecture, intrinsics and lang items, layer APIs, co-evolution | STD |
 | [13-testing](13-testing.md) | Corpus, the lattice generator, oracle harness, fuzzing, benchmark harness | TEST |
 | [14-process](14-process.md) | Milestones, the per-milestone deliverables matrix, the review protocol, ownership, failure handling | PROC |
+| [15-ffi-unsafe](15-ffi-unsafe.md) | C interop: header import (raw and safe layers), `zaken cc`, the C ABI, linking, exporting to C, callbacks, Win32 metadata bindings; the unsafe operation set, debug checks, oracle mode for unsafe code, sanitizers, `audit` | FFI |
 
 **Every subsystem document has these sections, in this order:**
 1. **Purpose and scope**, with an explicit non-goals list.
@@ -227,8 +228,8 @@ Performance is planned, not tuned later:
 | M1 Core validation | 1 | Zaken-0 rule table frozen; borrow prototype plus lattice plus oracle on a toy IR; runtime prototype measured |
 | M2 Front end | 2a | Parser, formatter, index, signatures, `.zki`, HIR, MIR, moves and drops, interpreter, minimal `const` |
 | M3 Analyses | 2b | Borrow, must-finish, errors and task analyses on real MIR; lattice and oracle on real MIR; T1–T3 |
-| M4 Native and Std core | 3 | Cranelift, link, runtime in Std, Std layer 1, basic derive; flagship 1 (bsum, wordfreq); T4/T7/T8/T14 |
-| M5 Metaprogramming and services | 4 | Reflection, `quote`, splices, the build program, Std layer 2; flagship 2 (TCP service); T6/T9 |
+| M4 Native and Std core | 3 | Cranelift, link, runtime in Std, Std layer 1, minimal reflection and `quote`, basic derive (D-57); flagship 1 (bsum, wordfreq); T4/T7/T8/T14 |
+| M5 Metaprogramming and services | 4 | Full reflection, module splices, json derive, the build program, Std layer 2; flagship 2 (TCP service); T6/T9 |
 | M6 Release and tools | 5 | LLVM, LSP/MCP, `api diff`, Std layer 3; flagship 3; T5, T10–T15 |
 | M7 1.0 | 6 | The mechanized Zaken-0 proof, the edition policy, the registry, generated docs |
 

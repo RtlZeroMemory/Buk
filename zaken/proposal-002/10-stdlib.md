@@ -43,13 +43,14 @@ touches the compiler.
 std/core        no allocation, no OS: Option, Result, Ordering, interfaces (Eq, Hash, Ordered, Display,
                 Iterator, Cursor, Error, Drop, Copy, Clone), integer and float methods, ranges, slices,
                 str (UTF-8 validated views), simd.Vec[T, N], bit operations, panic, assert
-std/mem         Allocator, Heap, Arena, Scratch, Pool[T] + Handle[T], Box[T], Shared[T], Weak[T],
-                Atomic[T], Cell[T], RefCell[T], raw memory helpers (unsafe)
+std/mem         Allocator, Heap, Arena, Scratch, Pool[T] + Handle[T], Box[T], Shared[T] (non-atomic
+                count, local), AtomicShared[T] (atomic count, Shareable), Weak[T], Atomic[T] (an atomic
+                scalar), Cell[T], RefCell[T], raw memory helpers (unsafe)
 std/collections List, Map (SwissTable), Set, OrderedMap (B-tree), Deque, PriorityQueue, BitSet,
                 SecondaryMap, sort (pdqsort, stable merge), search
 std/text        String, Builder, Unicode (case, normalization, segmentation), Words, Lines, Split,
                 utf16, ascii
-std/fmt         Display, Debug, formatting plans ($"…"), number formatting (Ryu), parsing (Eisel–Lemire
+std/fmt         Debug, formatting plans ($"…"; Display lives in std/core), number formatting (Ryu), parsing (Eisel–Lemire
                 for floats, integers with radix)
 std/io          Reader, Writer, buffered I/O, Out, Err, In
 std/fs          paths, files, directories, metadata, walking, watching, temporary files
@@ -136,7 +137,7 @@ independently so the toolchain stays small.
 | Buk's inferred effect system (`uses(Io)`, `noalloc`) | `in alloc` in signatures; Std I/O types passed as values; `zaken query effects` derives call-graph facts as a tool ([13](13-agent-tooling.md)) | Compiler-enforced "this function does no I/O" |
 | Higher-kinded types | Iterator adapters, `Option`/`Result` methods, concrete combinators | Abstracting over container constructors |
 | Specialization | Type functions in the owning package ([08](08-metaprogramming.md) §8.4) | Open, third-party specialization |
-| Generators (`yield`) | Iterator structs, `iter.FromFn((state) => …)` | Writing an iterator as a straight-line function with `yield` (open question Q14) |
+| Generators (`yield`) | Iterator structs, `iter.FromFn((state) => …)` | Writing an iterator as a straight-line function with `yield` (no generators in 1.0, D-Q14) |
 | Operator overloading beyond Std interfaces | `Add`, `Mul`, `Index` and similar interfaces for numeric, SIMD and matrix types | Custom operator symbols |
 | Exceptions and `recover` | `attempt`, `Result` utilities, `log` with error-return traces | In-process recovery from bugs |
 | Buk's compiler-known containers | All containers are library code | — |

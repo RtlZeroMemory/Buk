@@ -20,7 +20,7 @@ this chapter says so.
 | Generics | Checked once, monomorphized | Checked, monomorphized, HKT | Checked (traits), monomorphized | Duck-typed `comptime` | Checked (type sets), dictionaries | Reified | Macros |
 | Metaprogramming | One compile-time language; derive and module splices | Scalar `const`, four derives | Proc macros, `const fn` | `comptime`, reflection | `go generate`, reflection | Source generators, reflection | Preprocessor |
 | Module unit | Directory | File | Crate plus `mod` tree | File | Directory | Assembly and namespace | File |
-| Build speed (design intent) | One-function edit ≤ 100 ms (daemon) | 10.7 s for a 50K-line private edit | Slow; 55% wait more than 10 s | Fast and improving | Fast | Fast | Fast, but headers blow up |
+| Build speed (design intent) | One-function edit to a runnable binary ≤ 500 ms by relinking (T7) | 10.7 s for a 50K-line private edit | Slow; 55% wait more than 10 s | Fast and improving | Fast | Fast | Fast, but headers blow up |
 | Keywords | 36 (40 counted like Buk's lexer) | 58 | ≈38 | ≈49 | 25 | ≈100+ | 32–44 |
 | Maturity | none | experimental | high | pre-1.0 | high | high | very high |
 
@@ -323,7 +323,8 @@ robust.
 - Structured concurrency with no detached spawn.
 - A `.zki` interface file.
 - Agent-facing structured diagnostics and a facts or query API.
-- A measured spike to choose the compiler's implementation language.
+- A deliberate choice of the compiler's implementation language (here Rust,
+  the owner's decision, D-Q5).
 - Staged delivery with gates.
 
 **Where they differ:**

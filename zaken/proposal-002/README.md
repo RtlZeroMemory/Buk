@@ -12,11 +12,11 @@ designed only for AI.
 
 | | |
 | --- | --- |
-| Status | **Proposal for review. Nothing is implemented.** No soundness or performance claim is made for Zaken. Every number about Zaken is a target. |
+| Status | **Final design for the owner's approval. Nothing is implemented.** Every design decision is recorded in [17-open-questions](17-open-questions.md), the decision record. The compiler is written in Rust (owner decision, D-Q5). No soundness or performance claim is made for Zaken. Every number about Zaken is a target. |
 | Branch | `slice/zaken-proposal-002` (slice spec: [roadmap/slices/ZAKEN-PROPOSAL-002.md](../../roadmap/slices/ZAKEN-PROPOSAL-002.md)) |
 | Presentation | [presentation.html](presentation.html): self-contained, works offline |
 | Written | 26 October 2026, against Buk `main` at `e6e83b743` (analysis at `3cf422e1c`) |
-| Authors | Claude Opus 5.5, in the role the owner called "Muse", with Claude Fable 5.1 as advisor; eight research agents (Opus 5.5) and three adversarial reviewers (§ "How this proposal was made") |
+| Authors | Claude Opus 5.5, in the role the owner called "Muse", with Claude Fable 5.1 as advisor; research agents and a census agent (Opus 5.5), adversarial reviewers in two rounds, and design writers for the `design/` set (§ "How this proposal was made") |
 
 ## A. Executive summary
 
@@ -69,7 +69,7 @@ Phases 0–1, which test the model, cost less than Buk's next borrow sprint
 | Bugs | Panic with cleanup, plus Trap | Panic aborts |
 | Concurrency | Inferred Direct / Suspending / Selectable, `await`; runtime mostly designed | Stackful tasks, no `await`, structured `scope` |
 | Generics | Checked; higher-kinded types; specialization | Checked once; neither |
-| Metaprogramming | Scalar `const` and 4 derives run; Eras 2–4 designed | One compile-time language, derive and module splices, in Phase 4 |
+| Metaprogramming | Scalar `const` and 4 derives run; Eras 2–4 designed | One compile-time language: basic derive as Std code in Phase 3, module splices and the build program in Phase 4 |
 | Modules | File modules, three visibility levels, cycles within packages | Directory modules, two levels, no cycles between modules |
 | Compiler | F# on .NET, 4 IRs, verifiers re-derive facts, library in the compiler | Rust, 2 IRs, one producer per fact, library in Std |
 | Size | 58 keywords, 892 diagnostic codes, 10.6K-line specification | 36 keywords (40 counted like Buk's lexer, which also reserves `true`, `false`, `as` and `view`), ≤ 250 codes at 1.0, ≤ 35K-token reference |
@@ -118,8 +118,9 @@ the build when the language grows.
 - No async story for embedded targets.
 - No ecosystem and no training data at the start.
 
-Chapters 14 and 15 list these, and 17 lists the experiments that could
-overturn them.
+Chapters 14 and 15 list these. Chapter 17 records each decision with the
+check that verifies it during development and the fallback agreed in advance,
+and chapter 19 measures what the view rules cost in real code.
 
 ## Reading guide
 
@@ -144,8 +145,31 @@ The chapters follow the sections the brief asked for:
 | O. Comparison with existing languages | [14-comparison](14-comparison.md) |
 | P. Edge cases and failure analysis | [15-edge-cases](15-edge-cases.md) |
 | Q. Development roadmap | [16-roadmap](16-roadmap.md) |
-| R. Unresolved questions | [17-open-questions](17-open-questions.md) |
+| R. Decision record | [17-open-questions](17-open-questions.md): every decision, with its verification and pre-agreed fallback |
+| Buk heritage and guarantees | [18-buk-heritage-and-guarantees](18-buk-heritage-and-guarantees.md): what Zaken keeps from Buk, and which guarantees it gives |
+| Borrowing impact | [19-borrowing-impact](19-borrowing-impact.md): the census of what the view rules cost in real code |
+| Engineering design | [design/](design/00-architecture.md) 00–14: the normative specification the compiler, runtime, Std and tools are built against |
 | Research reports | [research/](research/) |
+
+The engineering design set, one line each:
+
+| File | Subject |
+| --- | --- |
+| [00-architecture](design/00-architecture.md) | Master architecture: crates, pipeline, IRs, fact registry, invariants, milestones M0–M7 |
+| [01-driver-query-cache](design/01-driver-query-cache.md) | Query engine, persisted cache, CLI and daemon |
+| [02-syntax](design/02-syntax.md) | Lexer, parser, syntax tree, formatter and the full grammar |
+| [03-resolve-interfaces](design/03-resolve-interfaces.md) | Module index, resolution, signatures, type properties, coherence, `.zki` |
+| [04-types-hir](design/04-types-hir.md) | Type checker, inference, generics and the HIR |
+| [05-mir](design/05-mir.md) | MIR, the operation catalog and lowering |
+| [06-borrowck](design/06-borrowck.md) | The view-semantics rule table R1–R27 and the borrow checker |
+| [07-analyses](design/07-analyses.md) | Moves and drops, must-finish, errors, cancellation, task crossing |
+| [08-interp-meta](design/08-interp-meta.md) | Interpreter, dynamic oracle, compile-time evaluation and metaprogramming |
+| [09-codegen](design/09-codegen.md) | Monomorphization, ABI, Cranelift and LLVM, partitions, linking |
+| [10-runtime](design/10-runtime.md) | Scheduler, stacks, I/O, timers and cancellation mechanics |
+| [11-diagnostics-tooling](design/11-diagnostics-tooling.md) | Diagnostic model, codes, JSON, explain, query, LSP, MCP |
+| [12-std](design/12-std.md) | Std architecture, intrinsics, lang items and layer APIs |
+| [13-testing](design/13-testing.md) | Corpus, lattice generator, oracle harness, fuzzing, benchmarks |
+| [14-process](design/14-process.md) | Milestones, deliverables, review protocol and failure handling |
 
 **Code labels.** Every code block says what it is:
 - *Zaken proposal*: not implemented anywhere;
@@ -188,8 +212,21 @@ The chapters follow the sections the brief asked for:
    - agent usability and syntax.
 
    Their findings and the changes made are summarized in
-   [review-notes.md](review-notes.md).
-5. **Independence from PR #87.** Another proposal for Zaken
+   [review-notes.md](review-notes.md). The semantics reviewer then re-attacked
+   the rewritten memory rules in a second round. A third semantics review on
+   the final rule table is pending (review-notes, "Round 3").
+5. **The borrowing census.** A census agent measured what the view rules would
+   cost in real code: about 1.23 million lines of Rust and all of Buk's Std,
+   dogfood and showcase code ([research/09](research/09-borrow-impact-census.md), summarized in
+   [19-borrowing-impact](19-borrowing-impact.md)). Its result led to static
+   views and to view structs that own fields (D-29, D-36).
+6. **Fable consults.** Besides the adjudication in step 3, Fable was
+   consulted again on design questions while the proposal was finalized.
+7. **Design writers.** Writer agents produced the engineering design set
+   [design/](design/00-architecture.md) (00–14) against the master
+   architecture, and folded every remaining question into the decision record
+   ([17-open-questions](17-open-questions.md), D-28–D-70).
+8. **Independence from PR #87.** Another proposal for Zaken
    (ZAKEN-PROPOSAL-001, PR #87) was opened earlier the same day. This proposal
    was written without reading it, so that the owner gets two independent
    designs. [14-comparison](14-comparison.md) §14.5 compares the two after the

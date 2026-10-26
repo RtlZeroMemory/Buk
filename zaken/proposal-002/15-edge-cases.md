@@ -34,8 +34,10 @@ handle, not storage ([04](04-memory.md) §4.6). So by E3 the result depends on
 `text`. If the body returns a new `String` it built in `alloc`, the body check
 fails: the result is not a view of `text`. The fix is to return `String`. The
 signature then says the truth: borrowed or owned, never "maybe". Functions that
-want copy-on-write return `Text`, a Std enum with `Borrowed(str)` and
-`Owned(String)` cases, as a `view` kind with an explicit `from(text)`.
+want copy-on-write return `Cow[str]`, a Std view enum with a borrowed and an
+owned case, with an explicit `from(text)`. Text that is either static or owned,
+Rust's `Cow<'static, str>`, is Std's `text.StaticOrString`: an owned enum of
+`static str` or `String`, which an owned struct may hold (D-38, D-72).
 
 ### A struct that wants to borrow two unrelated things
 
@@ -69,7 +71,7 @@ bus.On(take (e) => mine.Update((n) => n + 1))   // `take` lambda: owns its captu
 
 **Verdict: owned captures only.** This is the most common place where Rust
 programmers reach for `Rc<RefCell<…>>`, and Zaken asks for the same answer:
-`Shared[Cell[T]]`, or `Atomic` across tasks. The diagnostic names both
+`Shared[Cell[T]]`, or `AtomicShared` across tasks. The diagnostic names both
 options.
 
 ### Recursive data with sharing (a DOM-like tree with parent pointers)
@@ -116,19 +118,21 @@ cannot be masked by a warm cache.
 
 | # | Ambiguity | Current resolution | Still open? |
 | --- | --- | --- | --- |
-| S1 | Does `from(self)` mean "borrows self" or "inherits what self views"? | Decided by the declared kind of `self`'s type: a view struct inherits, an owned type borrows. Inheritance applies only to shared views taken from shared fields or parameters; anything reached through `change` is a reborrow of `self`. Interfaces spell `like(self)` for inherit-only. | No |
+| S1 | Does `from(self)` mean "borrows self" or "inherits what self views"? | Decided by the declared kind of `self`'s type: a view struct inherits, an owned type borrows. Inheritance applies only to shared views taken from shared fields or parameters; anything reached through `change` is a reborrow of `self`. Interfaces spell `like(self)` for inherit-only. A view struct that owns non-Copy fields borrows (S14). | No |
 | S2 | What is the default dependency when several parameters could back a view? | No default; `from(…)` is required, with an exact fix-it | No |
 | S3 | Does a `change` view reached through a look access allow writes? | No: look downgrades | No |
 | S4 | Are two results of one call in conflict? | No: they are mutually disjoint and conflict only with their sources | No |
 | S5 | How are owned containers of views (`List[str]`) classified? | Generic instances that hold views are view kinds, inheriting from their type arguments; their methods borrow like any view kind's | No |
 | S6 | Can a `scope` handle be stored in a struct? | It is a view of the scope, so only in a `view struct` that lives inside the scope | No |
-| S7 | Do `const if` arms that name another target's declarations type-check? | Checked against that target's interface | Detail open (Q11) |
+| S7 | Do `const if` arms that name another target's declarations type-check? | Every arm is checked against the interfaces of every target the package declares (D-Q11, D-46) | No |
 | S8 | Is `Cancelled` catchable? | Yes, but a wildcard arm that swallows it is an error, and cancellation re-fails at the next blocking call | No |
 | S9 | What happens to a `@must_finish` value captured by a task that is cancelled? | Its `Drop` runs on the failure path, like any other value | No |
 | S10 | Can a closure's error set be inferred? | Yes, inside its enclosing body only. A closure stored in an owned field must have a declared function type, which includes its error set. | No |
 | S11 | What may a callee write into a `change` parameter of a view kind? | Rules W1–W3 ([04-memory](04-memory.md) §4.3) | No |
 | S12 | What region does a `scope` borrow cover? | The whole scope: children may borrow only owners declared outside the `scope` expression, and the join runs before the block's own drops | No |
 | S13 | Can a `Task` handle outlive its scope? | No: `Task[T, E]` is a view of its scope | No |
+| S14 | May a `view struct` own fields, and what does `from(self)` mean then? | Yes (D-36): its owned fields drop with it, and views of them borrow the struct. With owned non-Copy fields, `from(self)` defaults to borrow; a method returning only views of the view fields writes `like(self)` (D-47) | No |
+| S15 | Does `list.Push(list.Len())` conflict, since `Push` takes `change self`? | No: two-phase `change` arguments. The exclusive loan activates when the call starts (D-52) | No |
 
 ## 15.3 Security considerations
 
@@ -144,15 +148,15 @@ cannot be masked by a warm cache.
 - **Memory safety covers safe code only.** `unsafe` blocks carry reasons that
   `zaken audit` lists. Fuzzing harnesses in Std target parsers and decoders.
 - **Denial of service.** The default hasher (foldhash) is fast but not
-  DoS-resistant. `Map.WithHasher(SipHash)` is documented for untrusted keys.
-  [17-open-questions](17-open-questions.md) Q16 asks whether the default should
-  be randomized.
+  DoS-resistant on its own, so `Map` uses a random per-process hash seed and
+  iterates in insertion order, which keeps programs deterministic
+  (D-Q16). `Map.WithHasher(SipHash)` is documented for untrusted keys.
 
 ## 15.4 Performance pitfalls
 
 | Pitfall | Mitigation |
 | --- | --- |
-| Overflow checks in hot loops | LLVM range analysis; `+%` and `+\|`; the measured cost decides Q9 |
+| Overflow checks in hot loops | LLVM range analysis; `+%` and `+\|`; `std/core/unchecked` in `unsafe` for audited loops (D-Q9) |
 | Bounds checks | Iterators and slices avoid most of them; `GetUnchecked` in `unsafe` |
 | Stack reservation per task with very high fan-out | Configurable reservation; a task budget per scope; a stackless optimization later ([07](07-concurrency.md) §7.10) |
 | Monomorphization blow-up | Thin generic shells; build-wide deduplication; size reports from `zaken query instances` |
@@ -163,12 +167,12 @@ cannot be masked by a warm cache.
 
 | # | Risk | Likelihood | Impact | Mitigation | Detection |
 | --- | --- | --- | --- | --- | --- |
-| R1 | The view model rejects too many real programs: authors keep hitting "owned structs never hide a borrow" | medium | high | The census in Q2 before committing; Std handles; good diagnostics | The census, then ZAB family 1 |
+| R1 | The view model rejects too many real programs: authors keep hitting "owned structs never hide a borrow" | low–medium | high | Done: the census ([19](19-borrowing-impact.md)) found about 1–2% of types need a rewrite relative to Rust once static views (D-29) and view structs that own fields (D-36) are adopted, and an annotation burden matching Rust's; Std handles; good diagnostics | ZAB family 1; flagship friction logs |
 | R2 | The borrow checker is unsound in a corner (view structs, closures, scopes) | medium | very high | Phase 1 gate: semantics table, generated lattice, dynamic oracle, then a mechanized calculus ([04](04-memory.md) §4.13) | The oracle on every accepted program |
 | R3 | Stackful tasks cost too much memory or behave badly on Windows | low–medium | medium | Phase 1 runtime prototype with written abandonment criteria; semantics independent of the runtime | The prototype measurements |
-| R4 | Rust's own build times slow compiler development | medium | medium | Coarse crates, data-oriented IR, loop budgets; Go fallback measured in Phase 0 | `cargo check` time as a gate |
+| R4 | Rust's own build times slow compiler development | medium | medium | Coarse crates, data-oriented IR, loop budgets; the 50K-line `cargo check` measurement at M0 | `cargo check` time as a gate |
 | R5 | Zaken recreates Buk's process overhead | medium | high | Process rules in [11](11-compiler.md) §11.10: evidence out of git, risk-sized review, budgets as gates, generated context files | Monthly measurement of the share of docs-only commits and review rounds per change |
 | R6 | Agents write worse Zaken than Rust or Go, because of no training data | high at first | medium | Compact reference (AF-L1), structured diagnostics, ZAB gates | ZAB |
-| R7 | Metaprogramming Model B proves too weak, so pressure builds to add staging | low–medium | medium | Census rule: add restricted staging only if more than 2 of about 20 real cases need it (Q13) | The census |
+| R7 | Metaprogramming Model B proves too weak, so pressure builds to add staging | low–medium | medium | Census rule: add restricted staging only if more than 2 of about 20 real cases need it (D-Q13: no staging in 1.0) | The census |
 | R8 | The language grows feature by feature until it is Buk again | medium | very high | Complexity budgets ([02](02-philosophy.md) §2.4) enforced by checks; the ten-question admission test | The budgets fail the build |
 | R9 | Two proposals compete (this one and PR #87), and the owner's decision stalls | — | medium | [14-comparison](14-comparison.md) §14.5 lists the differences that need a decision | — |

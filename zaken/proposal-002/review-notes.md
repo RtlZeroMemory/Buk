@@ -30,7 +30,7 @@ That is where Buk's cost came from too. It is why the Phase 1 gate
 | --- | --- | --- | --- |
 | S-F1 | "Kind decides `from(self)`" duplicated exclusive views out of `change` fields of a view struct | `w.Get()` twice returns two live `change []byte` views of one buffer | **Fixed.** Inherit applies only to shared views taken from shared fields or parameters; anything through `change` reborrows ([04](04-memory.md) §4.3 "Which mode") |
 | S-F2 | `List[str]` methods got inherit semantics, so `list.Get(0)` then `list.Clear()` dangled | — | **Fixed.** Owned generic instances borrow `self`. Loans are transitive. (§4.3, §4.4) |
-| S-F3 | No rule for writes into `change` parameters (`dst.Push(s)`); `Cell[str]` smuggling | `Stash(change list, tmp.AsStr())`, then drop `tmp` | **Fixed** with rules W1 (callee), W2 (caller) and W3 (`Cell` etc. need `T: Owned`) (§4.3) |
+| S-F3 | No rule for writes into `change` parameters (`dst.Push(s)`); `Cell[str]` smuggling | `Stash(change list, tmp.AsStr())`, then drop `tmp` | **Fixed** with rules W1 (callee), W2 (caller) and W3 (`Cell` etc. need `T: Owned`) (§4.3). Later refined by N5: only `Cell` and `RefCell` admit views (D-28). |
 | S-F4 | E5 ("take is never a source") broke `ToList(take self)` and generic `Wrap[T]` | `Wrap[str]` result with no sources | **Fixed.** A `take` parameter is never *borrowed* but is inherited from. Rule G propagates sources through type parameters. (§4.3) |
 | S-F5 | Look parameters passed by value let a view of the callee's frame escape | Copy struct `B.Bytes()` | **Fixed.** A parameter that can be a dependency is passed by reference, decided from the signature (§4.3) |
 | S-F6 | Allocator handles: uncounted copies, arena state outliving its arena, non-atomic counts across tasks | — | **Fixed.** `in` passes an allocator view; containers store counted handles with atomic counts; arena state lives in its first page, owned by the count; stored allocators use `AllocHandle` (§4.6) |
@@ -64,7 +64,7 @@ That is where Buk's cost came from too. It is why the Phase 1 gate
 | B-F1 | `local`, needs-drop and kind derived from private fields were missing from `api`, so adding a private `Cell` field left stale accepted code | **Fixed.** Kind and `local` are declared on exported types; needs-drop and must-finish are hashed into each type's `api` entry. Scenario E5 split into E5a and E5b ([09](09-modules-build.md) §9.4, [12](12-performance.md) §12.6) |
 | B-F2 | A body was keyed by items it *names*, not items it *reads*: aliases, conformance lookups, types reached through results | **Fixed.** Read-set keys, per-(type, interface) conformance entries (present or absent), alias hash includes its target ([11](11-compiler.md) §11.6) |
 | B-F3 | The "signatures only" pass needs compile-time evaluation, which can cycle within a module | **Fixed.** Evaluations needed by signatures, field types, `requires` or generation may call only upstream modules (the proc-macro-crate rule); they are evaluated on demand and counted ([11](11-compiler.md) §11.2, [08](08-metaprogramming.md)) |
-| B-F4 | T7 ≤ 100 ms depended on in-place binary patching that nothing scheduled, with no PE/COFF precedent; "byte-identical daemon output" was contradictory | **Fixed.** Relinking is the 1.0 path; T7 ≤ 500 ms by relinking; patching is Q25; daemon equivalence means same behaviour and same objects |
+| B-F4 | T7 ≤ 100 ms depended on in-place binary patching that nothing scheduled, with no PE/COFF precedent; "byte-identical daemon output" was contradictory | **Fixed.** Relinking is the 1.0 path; T7 ≤ 500 ms by relinking; patching is post-1.0 (D-Q25); daemon equivalence means same behaviour and same objects |
 | B-F5 | No phase gated the headline build-speed targets | **Fixed.** Invariants are gated from Phase 2; T1–T3 at 2b, T4/T7/T8/T14 at Phase 3, T6/T9 at Phase 4, the rest at Phase 5. A miss means a fix or a written redesign, never a carry ([16](16-roadmap.md) §16.2) |
 
 **Build-speed P2 and P3:** applied.
@@ -89,21 +89,24 @@ That is where Buk's cost came from too. It is why the Phase 1 gate
 - **Roadmap and process.**
   - Phase 2 split into 2a and 2b; minimal compile-time features moved to 2a
     and basic derive to 3.
-  - Q3 and the annotation census moved to Phase 0.
+  - Q3 and the annotation census moved to Phase 0. Both are now done:
+    directory modules (D-Q3) and the census ([19](19-borrowing-impact.md)).
   - The ZAB load is reduced to smoke runs per phase.
   - Wall-time budgets are warnings outside their gates.
   - Test layers must mature for three phases before they can be retired.
   - Harness code is capped.
   - Facts are enforced by Rust privacy.
   - The catalog is generated from a data file.
-  - The language spike runs on a 50K-line synthetic crate.
+  - The `cargo check` measurement runs on a 50K-line synthetic crate. Rust is
+    now the owner's decision (D-Q5), so this is an M0 budget check, not a
+    language choice.
   - Native actions hash their toolchain.
 
 ## Syntax and honesty review: P1 findings (all fixed)
 
 | # | Finding | Disposition |
 | --- | --- | --- |
-| H-P1-1 | The newline rule broke leading-dot method chains (`.ToList()` on its own line parsed as an enum case) | **Fixed.** A line beginning with `.` continues the previous one. `.Case` shorthand is limited to typed positions and to match/catch arms ([03](03-language.md) §3.2) |
+| H-P1-1 | The newline rule broke leading-dot method chains (`.ToList()` on its own line parsed as an enum case) | **Fixed.** A line beginning with `.` continues the previous one. `.Case` shorthand is limited to typed positions and to match/catch arms ([03](03-language.md) §3.2). Later amended by D-65: `.Case` parses at any operand position and type checking reports a missing expected type; a leading `?.` also continues. |
 | H-P1-2 | The `MapIterator` overengineering example used a stale September signature; current `kernel.buk:249` has three parameters and a failure set | **Fixed.** Relabelled as historical, with the current line cited ([01](01-buk-assessment.md) §1.4, [14](14-comparison.md) §14.4) |
 | H-P1-3 | The README said the whole fresh implementation costs less than Buk's next borrow sprint | **Fixed.** The claim now covers only Phases 0–1, which is what the roadmap supports |
 
@@ -150,7 +153,7 @@ That is where Buk's cost came from too. It is why the Phase 1 gate
 - **`take (x) => …` stays** as the owned-lambda spelling, matching the owned
   function type `take (A) => R`. The reviewer preferred removing it. It stays
   because a lambda whose body only reads a capture still needs a way to own
-  it. Q27 settles the spelling with agent data.
+  it. Decision D-Q27 keeps the spelling.
 - **`Drop`, `Box`, `Cell` and `match … =>` keep their familiar names.**
   §3.12 now says why. C# switch expressions use `=>` as well.
 - **No delta re-review has re-attacked every fix.** Only the rewritten memory
@@ -176,7 +179,7 @@ The semantics reviewer re-attacked the rewritten §4.3–4.6 at `0966444f2`.
 | N2 | P1 | Untyped write-back made every `Write(buf)` freeze `buf` for the writer's lifetime, which broke the basic I/O loop | **Type-directed write-back**: a view may flow into a `change` parameter only if that parameter's declared type mentions the view's type or a type parameter it instantiates |
 | N3 | P1 | Lambdas that mutate a capture had Copy types (a data race); `local` captures were invisible in the type | `change (A) => R` (move-only, Rust's `FnMut`); `local` function types |
 | N4 | P1 | Rule F let a view of an owned capture outlive its lambda | Rule F also borrows the function value |
-| N5 | P1 | W3 forbade `Cell[?view Node]`, so arena graphs could not be expressed | View-kind `T` allowed in `Cell`, `RefCell`, `Mutex` and `RwLock`, with a subset check at each store |
+| N5 | P1 | W3 forbade `Cell[?view Node]`, so arena graphs could not be expressed | Only `Cell` and `RefCell` (single-task, `local`) admit a view-kind `T`, with a coverage check at each store; `Mutex`, `RwLock`, `Shared`, `AtomicShared` and `Channel` require `T: Owned` (D-28, D-50, D-71; [design/06](design/06-borrowck.md) R13) |
 | N6 | P1 | A Copy `any I` could dispatch `change` methods through two aliases | `view any I` (Copy, look methods only) and `change any I` (move-only) |
 | N7 | P2 | Arena drops could read freed neighbours | Arena `T` may not have a user `Drop` |
 | N8 | P2 | The must-finish ban removed `?T` and `Result` | Both propagate must-finish structurally; `match take` discharges it |
@@ -196,7 +199,16 @@ proposal does not claim it.
 **Rule budget.** To keep the view model from growing into Buk's relation
 algebra, the Phase 1 semantics table has a hard budget of **30 numbered rules**
 for kinds, boundaries, write-back, bodies, drops, lambdas and dynamic values.
-It now holds about 24. If Phase 1 needs more than 30, the gate fails. The
-fallbacks are then more runtime checks (handles and dynamic borrows), or the
-"inferred inside a package" model M-A′ from research/04 §3.3. The model is not
-allowed to grow silently.
+It now holds 27 ([design/06-borrowck](design/06-borrowck.md) §4.1). If Phase 1
+needs more than 30, the gate fails. The fallback is fixed by D-Q1: a rule found
+unsound is replaced by rejecting the pattern and providing a runtime-checked
+Std alternative (handles, `RefCell`), never by an inferred boundary fact. The
+model is not allowed to grow silently.
+
+## Round 3 (pending)
+
+A third semantics review runs on the final rule table R1–R27 in
+[design/06-borrowck](design/06-borrowck.md), after the decisions D-47–D-58
+were folded into it. Its findings and dispositions will be recorded here. The
+M1 gate (Zaken-0, the generated lattice and the dynamic oracle) remains the
+mechanical check that follows it.

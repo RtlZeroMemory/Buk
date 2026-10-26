@@ -43,7 +43,7 @@ reads are unchanged.
   the driver hosts and schedules them.
 - Code generation, partitioning and linker invocation ([09-codegen](09-codegen.md));
   the driver only schedules them and caches their outputs.
-- In-place binary patching (Q25; not in 1.0).
+- In-place binary patching (D-Q25; not in 1.0).
 - A remote cache service. The store format permits one (keys are hermetic);
   building it is post-1.0.
 - Package fetching protocol and registry ([12-std](12-std.md) and 14-process
@@ -583,7 +583,7 @@ For a private-body edit with a daemon:
 From a cold CLI process the same path adds process start, graph mapping and
 the parallel stat (REQ-DRV-P1's 50 ms), within T8's 1 s. These budgets are
 allocations of the T7 and T8 targets, not measurements; linking dominates,
-which is why Q25 (patching) exists.
+which is why D-Q25 (patching) exists.
 
 ### 7.9 The work pool
 
@@ -710,16 +710,11 @@ critical path: SourceText(src/filter.zk) → Parse → BodyHir(filter.Keep) → 
    implements it as `module_header_hash` over per-item `header_hash`
    (02-syntax §3.3), sorted by kind and name so that file and declaration
    order do not matter. 00 needs no change if the owner accepts this reading.
-2. **00 §1 says "three host targets" and lists four** (x86_64 Windows,
+2. **Closed (00 §1).** 00 §1 now says four host targets (x86_64 Windows,
    x86_64 Linux, aarch64 Linux, aarch64 macOS). The store layout is per
-   target and does not depend on the count; 00 needs the number corrected.
-3. **The command set in the assignment omits `lint`, `doc` (13 AF-T1),
-   `affected` (09 §9.8) and `watch` (11 §11.6), and the flags `run --interp`
-   (16) and `build --runtime none` (07 §7.10).** This document includes them;
-   00 §9 and 09 §9.9 should list them too.
-4. **Body keys with relative positions.** 04 §3 keys S4 by "body syntax hash
-   with function-relative positions" and 03 §4.1 hashes headers the same way;
-   that re-checks a body after a whitespace edit inside it, which REQ-DRV-E1
-   forbids. Default: S2 and S4 read the position-free hashes of
-   [02-syntax](02-syntax.md) §3.3, and stored spans are token-relative
-   (02-syntax open item 3).
+   target and does not depend on the count.
+3. **Closed (D-70).** The command set includes `lint`, `doc`, `affected`,
+   `watch`, `run --interp` and `build --runtime none`; 09 §9.9 lists them.
+4. **Closed (D-67).** S2 and S4 read the position-free hashes of
+   [02-syntax](02-syntax.md) §3.3, and stored spans are token-relative; 03 §4.1
+   and 04 §3.1 now say so.
