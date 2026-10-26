@@ -1,0 +1,2 @@
+# Writer ffi: foreign (Zig) pointer spellings quoted in the comparison table of chapter 20.
+20-ffi-unsafe.md: | Pointer types | `*const`/`*mut`, `NonNull` | `*T`, `[*]T`, `[*:0]T`, `?*T`, `[*c]T` |

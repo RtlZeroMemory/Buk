@@ -71,7 +71,7 @@ One writer per owner module per wave (00 §10).
 // zaken_mir::analysis — each takes the Built body and read-only inputs, returns its fact and its diagnostics
 pub fn moves(b: &MirBody, cat: &Catalog, props: &dyn PropsReader) -> (MoveFacts, Diags);
 pub fn musfinish(b: &MirBody, cat: &Catalog, props: &dyn PropsReader, mv: &MoveFacts) -> (FinishFacts, Diags);
-pub fn errors(b: &MirBody, cat: &Catalog, sigs: &dyn SigReader, props: &dyn PropsReader) -> (ErrorFacts, Diags);
+pub fn errors(b: &MirBody, cat: &Catalog, sigs: &dyn SigReader, props: &dyn PropsReader, mv: &MoveFacts) -> (ErrorFacts, Diags);
 pub fn tasks(b: &MirBody, cat: &Catalog, props: &dyn PropsReader) -> (TaskFacts, Diags);
 pub fn elaborate(b: &MirBody, mv: &MoveFacts, props: &dyn PropsReader) -> MirBody;   // Built -> Elaborated
 
@@ -80,10 +80,10 @@ pub struct Diags(Vec<Diagnostic>);   // zaken_diag model; sorted by (location, c
 
 ### 3.2 Per-function schedule (S6)
 
-```
+```text
 lower (S5) ─► moves ─┬─► borrow (BCK, reads MoveFacts; scope regions)
                      ├─► musfinish (reads MoveFacts)
-                     ├─► errors
+                     ├─► errors (reads MoveFacts for attempt carriers, §7.4)
                      └─► tasks
               all clean ─► elaborate ─► S8 / S9 and the interpreter's run mode
 ```
@@ -122,8 +122,8 @@ pub struct SpawnFact { pub site: Loc, pub crossing: Range<u32> } // range into a
 ```
 
 Each fact type's constructor is private to its producer module (INV-X-3).
-`MoveFacts` is read by BCK, `musfinish` and `elaborate`; the others are read by
-diagnostics and tools (`zaken query`).
+`MoveFacts` is read by BCK, `musfinish`, `errors` and `elaborate`; the others
+are read by diagnostics and tools (`zaken query`).
 
 ### 3.4 Facts read
 
@@ -156,8 +156,15 @@ A move path exists for every place that appears as a `Move` operand, a `Drop`
 target or an assignment destination, plus all its prefixes. Projections
 through `Deref`, `DerefRaw`, `Index` and `Range` never form move paths: moving
 out of them is an error (ZK0151, ZK0153), and assigning through them is a
-write, not an initialization. A path's subtree is contiguous in a pre-order
-numbering, so "the path and all its descendants" is a bit range.
+write, not an initialization. Two kinds of path exist because of a type,
+whether or not the body names them: the must-finish payload paths of §7.3,
+and the `VariantField(Err)` path of the result local of every `attempt` whose
+set is cancel-carrying (the carrier path of §7.4). So a result that is never
+matched still has its `Err` path in the table. Such a **referent place** is initialized by
+definition, so the overwrite drop of its old value needs no move path to be
+checked: `musfinish` checks it by type (§7.3, D-137). A path's subtree is
+contiguous in a pre-order numbering, so "the path and all its descendants" is
+a bit range.
 
 ### 4.2 Dataflow engine
 
@@ -183,13 +190,13 @@ loop-nesting depth.
 | --- | --- | --- |
 | INV-ANL-1 | **Soundness of initialization.** If `moves` reports no diagnostic, no execution of the body reads, borrows or moves a place that is uninitialized at that point. | Oracle on every accepted corpus and lattice program (reads of uninitialized emulated memory are oracle failures) |
 | INV-ANL-2 | **Exactly-once drop.** After elaboration, every owned value is dropped exactly once on every path that does not abort, and never after it was moved or consumed. | Oracle: the destructor trace of Elaborated MIR equals that of Built MIR run with dynamic flags; double drop or leak of a non-`Shared` value is an oracle failure |
-| INV-ANL-3 | **One reverse order.** Drops and defers run in the reverse of declaration order, except the task-scope join, which runs before every local declared inside the scope (05 INV-MIR-10). Elaboration never reorders statements. | Drop lattice axis (exit × holder × nesting); verifier phase rule |
+| INV-ANL-3 | **One reverse order.** Drops and defers run in the reverse of declaration order, with no exception: the task-scope state `_s` is an ordinary local, declared first in its scope, so its join follows the drops of the scope's inner locals and precedes the drops of everything declared outside it (D-135). Elaboration never reorders statements. | Drop lattice axis (exit × holder × nesting); verifier phase rule; `drops/scope-guard` corpus |
 | INV-ANL-4 | **Masked cleanup.** Every cleanup run that still contains a drop or defer after elaboration is bracketed by `CancelMask`/`CancelUnmask`, and no cleanup run contains a failure edge. | 05 verifier (INV-MIR-7); runtime corpus case: a blocking call inside a `Drop` during cancellation completes |
 | INV-ANL-5 | **`take self` does not re-run `Drop`.** In a `take self` method declared on type `T` (`SelfParam { destructured: true }`), the end of `self` is a field-wise drop of the remaining fields; `T.Drop` is never called on `self` from inside such a method. | Corpus: a type with a `Drop` that counts calls and a `Finish(take self)`; the oracle counts 0 `Drop` calls after `Finish` |
 | INV-ANL-6 | **No partial move out of a `Drop` type** except from a destructured `self` (INV-ANL-5); no move out through a view; no move out of a dynamically indexed element. | Corpus compile-fail families ZK0151–ZK0153; lattice "move site" axis |
-| INV-ANL-7 | **Must-finish completeness.** If `musfinish` reports nothing, no value whose type is must-finish is dropped on a normal exit (scope end, return, break, continue, overwrite, discard) while initialized. | Oracle in must-finish mode: a normal-cause drop of a must-finish value is a failure |
+| INV-ANL-7 | **Must-finish completeness.** If `musfinish` reports nothing, no value whose type is must-finish is dropped on a normal exit (scope end, return, break, continue, overwrite, discard) while initialized, including an overwrite through a view, a pointer or an index (D-137). | Oracle in must-finish mode: a normal-cause drop of a must-finish value is a failure; `finish/overwrite-through-view` corpus |
 | INV-ANL-8 | **Error-set soundness.** If `errors` reports nothing, every value reaching `Fail` belongs to the function's declared set, and every catch dispatch is exhaustive over the set reaching it (the residual propagates through a marked `try`). | Error lattice (set × handler × path) under the interpreter; ZK0418 corpus |
-| INV-ANL-9 | **Cancellation is never swallowed silently.** An accepted wildcard or member-type arm that can receive a cancel-carrying member either has every `Cancelled` case it can receive named by an earlier arm, or leaves only by re-raising the bound value unchanged, propagating another call's failure, or diverging. | ZK0419 corpus; error lattice axis "handler = wildcard / type arm, path = cancelled" |
+| INV-ANL-9 | **Cancellation is never swallowed silently.** An accepted wildcard or member-type arm that can receive a cancel-carrying member either has every `Cancelled` case it can receive named by an earlier arm, or leaves only by re-raising the bound value unchanged, propagating another call's failure, or diverging. The `Err` payload of an `attempt` result over a cancel-carrying set is never dropped on a normal exit while it may be initialized; it is re-raised, moved out into such an arm, or moved as a whole into another place (D-138). | ZK0419 corpus (`errors/retry-loop`); error lattice axis "handler = wildcard / type arm / `attempt`, path = cancelled" |
 | INV-ANL-10 | **No `local` crossing.** Every operand listed in a catalog row's `crosses` column has a non-`local` type (for views, a non-`local` referent) when `tasks` reports nothing. | Concurrency corpus; lattice "crossing type" axis; the oracle in multi-task mode checks that no `local`-typed allocation is touched from two tasks |
 | INV-ANL-11 | **Retired: moved to BCK.** "A child borrows only places whose owner is declared outside its scope" (H21) is a borrow-checker rule, [06-borrowck](06-borrowck.md) R27 and ZK0141 (D-56, D-69). | — |
 | INV-ANL-12 | **Catalog-only semantics.** Transfer functions read `OpRow` columns; no analysis names an `OpCode`, `Rvalue` variant or `IntrinsicId`. | INV-X-4 lint |
@@ -345,10 +352,35 @@ type:
   was never moved as a whole.
 
 **Rule ZK0420.** At every `Drop` whose cause is normal (`ScopeEnd`, `Return`,
-`Break`, `Continue`, `Overwrite`, `Discard`), if any must-finish path under
-the dropped place is maybe-initialized in `MoveFacts`, report ZK0420. Drops
-with cause `Failure` are abandonment: the type's `Drop` runs, and that is the
-intended behaviour (04 §4.2).
+`Break`, `Continue`, `Overwrite`, `Discard`), report ZK0420 if either:
+- any must-finish path under the dropped place is maybe-initialized in
+  `MoveFacts`; or
+- **(referent overwrite, D-137)** the dropped place contains a `Deref`,
+  `DerefRaw`, `Index` or `Range` projection and its **type** has a must-finish
+  path. Such a place has no move path (§4.1), and it is initialized by
+  definition, so the type alone decides. This is the `Overwrite` drop that
+  lowering emits for `*p = v`, `w = next` on a `change` parameter, and
+  `ws[i] = w` on an array.
+
+Drops with cause `Failure` are abandonment: the type's `Drop` runs, and that
+is the intended behaviour (04 §4.2).
+
+```zaken
+// corpus: reject ZK0420
+// The old writer behind the view is dropped by the overwrite without Finish: its buffer is lost
+func Replace(change w: FileWriter, take next: FileWriter) {
+    w = next
+}
+```
+
+```zaken
+// corpus: accept
+// The fix the help names: take the old value out, then finish it
+func Replace(change w: FileWriter, take next: FileWriter) fails io.IoError {
+    let old = mem.Replace(change w, take next)
+    try old.Finish()
+}
+```
 
 What discharges an obligation, all through ordinary move facts:
 - passing the value to a `take self` method (`Finish`) or any `take`
@@ -392,8 +424,10 @@ ordinary rule applies (and a cancelled child drops it on its failure path,
 
 **Fixes.** ZK0420: insert `try v.Finish()` before the scope end when the
 enclosing function's set admits `Finish`'s set (machine-applicable), else
-help text naming `catch`. ZK0423: none; the help names finishing the value
-before the lambda, or passing it to a `spawn` (04 §4.9).
+help text naming `catch`. For a referent overwrite, replace `p = v` with `let
+old = mem.Replace(change p, take v)` and `try old.Finish()` under the same
+condition. ZK0423: none; the help names finishing the value before the lambda,
+or passing it to a `spawn` (04 §4.9).
 
 Complexity: O(drops × must-finish paths per drop) bit tests, reading
 `MoveFacts` only.
@@ -447,7 +481,77 @@ binding and every local assigned from a carrier by `UseMove`, `ErrWiden` or
   `continue`s, or `fail`s with a different value (wrapping `e` in a new error
   hides the `Cancelled` case from every later handler).
 
-Complexity: O(arm region size) per arm; O(catch arms × members) for coverage.
+**Wrapping is a swallow; naming is not (R3-5, D-138).** `e => fail .Read(cause:
+e)` over a set that can carry `Cancelled` is ZK0419: the new value's case is not
+a cancellation case, so every outer handler, and the claim of a scope (07
+§7.4), sees an ordinary failure. An arm that **names** the `Cancelled` case
+before the wildcard may do anything, including mapping it to the outer type's
+own `@cancellation` case or returning an exit code: naming is the deliberate
+act, and the level-triggered flag still fails the task's next blocking call.
+05 §5.8 has the accepted and rejected pair.
+
+**`attempt` carriers (R3-2, D-138).** `attempt call` turns the outcome into a
+`Result` local, and cancellation can then leave through data instead of an arm.
+For an `attempt` whose set is cancel-carrying, the `VariantField(Err)` move path
+of the result local is a **carrier path**; `moves` creates it from the type
+(§4.1), so it exists even when the result is never matched, as in
+`FetchForever` below. `errors` reads `MoveFacts` and
+reports ZK0419 at every normal-cause `Drop` (scope end, overwrite, discard,
+`break`, `continue`, `return`) of a place under which a carrier path is
+maybe-initialized. The path is discharged:
+- by `try r` (re-raise);
+- by a `match` or `is` arm that moves the payload out: the arm's binding is
+  then an arm carrier, and the region rule above applies to it, so an arm
+  `.Err(.Cancelled) => …` before `.Err(e) => …` passes;
+- by the discriminant edge into `.Ok` (the edge effect of §7.1.1 kills the
+  `Err` path);
+- by moving the whole result into another place: a container, a field, a call
+  argument, a return value. The receiver now holds the data. ZK0419 is per
+  function, so the obligation does not travel; this is the documented limit,
+  and it is what lets `results.Push(attempt t.Wait())` collect every outcome
+  (07 §7.4).
+
+```zaken
+// corpus: reject ZK0419
+// Never terminates under cancellation: every retry fails at once with Cancelled, and the
+// Err payload is dropped at the end of each iteration
+func FetchForever(u: Url, in alloc): Page {
+    for {
+        let r = attempt http.Get(u)
+        if r is .Ok(page) { return page }
+    }
+}
+```
+
+```zaken
+// corpus: accept
+// Terminates under cancellation: the Cancelled case is named and re-raised; Sleep is a second
+// cancellation point
+func FetchWithRetry(u: Url, in alloc): Page fails net.HttpError | task.Cancelled {
+    var delay = 100.Millis()
+    for {
+        match attempt http.Get(u) {
+            .Ok(page) => return page
+            .Err(.Cancelled) => fail net.HttpError.Cancelled      // named: the guarded arm below cannot receive it
+            .Err(e) if e.IsTransient() => {
+                try time.Sleep(delay)
+                delay = delay * 2
+            }
+            .Err(e) => fail e
+        }
+    }
+}
+```
+
+**Masked bodies are exempt.** A `Drop.Drop` body and a `defer` block always
+run with cancellation masked: every call of drop glue and every `defer` run is
+bracketed (contract C7 of [10-runtime](10-runtime.md)), so no blocking call
+there can fail with a `Cancelled` case. ZK0419 does not apply inside them, so a
+`Drop` that ignores a close error (`_ = attempt fs.Remove(self.tempPath)`) is
+accepted. A function such a body calls is checked normally.
+
+Complexity: O(arm region size) per arm; O(catch arms × members) for coverage;
+O(normal-cause drops × carrier paths) bit tests for `attempt` carriers.
 
 **Facts for tools.** `ErrorFacts.edges` gives `zaken query` the set on every
 failure edge; `catches` gives the members reaching each arm and the residual
@@ -478,7 +582,7 @@ catalog row has a non-empty `crosses` column (`Spawn`, `SpawnOwned`), each
 crossing operand's type τ is decomposed into the components that cross:
 - for an environment tuple, each field;
 - for an owned component, τ itself;
-- for a view component (`view T`, `[]T`, `str`, a view struct), its referent
+- for a view component (`view T`, `T[]`, `str`, a view struct), its referent
   types (07 §7.6: "a look borrow across tasks requires the type to be
   non-`local`");
 - for a function value, its function type, which is `local` iff a capture is
@@ -494,6 +598,16 @@ loss), or use `Mutex`/`AtomicShared` (D-71). Not machine-applicable.
 void` (owned captures, `fails Never`, 03 §3.11); `tasks` checks only that its
 function type is not `local` (the same ZK0143 rule on `SpawnOwned`'s `crosses`
 role).
+
+**`task.Blocking`, `task.WithStack` and `task.Enter`** also run a function on
+another thread or task, but they are Std calls, not catalog operations (D-133).
+Their crossing check is S4's: the parameter's written function type is
+non-`local`, so a lambda with a `local` capture, or a view of a `local` value,
+fails the coercion (R24, ZK0132). The rule is the same as ZK0143's
+decomposition, and `tasks` does not repeat it.
+
+`Task[T, E]` and the `Scope` handle are `@local` (D-132): a `Task` or a scope
+handle among a spawn's crossing operands is ZK0143.
 
 Complexity: O(spawn sites × crossing components).
 
@@ -550,12 +664,12 @@ one new code so the census of S6–S8 codes is in one place:
 | ID | Milestone | Deliverable | Acceptance criteria |
 | --- | --- | --- | --- |
 | DEL-ANL-M0-1 | M0 | Module skeletons; the dataflow engine API; size budgets wired into the repository check | Repository check passes on the skeleton |
-| DEL-ANL-M1-1 | M1 | The Zaken-0 rule-table rows for moves, drops (with defers and SCOPE-ORDER), must-finish, cancellation masking and task crossing | Rows reviewed against 04 §4.2, §4.4, §4.5, 05 §5.8, 07 §7.2/§7.6; the toy-IR prototype implements them and passes H5b, H21, H22 |
+| DEL-ANL-M1-1 | M1 | The Zaken-0 rule-table rows for moves, drops (with defers and the scope state in reverse order, D-135), must-finish (with the referent overwrite, D-137), cancellation masking, `attempt` carriers (D-138) and task crossing | Rows reviewed against 04 §4.2, §4.4, §4.5, 05 §5.8, 07 §7.2/§7.6; the toy-IR prototype implements them and passes H5b, H21, H22 |
 | DEL-ANL-M2-1 | M2 | `dataflow`, `moves` with ZK0150–ZK0153 | Moves corpus and lattice cells pass; INV-ANL-1 under the oracle |
 | DEL-ANL-M2-2 | M2 | `drops` (elaboration, flags, open drops, destructured self) | INV-ANL-2, 3, 5 under the oracle on the M2 corpus; REQ-ANL-6 |
-| DEL-ANL-M3-1 | M3 | `musfinish` with ZK0420 and ZK0423 | INV-ANL-7 under the oracle; `attempt` + `match take` corpus accepted; `List[FileWriter]` rejected |
-| DEL-ANL-M3-2 | M3 | `errors` with ZK0416–ZK0419, ZK0421 | Error lattice (set × handler × path × cancellation) passes; REQ-ANL-5; fix-it tests |
-| DEL-ANL-M3-3 | M3 | `tasks` with ZK0143 | Concurrency corpus (07 §7.3 patterns 1–8 accepted; 15 §15.1 rejections) |
+| DEL-ANL-M3-1 | M3 | `musfinish` with ZK0420 (including referent overwrites) and ZK0423 | INV-ANL-7 under the oracle; `attempt` + `match take` corpus accepted; `List[FileWriter]` rejected; the two `Replace` cases of §7.3 |
+| DEL-ANL-M3-2 | M3 | `errors` with ZK0416–ZK0419 (including `attempt` carriers and wrapping), ZK0421 | `lattice/expect-errors.toml` met (set × handler × path × route); REQ-ANL-5; fix-it tests; the retry-loop pair of §7.4 and the wrapping pair of 05 §5.8 |
+| DEL-ANL-M3-3 | M3 | `tasks` with ZK0143 | `lattice/expect-tasks.toml` met; concurrency corpus (07 §7.3 patterns 1–8 accepted, the view-`Wait` case rejected; 15 §15.1 rejections) |
 | DEL-ANL-M3-4 | M3 | Performance: REQ-ANL-1, 2, 4 | Gated at the 2b exit with T1–T3 |
 | DEL-ANL-M4-1 | M4 | Masked cleanup connected to the Std runtime; elaborated MIR consumed by Cranelift | INV-ANL-4 runtime case passes natively; differential test interpreter vs native on the drop lattice |
 | DEL-ANL-M5-1 | M5 | Analyses run on generated declarations exactly as on source | Reflection/derive corpus: diagnostics point into `.zaken/gen` files with origin spans |
@@ -566,11 +680,49 @@ one new code so the census of S6–S8 codes is in one place:
 
 - **Corpus families:** `corpus/moves/*` (one case per ZK0150–ZK0153 rule plus
   accepted near-misses), `corpus/drops/*` (order, flags, open drops, enums,
-  destructured self, defers, SCOPE-ORDER), `corpus/finish/*` (ZK0420 per
-  normal cause, discharge forms, `?T`/`Result`, ZK0422 per position),
-  `corpus/errors/*` (ZK0416–ZK0419, ZK0421; partial catch; generic `E`),
-  `corpus/tasks/*` (the eight patterns of 07 §7.3; ZK0143 per component kind;
-  H5b; H21 and ZK0141–ZK0142 are in BCK's `scope/` family).
+  destructured self, defers, the scope state in reverse order with a lock
+  guard declared inside the scope, D-135), `corpus/finish/*` (ZK0420 per
+  normal cause, referent overwrites, discharge forms, `?T`/`Result`, ZK0422
+  per position), `corpus/errors/*` (ZK0416–ZK0419, ZK0421; partial catch;
+  generic `E`; `attempt` carriers; wrapping), `corpus/tasks/*` (the eight
+  patterns of 07 §7.3; ZK0143 per component kind, including `Task` and
+  `Scope`; H5b; H21 and ZK0141–ZK0142 are in BCK's `scope/` family).
+- **The scope-guard case** (R4-7). A `Mutex` guard declared inside a scope is
+  dropped before the join, so a child that locks the same mutex proceeds:
+
+  ```zaken
+  // corpus: accept
+  // expected drop trace: `g` released, then the join; the child then locks and increments
+  func GuardInsideScope(m: Mutex[int]) fails LockError {
+      try scope {
+          var g = try m.Lock()
+          g.value += 1
+          spawn () => { var h = try m.Lock(); h.value += 1 }
+      }                                    // inner drops (g), then the join (D-135)
+  }
+  ```
+
+- **Expectation tables (round-3 F8).** ANL owns three of the five lattice
+  tables of [13-testing](13-testing.md) §3.3; each is declarative and never
+  generated from the checker:
+  - **`lattice/expect-errors.toml`** (TEST-L2): per (set, handler, path,
+    route) the expected verdict (accept or the code), the propagated set and,
+    for a cancellation path, whether the task ends cancelled;
+  - **`lattice/expect-moves.toml`** (TEST-L3): per cell the verdict, the
+    expected drop trace (order and count, INV-ANL-2/3) and the must-finish
+    discharge;
+  - **`lattice/expect-tasks.toml`** (TEST-L4, with BCK for R27): per (crossing
+    type, capture mode, owner placement, exit) the verdict (ZK0143, ZK0141 or
+    accept) and, for an accepted cell, the scope's result under collect-all.
+
+  The axes TEST adds are **accepted**: the route axis of L2 (direct, helper,
+  lambda, generic instantiated with `Never`, `try for`, interface method),
+  because ZK0419 and ZK0416 must hold on every route; and the exit axis of
+  L4, with the values normal, child failure consumed, child failure
+  unconsumed, early exit (`return`, `break`), parent cancellation and
+  explicit `Cancel`, because they decide the claim (D-130). TEST-L5's table,
+  `lattice/expect-cancel.toml`, is RT's with ANL ([10-runtime](10-runtime.md)
+  §10).
 - **Lattice axes** (generated by 13-testing):
   - moves: value kind (Copy, owned, `Drop` type, enum) × move site (local,
     field, variant field, constant element, dynamic element, through a view)
@@ -579,14 +731,16 @@ one new code so the census of S6–S8 codes is in one place:
     cancellation) × holder (local, field, defer, task-scope state) × nesting
     (0–3);
   - must-finish: holder (local, `?T`, `Result`, field of a must-finish type,
-    generic argument, lambda `Move` capture, spawn capture) × discharge (`Finish`, `take`, `return`, `match take`,
-    none) × exit;
+    generic argument, lambda `Move` capture, spawn capture, referent of a
+    `change` view or an index) × discharge (`Finish`, `take`, `return`,
+    `match take`, `mem.Replace` then `Finish`, none) × exit;
   - errors: set (one member, several, generic `E`, cancel-carrying) × handler
-    (`try`, full catch, partial catch, wildcard, member-type arm, `attempt`) ×
-    path (success, failure, cancellation);
+    (`try`, full catch, partial catch, wildcard, member-type arm, wrapping
+    arm, named `Cancelled` arm, `attempt` with its result dropped, matched or
+    moved) × path (success, failure, cancellation) × route (TEST);
   - tasks: crossing type (owned, view, function value, `local`, generic with
-    and without `Shareable`) × capture mode (the inside/outside owner axis is
-    BCK's, 06 §10.2).
+    and without `Shareable`, `Task`, `Scope`) × capture mode × exit (TEST); the
+    inside/outside owner axis is BCK's, 06 §10.2.
 - **Oracle:** every accepted program runs on Built MIR under the provenance
   oracle, in must-finish mode and multi-task mode; INV-ANL-1, 2, 7 and 10
   are checked there.

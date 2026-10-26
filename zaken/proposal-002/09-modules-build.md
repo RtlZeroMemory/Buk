@@ -108,17 +108,23 @@ or timestamps, and is sorted. It has separately hashed sections:
 
 | Section | Contents | What depends on its hash |
 | --- | --- | --- |
-| `api` | Exported names and complete signatures: types, modes, parameter names (named arguments make them API), view dependencies, error sets, interfaces, constant types, and constant values as separate entries produced after the module's bodies. Per exported type: its kind, `@local`, needs-drop and must-finish (computed from structure where not declared). One entry per present (type, interface) conformance; a lookup that finds none is recorded in the reader's read set. An exported alias hashes its text plus its target's `api` hash. | Type checking of importers, **per imported item** |
-| `layout` | Size, alignment and offsets of exported types with private fields; enum tags | Code generation of importers only (they re-emit, never re-check) |
+| `api` | Exported names and complete signatures: types, modes, parameter names (named arguments make them API), view dependencies, error sets, interfaces, constant types and grades, the values of **signature-grade** constants only, and member-name entries. Per exported type: its kind, `@local`, needs-drop and must-finish (computed from structure where not declared). One entry per present (type, interface) conformance; a lookup that finds none is recorded in the reader's read set. An exported alias hashes its text plus its target's `api` hash. **Produced before any body of the module is checked** (D-150). | Type checking of importers, **per imported item** |
+| `layout` | Size, alignment and offsets of exported types with private fields; enum tags; full shapes for reflection | Code generation of importers, and evaluations that reflected on the type |
+| `collect` | One entry per `@register(R)` declaration (D-106) | Only the collectors that read that registry |
 | `inline` | Typed IR of exported generic bodies, and of the private generic helpers, interface default methods and type functions they reach | Instantiation in importers that use those items (per item) |
 | `comptime` | Typed IR of exported functions callable at compile time, hashed per item | Only the compile-time evaluations that called that item |
 | `tooling` | Documentation, spans | The editor only; never a build input |
 
 **What this buys:**
-- **A body edit to a non-generic function changes no section except its own
-  `comptime` entry.** That entry re-runs only the compile-time evaluations that
-  called the function; when there are none, dependents do nothing, and only
-  that function's object and the link step re-run.
+- **A body edit to a non-generic function changes no `api`, `layout` or
+  `collect` entry in any module.** It changes the `comptime` entries whose
+  closure contains the function, so only the compile-time evaluations that
+  read them re-run, and importer bodies re-check only where such an
+  evaluation's value changed. A constant computed by a same-module function is
+  *body-graded*: its value never enters `api`, and using it in a signature is
+  an error (ZK0251, D-150), so no chain from one module's bodies to another's
+  signatures can form. The traced case is
+  [design/01](design/01-driver-query-cache.md) §7.12.
 - **Type-definition facts live in `api`.** A private field edit that flips an
   exported type's needs-drop (or kind, or `local`) changes `api`, not just
   `layout`, so importers re-check exactly the items that use the type.
@@ -163,14 +169,27 @@ sqlite = { url = "https://pkgs.zaken.dev/sqlite", version = "0.8.0", lazy = true
 [unsafe]
 allow = ["sqlite"]                      # packages allowed to contain unsafe or extern code
 
-[options]                               # typed options; only the root package may set them
+[options]                               # this package's own typed options (D-152)
 log_level = { type = "enum", values = ["off", "error", "info", "debug"], default = "info" }
 
+[options.json]                          # root only: values for a dependency's declared options
+max_depth = 128
+
 [native]                                # declarative native inputs
-c_sources = ["native/*.c"]
-link      = ["sqlite3"]
-embed     = ["assets/**"]               # roots readable by compile-time embed()
+c_sources  = ["native/*.c"]
+c_flags    = ["-DNDEBUG"]
+link       = [{ name = "sqlite3", kind = "dynamic" }]   # kind = "dynamic" | "static"; optional path
+link_paths = ["C:/sdk/lib"]             # root only; absolute paths allowed here and hashed into the lock
+frameworks = ["CoreFoundation"]         # macOS
+embed      = ["assets/**"]              # roots readable by compile-time embed()
+
+[[native.cimport]]                      # header import (design/15 §7.2, A9)
+bind    = "bind/sqlite.toml"
+module  = "sqlite"                      # safe module; the raw module is sqlite/raw (a platform module, D-163)
+headers = ["vendor/sqlite3.h"]
 ```
+
+`[package] kind = "staticlib" | "dylib"` builds a C-consumable library (D-82).
 
 That is the whole format. There are no features, `build-dependencies`,
 `dev-dependencies`, per-target dependency tables or profile sprawl:
@@ -188,7 +207,14 @@ That is the whole format. There are no features, `build-dependencies`,
 The build uses, for each package and major version, the highest minimum
 reachable from the root. Go's MVS is linear-time, deterministic and changes
 versions only when a developer asks. `replace` exists only in the root
-manifest.
+manifest. The gaps Go leaves are closed by D-161:
+
+| Question | Go | Zaken | Why the difference |
+| --- | --- | --- | --- |
+| Withdrawn versions | `retract` in a later `go.mod`; still selectable as a minimum | Registry **yank**: still selected when it is a stated minimum, never chosen by `zaken update` or for a new requirement; `--locked` fails on a yanked version in the lock (ZK0755), otherwise a note | Same reproducibility; the lock is the review point, so it must show the yank |
+| 0.x versions | `v0` is one unstable line: `v0.8` → `v0.9` may break silently | The compatibility unit of `0.y.z` is `0.y` (Cargo's rule); `0.8` and `0.9` need separate dependency keys | Semver says `0.y` minors break; MVS must not unify them |
+| Path dependencies | `replace` with a path, rejected on publish by convention | `zaken publish` rejects any `path` dependency (ZK0756) | A published package must resolve without the author's tree |
+| Major versions | `/v2` in import paths | A separate dependency key per major (`json1`, `json`) | Imports never change on an upgrade |
 
 **Lock and integrity.** `zaken.lock` records, for each resolved package:
 - its version;
@@ -205,12 +231,33 @@ for builds without network access.
    module's exported interface must be identical on every target the package
    supports, and the compiler checks this. Platform-only APIs live in
    platform-named modules such as `std/os/linux`.
-2. **Typed options**, readable in code as compile-time constants
-   (`build.Options.LogLevel`).
-   - Only the root package sets options, so conflicting requests cannot arise.
+2. **Typed options, namespaced per package (D-152).** Each package declares
+   its own options in its own `[options]` table, with a type and a default, and
+   reads only those (`build.Options.LogLevel` in package `acme` is
+   `acme.log_level`).
+   - **Only the root sets values**: `[options.<package>]` tables in the root
+     manifest, or `--option json.max_depth=128`. An intermediate package can
+     neither set nor read a dependency's options.
+   - **Diamond rule: one unit.** MVS selects one version per package and
+     compatibility line, and that package has exactly one value per option in
+     the build, the root's or its default. Two packages that depend on `json`
+     get the same `json`; no unification step exists, because no one but the
+     root can ask for a value.
    - **An option may not affect any exported signature, constant or layout.**
      Options change bodies only. A value derived from `build.Target` may
-     affect them, but only in platform-named modules (D-46).
+     affect them, but only in platform modules (D-46, D-163).
+
+   **The Cargo counterexample, worked.** In Cargo, crate A enables
+   `reqwest/rustls-tls` and crate B enables `reqwest/native-tls`; feature
+   unification compiles both into B's build, and a mutually exclusive pair
+   fails or silently picks one. In Zaken: (a) an additive capability (serde's
+   `derive`) is a separate module (`serde/derive`) that A imports and B does
+   not, so nothing unifies; (b) a choice of backend is an option of the `http`
+   package, `tls = { type = "enum", values = ["native", "rustls"] }`, which
+   only the root sets, once; A and B compile against the same `http` `api`
+   whatever the value, because the option cannot change it; (c) a library
+   that needs rustls-specific API imports the `http/rustls` module directly.
+   No configuration of A and B can conflict.
 3. **Optional functionality is a separate module or package.** With lazy
    dependencies and module granularity, unused parts are never fetched or
    compiled.

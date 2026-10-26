@@ -4,12 +4,14 @@
 design. It has two IRs between syntax and the backend: a typed tree and a MIR
 control-flow graph. **Every semantic fact has exactly one producer**, and a
 single operation catalog defines what each IR operation does. Function bodies
-are checked in parallel against declared signatures. Debug builds use a fast
-backend and release builds use LLVM. One process serves the command line, the
-editor and agents.
+are checked in parallel against declared signatures. Debug builds use the
+backend the M2 shoot-out picks; release builds use LLVM from M2, and the
+frontend preserves every fact LLVM needs instead of reimplementing its
+optimizations (D-193, [design/09](design/09-codegen.md) §7.6–§7.8). One process
+serves the command line, the editor and agents.
 
 Status: Zaken proposal. The normative engineering specification is the
-[design/](design/00-architecture.md) set (00–14): crate ownership, the IR
+[design/](design/00-architecture.md) set (00–16): crate ownership, the IR
 specifications, the rule table, invariants and milestones. This chapter gives
 the strategy and its reasons; where the two differ, the design set governs.
 Research basis:
@@ -34,15 +36,15 @@ weights are:
 | Language | Score | Deciding facts |
 | --- | ---: | --- |
 | **Rust** | **87** | Sum types and exhaustive `match` (Buk's most useful F# property). Agents fix Rust compile errors in loops: top SWE-bench Multilingual resolve rate at 58.1%; RustAssistant fixes ≈74% of compile errors. Unique compiler infrastructure: Cranelift, rust-analyzer's architecture, salsa. Native startup, no GC. |
-| Go | 77 | Builds itself fast; agents strong; the TypeScript 7 port shows 8–12× over JavaScript. No sum types; LLVM only through cgo. |
+| Go | 77 | Builds itself fast; agents strong; the TypeScript 7 port measured 9.3–13.5× over JavaScript (research/08 §A.1). No sum types; LLVM only through cgo. |
 | C# with NativeAOT | 76 | Good tooling and agents; fixes startup. Keeps a GC heap; sum types still arriving. |
 | C++ | 67 | LLVM's native API. Memory bugs; slow builds; weaker agent repair rates (28.6% on SWE-bench Multilingual). |
 | Swift | 67 | Good language. Smaller toolchain on Windows. |
-| OCaml | 65 | Excellent for compilers. Declaration order like F#; little agent training data. |
+| OCaml | 65 | Excellent for compilers. Declaration order like F#; little agent training data. (Windows: research/08 recorded mingw-only support for 5.0; OCaml 5.3 restored the MSVC port, so Windows is not scored against it.) |
 | C | 65 | Total control. Everything by hand. |
-| F# (status quo) | 64 | Carries every measured Buk cost: ≈1.3 s startup and JIT per compile, a GC heap that grew 27% over 50 edits, file-order constraints that forced two producers of one fact. |
+| F# (status quo) | 64 | ≈1.3 s startup and JIT per compile, and file-order constraints that forced two producers of one fact. Buk's +27% host-heap growth is assigned to its own cache retention, not to the GC (gate.md:217–218), and its 25.49 GB per host edit is unattributed (gate.md:228), so neither counts against F#. NativeAOT works for F#, but it is proven only for Buk's 995-line client (`Buk.Client.fsproj:7`), not for a compiler. |
 | Odin | 64 | Fast, data-oriented. Small ecosystem; little agent data. |
-| Zig | 57 | Data-oriented and fast. Pre-1.0 churn ("Writergate"); stale agent training data; the self-hosted backend was not the Windows default as of mid-2025. |
+| Zig | 57 | Data-oriented and fast. Pre-1.0 churn ("Writergate"); stale agent training data; the self-hosted backend was not the Windows default (research/08, dated June 2025). |
 
 **Why Rust despite the owner's dislike of Rust syntax.** That dislike is about
 Zaken's surface, not about the tool that builds it. What the compiler needs is
@@ -53,18 +55,21 @@ at the language. Rust is the only candidate with all of these.
 **The real risk is Rust's own build time.** In the 2025 Rust survey, 55% of
 respondents wait more than 10 s for a rebuild. Roc reported "20+ seconds"
 after a parser change. The required mitigations:
-- 5–8 coarse crates, with `cargo check` as the agents' inner loop;
+- thirteen library crates and three binaries ([design/00](design/00-architecture.md) §2, D-197), with `cargo check -p <crate>` as the agents' inner loop;
 - a data-oriented IR: `u32` indices into arenas, interned names, no lifetime
   parameters inside IR types, `unsafe` confined to the arena crate;
 - generic code kept out of crate boundaries;
-- **loop budgets as gates:** `cargo check` after a one-file edit ≤ 3 s, and one
-  crate's tests ≤ 15 s (§11.8).
+- **loop budgets as gates:** `cargo check -p <crate>` ≤ 1.5 s and workspace
+  `cargo check` ≤ 3 s after a one-file edit in `zaken_mir` or `zaken_sema`
+  (D-197), and one crate's tests ≤ 15 s (§11.8). Where Rust compile time and
+  LLVM linking bite, with the mitigation per site, is design/00 §2.
 
 **Rust is decided.** The choice is the owner's decision (D-Q5 in
 [17-open-questions](17-open-questions.md)); no language spike precedes it.
-M0 measures `cargo check` on a synthetic crate of about 50K lines in the
-target IR style, as a check of the loop budgets above. A miss requires a
-written redesign (17 §17.4), not a change of language.
+M0 measures `cargo check` on a synthetic workspace of about 50K lines in the
+target IR style (design/05 DEL-MIR-M0-2). A miss triggers D-291's structural
+fallback (split crates further, move generated catalog tables into data files,
+narrow dev-profile codegen), never a change of language.
 
 **Self-hosting.** Not before 1.0, and not until Zaken reaches parity with Rust
 on the project's own agent benchmark ([13-agent-tooling](13-agent-tooling.md)
@@ -85,7 +90,7 @@ later, as Go 1.5 translated its C compiler to Go.
  resolved signatures ──► .zki `api` + `layout` sections (per item hashes; layouts from zaken_sema::layout)
       │
       ▼  4. body checking (per function, all in parallel)
- typed tree (HIR): types resolved, calls resolved, desugared loops/match/try, explicit temporaries
+ typed tree (HIR): types resolved, calls resolved, desugared (design/04 §7.6), explicit temporaries
       │  5. lower to MIR
       ▼
  MIR: control-flow graph over places and catalogued operations
@@ -98,8 +103,8 @@ later, as Go 1.5 translated its C compiler to Go.
  checked MIR ──► 8. monomorphization (instances deduplicated build-wide; demand-driven)
       │
       ▼  9. code generation (per function or partition, parallel)
-      ├── debug:   fast backend (Cranelift first; an owned backend later if measurements justify it)
-      └── release: LLVM via its C API, per stable partition
+      ├── debug:   the backend the M2 shoot-out picks (Cranelift or LLVM O0, design/09 §7.5)
+      └── release: LLVM via its C API from M2, per stable partition, ThinLTO (D-191, D-192)
       │
       ▼ 10. link (lld-link on Windows, mold or lld on ELF; relinking only; in-place patching is post-1.0, D-Q25)
  executable
@@ -143,7 +148,7 @@ constraint is phase 3's module graph.
 
 **Two IRs, both of which lower something.**
 - The typed tree (HIR) resolves names, types, calls and generic arguments, and
-  desugars `for`, `match`, `try`, `?.` and `??`.
+  performs the desugarings listed in design/04 §7.6.
 - MIR makes control flow, temporaries, moves and drops explicit.
 
 Buk had four IRs, and its HIR was a 47-case clone of a 47-case bound tree,
@@ -266,7 +271,7 @@ language's operations and the ≤ 25 intrinsics, not containers.
 
 | Layer | What it proves | Kept from Buk? |
 | --- | --- | --- |
-| **Corpus** of `.zk` programs with header expectations (`// expect: run 42`, `// expect: error ZK0416 @ 7:16`) | Language behaviour, end to end | Yes; Buk's best test asset format |
+| **Corpus** of `.zk` programs with header expectations (`// corpus: run`, `// expect-error: ZK0416 @ 7:16`; the format is design/13 §3) | Language behaviour, end to end | Yes; Buk's best test asset format |
 | **Reference examples**: every code block in [03-language](03-language.md) and every Std documentation example | The reference cannot drift from the compiler | New |
 | **Generated lattices**: programs enumerated over backing × producer × holder × route × exit for views, and over set × handler × path for errors | That rules hold on programs nobody wrote by hand; each cell has an expected verdict | New; Buk's absence of it is audit RC3 |
 | **Dynamic oracle**: the MIR interpreter in checking mode runs every accepted corpus and lattice program. It tracks **concrete provenance** from actual reads and writes (the Stacked/Tree Borrows style) on MIR taken *before* drop elaboration, with dynamic drop flags. The catalog's declared reads, writes and loans are checked against the accesses it observes. | That the static checker accepted nothing unsound and that the catalog's rows are true. Independent of the checker's algorithm. The remaining blind spot is a lowering bug both see; differential testing against native code covers it. | New; Buk's verifiers re-ran the producer and could not disagree (audit RC4) |
@@ -286,9 +291,9 @@ which turned each run into a bisection exercise.
 | --- | --- |
 | Rust source file | ≤ 1,500 lines, no allowlist |
 | Function | ≤ 200 lines |
-| Crates | 8 ([design/00](design/00-architecture.md) §2): `base`, `diag` (diagnostic model and rendering), `syntax`, `sema` (index, signatures, bodies, layout), `mir` (lowering, catalog, analyses, monomorphization), `interp` (interpreter, compile-time evaluation, oracle), `codegen` (Cranelift, LLVM), `driver` (cache, CLI, daemon, LSP and MCP) |
+| Crates | 13 libraries and 3 binaries ([design/00](design/00-architecture.md) §2, D-197): `base`, `diag`, `syntax`, `sema`, `mir`, `interp`, `codegen`, `llvm`, `driver` (query engine and cache), `tools`, `server` (daemon, LSP, MCP), `testkit`, `lattice` (the independent reference model); binaries `zaken`, `gen_catalog`, `xtask`. The re-check count per edited crate is in design/00 §2 |
 | Verification code | ≤ 10% of the compiler, independent algorithms only |
-| Compiler self-build | `cargo check` after a one-file edit ≤ 3 s; rebuilding the driver after a one-crate edit ≤ 20 s |
+| Compiler self-build | `cargo check -p <crate>` ≤ 1.5 s and workspace `cargo check` ≤ 3 s after a one-file body edit (D-197); rebuilding the `zaken` binary in the dev profile after a one-crate edit ≤ 20 s (**U**), with LLVM linked dynamically (design/00 §2) |
 | Edit to focused test | ≤ 10 s. The corpus runs through one prebuilt driver binary, not through per-crate test binaries. |
 | Full test suite | ≤ 10 min on the development machine |
 | Harness and gate code | ≤ 5,000 lines in total, with no allowlist. Buk's harness is 15,684 lines of PowerShell plus 3,727 lines of policy. |
@@ -306,7 +311,7 @@ their exit gates; [design/14-process](design/14-process.md) has the milestones.
 0. **M0 foundations (Phase 0).** The workspace, `zaken_base`, `zaken_diag`,
    the budgets and the repository check command, the benchmark harness
    skeleton and the corpus runner. The `cargo check` measurement of §11.1 on a
-   synthetic crate of about 50K lines checks the loop budgets.
+   synthetic workspace of about 50K lines checks the loop budgets (D-197).
 1. **Semantics before code.** The Zaken-0 core calculus and the per-construct
    semantics table for views, modes, moves, drops, errors and scopes
    ([04-memory](04-memory.md) §4.13).
@@ -315,12 +320,17 @@ their exit gates; [design/14-process](design/14-process.md) has the milestones.
    language.
 3. **The runtime prototype**: stackful tasks, measured on Windows and Linux
    ([07-concurrency](07-concurrency.md) §7.11).
-4. **Front end through MIR and the interpreter**: `zaken check` and `zaken run`
-   via the interpreter, before any native code generation.
-5. **The debug backend and the linker path**: native executables.
+4. **Front end through MIR and the interpreter, with first native code**:
+   `zaken check` and `zaken run` via the interpreter; the M2 language subset
+   through LLVM `release` and both debug candidates; the backend shoot-out;
+   the first domain benchmarks and their regression gate (M2, D-191). Release
+   is LLVM from here on, so MIR and codegen mistakes surface while cheap.
+5. **The debug backend and the linker path for the whole language**: native
+   executables with the runtime.
 6. **Std breadth**, driven by a flagship program that grows every milestone.
 7. **Generators and the build program.**
-8. **The release backend**, LLVM.
+8. **Release completion**: PGO, full debug information, every domain at its
+   band.
 9. **LSP and MCP servers** over the same cache. The JSON diagnostic contract
    exists from step 4.
 
@@ -335,8 +345,9 @@ These rules come from Buk's history (research/02 §10.2).
    from the same table.
 3. **Keep evidence out of git.** Logs, measurement dumps and review transcripts
    go to a local evidence store outside the repository (`.zaken-dev/evidence/`,
-   kept for 90 days). Only a one-line summary is committed. Buk tracks 9.44 million lines of assessment
-   evidence, 36 times its compiler.
+   kept for 90 days). Only a one-line summary is committed. Buk's `roadmap/assessments` holds
+   6,029 files; its text alone is about 5.57M lines (about 21 times the
+   compiler), of which 1.30M are `.fs` copies and 2.19M JSON, besides binaries.
 4. **Review proportional to risk, measured by defects found.** One reviewer by
    default. Three only for the soundness core: the catalog, the borrow checker,
    `unsafe` Std code and the runtime. Record which layer found each defect. A

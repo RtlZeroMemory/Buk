@@ -95,7 +95,8 @@ pub trait Query: 'static {
 
 pub struct SessionConfig {
     pub jobs: NonZeroUsize, pub target: TargetTriple, pub mode: BuildMode, // debug | release | small
-    pub options: RootOptions, pub format: OutputFormat, pub timings: TimingsMode,
+    pub options: OptionAssignments,   // (package, option) → value; set only by the root manifest (D-152)
+    pub format: OutputFormat, pub timings: TimingsMode,
     pub memory_limit: Option<u64>, pub cache_dir: Option<PathBuf>, pub perturb_seed: Option<u64>,
 }
 ```
@@ -118,7 +119,7 @@ pub trait SemaDb: Sync {
     fn type_props(&self, ty: TypeId) -> TypeProps;
     fn conformance(&self, ty: TypeId, iface: IfaceId) -> ConformanceAnswer; // Present(..) | Absent
     fn imported_item(&self, ext: ExtItemId) -> Arc<ZkiItem>;              // per item, not per module
-    fn option(&self, name: OptionName) -> OptionValue;                    // records a tainted read
+    fn option(&self, pkg: PackageKey, name: Symbol) -> OptionValue;       // the caller's own package only (D-152); a tainted read
     fn eval(&self, key: EvalKey) -> Arc<EvalResult>;
     fn check_cancelled(&self) -> Result<(), Cancelled>;
 }
@@ -171,16 +172,20 @@ value is decided by its recorded reads (§7.2).
 | `ItemSyntax` | S1→S4 | item (`StableId`) | `ModuleIndex` (which file holds the item), `Parse` of that file; value = the item's subtree handle; **fingerprint = `semantic_hash` of the item** ([02-syntax](02-syntax.md) §3.3) | never (fingerprint and traces persist) |
 | `ItemHeaders` | S1→S2 | file | `Parse`; value = per-item `header_hash` list ([02-syntax](02-syntax.md) §3.3) | always |
 | `ModuleIndex` | S2 | module | `ModuleFiles`, `ItemHeaders` of each file; fingerprint = `module_header_hash` | always |
-| `Signature` | S3 | item | `ItemSyntax` (header part), `ModuleIndex`, imported items, `TypeProps`, `Eval` | always |
+| `ItemHeader` | S1→S3 | item | `ItemHeaders` of its file; **fingerprint = the item's `header_hash`**, so a body edit backdates it | never (fingerprint persists) |
+| `Signature` | S3 | item | `ItemHeader` (never `ItemSyntax`), `ModuleIndex`, imported items, `TypeProps`, `Eval` (upstream-only) | always |
 | `TypeProps` | S3 | type | type definition, field types' props | always |
 | `Conformance` | S3 | (type, interface) | coherence index of the owning packages | always |
 | `Layout` | S3 | type (and instance, cached by S9) | type definition, target; produced by `zaken_sema::layout` (D-56) | always |
-| `ModuleInterface` | S3 | module | signatures; value = `.zki` with per-item `api`, `layout`, `inline`, `comptime`, `tooling` hashes. The driver **assembles** the file from `zaken_sema` (container, `api`, `tooling`), `zaken_sema::layout` (`layout`) and `zaken_mir::zki_body` (`inline`, `comptime`) payloads (00 §2); assembly is byte concatenation in a fixed order, not a semantic step | always |
-| `ImportedItem` | S3 | external item | the dependency's `ModuleInterface` section entry | always |
+| `ModuleApi` | S3 | module | signatures, `ConstDef`s, signature-grade evaluations; value = the `api`, `layout`, `collect` and `tooling` sections. **Reads no body of the module** (03 INV-RES-2, INV-RES-18, D-150) | always |
+| `ModuleBodies` | after S5 | module | `BodyMir` of the module's generic and exported non-generic items and their private closures; value = the `inline` and `comptime` sections (`zaken_mir::zki_body`; round3 F9) | always |
+| `ModuleInterface` | assembly | module | `ModuleApi`, `ModuleBodies`; value = the `.zki` file. Assembly is byte concatenation in a fixed order (03 §4.7), not a semantic step; importers never read it whole | always |
+| `ImportedItem` | S3/S7/S8 | external item | one entry of the dependency's `ModuleApi` (S3, S4 readers) or `ModuleBodies` (S7, S8 readers) | always |
+| `GenericRecursion` | after S4 | module | `generic_uses` of the module's generic bodies, upstream `inline` summaries, visible conformances; value = ZK0340 diagnostics (04 §7.4 item 8, D-156). Gates no body | always |
 | `BodyHir` | S4 | function | `ItemSyntax` of the function (never `Parse` directly), every signature, conformance, type property and item read | never (transient) |
 | `BodyMir` | S5 | function | `BodyHir` | always (checked MIR, after S6) |
 | `BodyFacts` | S6 | function | `BodyMir`, callee signatures, and the digest of the type properties the body read (`props_digest`, carried from HIR; 00 §3) | diagnostics always; facts LRU in memory only |
-| `Eval` | S7 | `EvalKey` | callee closure MIR hashes, reflection facts read (present and absent), options and target read, `EmbeddedBytes` read, evaluator version (08 §8.10) | always |
+| `Eval` | S7 | `EvalKey` | callee closure MIR hashes, reflection facts read (present and absent) **with the full-shape hash for field and case lists** (03 `H` entry or local `TypeDef.shape_hash`, never the `api` hash; INV-RES-19), **every `Layout` read as (type, target, layout hash)** (`meta.SizeOf`, `meta.AlignOf`), `collect` ranges read, options `(package, name)` and target read, `EmbeddedBytes` read, evaluator version (08 §8.10) | always |
 | `Instance` | S8 | (body, type args) | body MIR hash, `layout` and `comptime` hashes read, `InstanceProps` | never (recomputed, cheap) |
 | `PartitionPlan` | S9 | module | member item hashes; placement by item hash ([09-codegen](09-codegen.md)) | always |
 | `PartitionObject` | S9 | partition | members' instance fingerprints, options read | always (blob) |
@@ -269,6 +274,24 @@ back (E9) cheap without a separate action cache.
   layer, so a program never recompiles Std (00 §11 rule 5, T14).
 - **Hermetic keys.** Native actions (`[native]` C sources, `CImport`) include
   the C toolchain's identity and include roots in their keys (09 §9.8).
+- **Scope (D-153, R7-4).** `blobs/` is **machine-global**: `ZAKEN_CACHE`, else
+  `%LOCALAPPDATA%\zaken\cache`, `$XDG_CACHE_HOME/zaken` or
+  `~/Library/Caches/zaken`; `--cache-dir` or `ZAKEN_CACHE_DIR` overrides it per
+  workspace. The graph, journal, `files.idx`, `gen/` and `out/` stay under the
+  package root, because `StableId`s are root-relative. Blob eviction is LRU by
+  recorded use generation under one cap (default 20 GiB, `ZAKEN_CACHE_MAX`,
+  **U**); a root whose graph names an evicted blob re-executes that node.
+
+**Trust model (M-1).**
+
+| Question | Answer |
+| --- | --- |
+| Who writes | Only the `zaken` binary; blobs by temp-and-rename, the graph under `cache/LOCK` |
+| Trust domain | The user's own: the store has user-only permissions, so a writer can already run code as the user; local poisoning is out of scope, as for Go's `GOCACHE` |
+| Integrity | Every blob is named by its BLAKE3 and carries an xxh3 header checksum, checked on every decode; `.zki` section hashes are checked on open (03 §4.7); `--verify-cache` re-hashes every blob fully |
+| On mismatch | Delete the blob, re-execute its node, log ZK0902; never use it (INV-DRV-7) |
+| Std | The read-only Frozen layer is verified against the hash list shipped with the toolchain; a mismatch is a hard error |
+| Signing | None locally. A remote cache (post-1.0) accepts only signed entries for Stable and Frozen durability |
 
 ### 4.5 Counters
 
@@ -310,7 +333,7 @@ other chapters require; each is marked with its source.
 | `zaken doc [item]` | Documentation generated from `.zki` `tooling` sections and compiled examples (AF-D1) | `ModuleInterface` | M6 (13 AF-T1) |
 | `zaken explain ZKnnnn` | The explain entry (DIAG §4.7) | none (static database) | M0 |
 | `zaken expand <item> [--json]` | Generated code, origins and the chosen `const if` arms (08 §8.8) | `Eval`, generator outputs | M4 (basic derive, D-57) |
-| `zaken query <op> …` | DIAG §4.8 operations | per op | M2 (first ops) |
+| `zaken query <op> …` | DIAG §4.8 operations | per op | M2 (first ops); `loans-at` and `can-fail` M3 (11 owns the query set; round3 F13) |
 | `zaken outline <module>` | Exported interface (DIAG §4.11) | `ModuleInterface` | M2 |
 | `zaken api diff <old> <new>` | Interface diff with witnesses (DIAG §4.13) | `ModuleInterface` at two revisions | M6 |
 | `zaken tree`, `zaken vendor`, `zaken audit` | Dependency tree, `vendor/` by hash, `unsafe` listing per package (09 §9.5, §9.6) | `Lockfile`, `ModuleIndex` | M4 |
@@ -405,24 +428,25 @@ does work proportional to the program when the edit is local**, measured as
 | REQ-DRV-E3b | Exported body that importers evaluate at compile time | Those evaluations re-run; when their outputs are unchanged, 0 importer bodies re-checked | derived, 08 §8.10 | M3 |
 | REQ-DRV-E4 | Exported generic body | 1 re-checked; instances of that body re-made; 0 importer bodies re-checked; emitted ≤ partitions holding those instances | derived, 09 §9.4 `inline` | M3 |
 | REQ-DRV-E4b | Private generic helper or type function reached from an exported generic | As E4 for the instances whose `inline` closure includes the helper; type-function results re-evaluated per cached `(function, T)` key | derived, 09 §9.4, 08 §8.4 | M3 |
-| REQ-DRV-E5a | Private field added, layout only | Importers: 0 re-checked, re-emit only partitions that read that `layout` hash. Defining module: re-checked ≤ bodies that read the type's field list | derived, 09 §9.4 `layout` | M3 (check), M4 (emit) |
+| REQ-DRV-E5a | Private field added, layout only | Importers: 0 re-checked, re-emit only partitions that read that `layout` hash. Defining module: re-checked ≤ bodies that read the type's field list. **Required sub-scenarios (R8-2):** (i) *stale `Eq`*: a `@derive(Eq)` type gains a private field; its derive re-runs (its trace recorded the shape hash) and the new derived body compares the field; (ii) *stale `meta.SizeOf`*: a `const S = meta.SizeOf[T]()` re-evaluates (its trace recorded `Layout(T, target)`) and its readers re-check iff the value changed | derived, 09 §9.4 `layout`; 03 INV-RES-19 | M3 (check), M4 (emit) |
 | REQ-DRV-E5b | Private field that flips `local`, needs-drop or must-finish | Re-checked ≤ bodies that read that type's `TypeProps` | derived, 09 §9.4 `api` | M3 |
 | REQ-DRV-E6 | Exported signature | Re-checked ≤ bodies that read the item | 12 | M3 |
 | REQ-DRV-E6b | Target of an exported type alias | Re-checked ≤ bodies that read the alias (its `api` hash includes the target's) | derived, 09 §9.4 | M3 |
 | REQ-DRV-E6c | Conformance `extend T: I` added or removed | Re-checked ≤ bodies whose trace looked up (T, I), present or absent | derived, 11 §11.6 | M3 |
-| REQ-DRV-E7 | Option toggled | Re-run only queries whose trace read that option; 0 others | derived, 08 §8.10 | M4 |
-| REQ-DRV-E8 | Dependency bumped | Re-checked ≤ bodies that read an imported item whose `api` hash changed | derived, 09 §9.4 | M4 |
+| REQ-DRV-E7 | Option `p.o` toggled | Re-run only queries whose trace read `(p, o)`; 0 others; 0 `api` changes (D-152, D-46) | derived, 08 §8.10 | M5 (13 §7.8) |
+| REQ-DRV-E8 | Dependency bumped | Re-checked ≤ bodies that read an imported item whose `api` hash changed | derived, 09 §9.4 | M5 (13 §7.8) |
 | REQ-DRV-E9 | Branch switch A→B→A | The second A build re-checks 0 bodies and emits 0 objects, provided eviction did not run | derived, §4.3 traces | M4 |
-| REQ-DRV-E10 | File renamed within its module | 0 re-checked, 0 emitted (keys hold no file identity: `ModuleIndex` and `ItemSyntax` are backdated, §4.2); line tables of that file and diagnostics re-rendered | derived, INV-X-6; module = directory (09 §9.2) | M2 (check), M4 (emit) |
-| REQ-DRV-E11 | Generator body | The generator runs once per annotated declaration; outputs identical to before stop invalidation | derived, 08 §8.10 | M4 (derivers, D-57) |
+| REQ-DRV-E10 | File renamed within its module | 0 re-checked, 0 emitted (keys hold no file identity: `ModuleIndex` and `ItemSyntax` are backdated, §4.2); line tables of that file and diagnostics re-rendered; on PE/COFF and Mach-O objects as E1 for that file (D-62, D-165) | derived, INV-X-6; module = directory (09 §9.2) | M3 (13 §7.8; emit half M4) |
+| REQ-DRV-E11 | Generator body | The generator runs once per annotated declaration; outputs identical to before stop invalidation | derived, 08 §8.10 | M5 (13 §7.8) |
 | REQ-DRV-E12 | Embedded asset | The `const` that read it re-runs; dependents only if its value changed | derived, 08 §8.10 | M5 |
-| REQ-DRV-E13 | Declaration added to a module with a registry splice | That splice re-runs once (it is keyed by declaration names and attributes); unchanged output stops invalidation | derived, 12 §12.4 | M5 |
+| REQ-DRV-E13 | `@register(R)` declaration added to an upstream module (D-106) | Only that module's `collect` section changes; only `Eval`s that recorded that (module, R) range re-run; unchanged output stops invalidation (03 INV-RES-20) | derived, D-106 | M5 |
+| REQ-DRV-E14 | Private body behind a body-graded constant (the R8-1 chain, §7.12) | 1 re-checked; the constant's `Eval` re-runs; 0 `api` hashes change in any module; importer bodies re-checked ≤ those that recorded the constant's `Eval`, and 0 if its value is unchanged | derived, D-150 | M3 |
 
 ### 6.3 Performance
 
 | ID | Requirement | Measure (derivation) |
 | --- | --- | --- |
-| REQ-DRV-P1 | No-op `zaken build` on a 100K-line program ≤ 50 ms CLI (T6) | Benchmark. Budget: process start ≤ 5 ms, lock and map graph ≤ 5 ms, parallel stat of ≈1,000 files ≤ 15 ms, root verification with no dirty input ≤ 5 ms, output check ≤ 5 ms |
+| REQ-DRV-P1 | No-op `zaken build` on a 100K-line program ≤ 50 ms CLI on Linux and macOS, ≤ 70 ms on Windows (T6, per platform, D-165) | Benchmark. **Derived from the §7.5 budget rows** (all **E**): process start 5 ms (Windows 10); lock, map snapshot and replay ≤ 2 MiB of journal 4 ms; parallel stat of ≈ 1,000 files 15 ms (Windows 25); root verification with an empty dirty set 2 ms; output check 1 ms; persistence 0 ms (0 bytes). Sum 27 ms (Windows 42), leaving 23 ms (28) of margin |
 | REQ-DRV-P2 | `zaken check`, 100K lines, cold ≤ 0.5 s on 8 cores (T3) | Benchmark; engine overhead ≤ 5% of total CPU |
 | REQ-DRV-P3 | Private-function edit to runnable binary ≤ 500 ms p50 via the daemon (T7); ≤ 1 s from a cold CLI process (T8) | §7.8 budget |
 | REQ-DRV-P4 | Exported signature edit used by k modules ≤ 0.3 s + 20 ms·k (T9) | Benchmark |
@@ -432,6 +456,7 @@ does work proportional to the program when the edit is local**, measured as
 | REQ-DRV-P8 | Engine overhead per query ≤ 2 µs for verification and ≤ 5 µs plus value encode for execution bookkeeping | Micro-benchmark |
 | REQ-DRV-P9 | Allocation per scenario within its recorded budget; > 10% growth fails the gate (00 §7) | Benchmark harness allocation counters |
 | REQ-DRV-P10 | Graph size on disk ≤ 64 bytes per node plus 12 bytes per edge | Store statistics |
+| REQ-DRV-P11 | Persistence per command class within the §7.5 table: no-op 0 bytes; private body edit ≤ 64 KiB of journal; journal replay ≤ 4 ms on load | Counters `bytes_written`, `journal_bytes`; the M0 benchmark (§7.13) |
 
 ## 7. Algorithms
 
@@ -520,11 +545,52 @@ marks Frozen (toolchain Std) or Stable (locked dependency) nodes.
 
 ### 7.5 Persistence and locking
 
+A whole-graph rewrite per command cannot meet T6: the graph is ≈ 50 MB at
+100K lines (§7.7), and writing it at 1 GB/s (**E**) costs ≥ 50 ms before any
+fsync, the entire no-op budget. Buk shows the failure mode: its host spent
+177.7 ms on an unchanged build, with per-hit store work and 171 MB allocated
+per no-op (`F:\Buk\roadmap\assessments\perf-parallel-001\gate.md:123,186-193`).
+Zaken therefore persists a **snapshot plus an append-only journal** (D-151):
+
 1. Blobs produced during the command are written as they complete (temporary
    name, then rename; content-addressed, so concurrent identical writes are
    harmless).
-2. At the end, the graph is written to `graph.zkg.tmp`, flushed, and renamed
-   over `graph.zkg`. The rename is the commit point (INV-DRV-7).
+2. **Journal.** At the end, the command appends one segment to `graph.zkj`:
+   a header (generation, record count), the node records whose `fingerprint`,
+   `changed_at` or traces changed, their new trace edges, new `StableId`s, and
+   the **pending-dirty set** (nodes marked by push invalidation that the
+   command did not verify, so a later command knows they may be stale); then a
+   trailer with the segment's xxh3. The trailer is the commit point
+   (INV-DRV-7): a torn segment fails its checksum and is ignored, which costs
+   recomputation, never correctness. `verified_at` is never persisted: a node
+   is current in a new process iff it is outside the pending-dirty set and the
+   cone of the changed inputs. **A command that executed nothing appends
+   nothing** and does no fsync.
+3. **Load.** Map `graph.zkg` (zero-copy) and replay the journal into an
+   in-memory overlay indexed by `StableId`. Replay is linear in journal bytes.
+4. **Compaction.** When the journal exceeds 2 MiB (the replay limit of the
+   load budget below) or 25% of the snapshot, the snapshot is rewritten from
+   the overlay to `graph.zkg.tmp`, fsynced, renamed over `graph.zkg`, and the
+   journal truncated. It runs after the command's output, at background
+   priority, like eviction (§7.6).
+
+**Budget per command class** (100K-line program; ≈ 80K nodes and ≈ 3M edges;
+node record 64 B, edge 12 B, REQ-DRV-P10; all **E**; write rate 1 GB/s
+buffered, replay 1 GB/s):
+
+| Class | Journal records written | Journal bytes | Blob bytes | Persist ms | Load ms (next command) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| No-op (E0) | none | 0 | 0 | 0 | ≤ 0.1 map + replay of the existing journal (≤ 2 MiB → ≤ 2 ms) |
+| Whitespace (E1) | `SourceText`, `Parse`, `ItemHeaders`, ≈ 30 `ItemHeader`/`ItemSyntax` of the file (new traces, backdated) | ≈ 33 × (64 + 2 × 12) ≈ 3 KiB | ELF: 1 line object ≈ 5 KiB | < 1 | + 0.003 |
+| Private body (E2) | E1's records, plus `BodyHir` (≈ 200 reads), `BodyMir`, `BodyFacts`, `Instance`s, 1 `PartitionObject`, `LineTable`, `Link` | ≈ 3 KiB + 200 × 12 + 8 × 64 ≈ 6 KiB; ≤ 64 KiB with 10 instances | MIR ≈ 8 KiB + 1 object ≈ 64 KiB | < 1 | + 0.006 |
+| Exported signature, k = 10 readers × 20 bodies (E6) | E2's per body × 200 | ≈ 200 × 3 KiB ≈ 600 KiB | ≈ 200 × 8 KiB + 20 objects × 64 KiB ≈ 2.9 MiB | ≈ 4 | + 0.6 |
+| Cold build | the snapshot itself, no journal | 80K × 64 B + 3M × 12 B ≈ 41 MB | all products | ≈ 41 (after output) | ≤ 0.1 |
+| Compaction | rewrites the snapshot | ≈ 41 MB | — | ≈ 41 + fsync, background | ≤ 0.1 |
+
+The T6 no-op row is derivable from this table: 0 bytes written and a replay of
+at most 2 MiB (≤ 2 ms), which REQ-DRV-P1 sums. Amortized compaction: at
+≈ 6 KiB per E2, the 2 MiB limit is reached every ≈ 340 edits, so its 41 ms
+cost averages ≈ 0.12 ms per edit.
 3. On open, a checksum mismatch or a schema or toolchain mismatch discards the
    graph (the layer directory name already separates toolchains) and logs
    ZK0902 at `--verbose`; the command then runs cold. A blob whose header
@@ -626,7 +692,68 @@ S10 link         381.2    380.9          1        0           0
 critical path: SourceText(src/filter.zk) → Parse → BodyHir(filter.Keep) → … → Link(acme)
 ```
 
-### 7.11 Rejected designs
+### 7.12 The R8-1 trace: a body edit behind a constant (REQ-DRV-E14)
+
+Modules `app/a` ← `app/b` ← `app/c` (each imports the previous). In `a`,
+`export const Table: u32[256] = Build()` with a private `Build` is body-graded
+(D-150; the program is 03 §4.6's example); `b.Checksum`'s body reads
+`a.Table[x]`; `c` calls `b.Checksum`. Edit: `Build`'s body.
+
+| Step | Query (§4.2) | Outcome |
+| --- | --- | --- |
+| 1 | `SourceText(a/build.zk)` → `Parse` | re-executed |
+| 2 | `ItemHeaders`, every `ItemHeader` of the file | re-executed, backdated: no header changed |
+| 3 | `ModuleIndex(a)`, `Signature(*)`, `ModuleApi(a)` | green: they read only headers (INV-RES-2) |
+| 4 | `ItemSyntax(Build)` → `BodyHir`, `BodyMir`, `BodyFacts(Build)` | re-executed: 1 body re-checked |
+| 5 | `ModuleBodies(a)`: the `comptime` `P` row of `Build` and the `K\0Table` initializer entry | changed (closure hash, 03 §4.7 rule 4) |
+| 6 | `Eval(Table$init)` | its trace read `Mir(Build)` → re-runs. Value unchanged → backdated; changed → `changed_at` advances |
+| 7 | `PartitionObject` holding `Table`'s data and `Build` | re-emitted; `Link` re-runs |
+| 8 | `BodyHir(b.Checksum)` | read only `ImportedItem(a: K\0Table)` (the type) → green. Had it used the value at compile time, it would have recorded `Eval(Table$init)` and re-checked only if the value changed |
+| 9 | `ModuleApi(b)`, all of `c` | green: 0 `api` hashes changed anywhere |
+
+Result: one module's work (1 body, 1 evaluation, its partitions) plus the
+link. The promise "a body edit stays in its function" is restated exactly:
+a non-generic body edit re-checks that body, re-runs the `Eval`s whose trace
+read its MIR, re-checks importer bodies only for evaluations whose value
+changed, and changes **no** `api` entry in any module (03 INV-RES-18). A
+signature use of `a.Table`'s value, which would recreate the chain, is
+ZK0251.
+
+### 7.13 The M0 synthetic-graph benchmark (the M0 exit gate, D-166)
+
+At M0 the engine (§7.1–§7.3), the store (§7.5) and the counters run over a
+generated workspace with **stub providers**: each stub reads exactly the
+queries its real counterpart would (headers, imported items, conformance
+pairs, evaluations) and spends a calibrated busy loop proportional to body
+size (1 µs per 10 lines, **U**). It measures the driver, not semantics.
+
+| Parameter | Value |
+| --- | --- |
+| Shapes | wide, chain, diamond with generics, compile-time heavy, one huge module (12 §12.6) |
+| Size | 100K lines: 1,000 modules, 10 files each, 10K items; and 1M lines (×10) |
+| Fan-out | imports per module: power law, mean 8, maximum 64; reads per body: mean 100, maximum 2,000 |
+| Body sizes | log-normal, median 8 lines, maximum 10,000 (the pathology fixture) |
+| Edits | E0, E1, E2, E6 with k ∈ {1, 10, 100} readers, E9 (A→B→A) |
+
+**Pass criteria.** Work counts exact: the executed and backdated queries equal
+the generator's predicted cone for every edit; `nodes_visited` ≤ 4 × cone +
+`files_statted`; E0 writes 0 bytes; E9's return executes 0 body stubs.
+Wall time at 100K lines, CLI, cold process, 8 cores (**E**):
+
+| Edit | Linux | macOS | Windows |
+| --- | ---: | ---: | ---: |
+| E0 | ≤ 30 ms | ≤ 30 ms | ≤ 45 ms |
+| E1 | ≤ 35 ms | ≤ 35 ms | ≤ 50 ms |
+| E2 (stubs, no codegen) | ≤ 40 ms | ≤ 40 ms | ≤ 55 ms |
+| E6, k = 10 | ≤ 60 ms | ≤ 60 ms | ≤ 80 ms |
+| E9 return | ≤ 45 ms | ≤ 45 ms | ≤ 60 ms |
+
+Windows rows add 10 ms of process start and 10 ms of stat cost (NTFS), both
+**E**. At 1M lines the locality invariant of 13 §7.8 applies (counters
+≤ 1.1 × the 100K value + 10). A miss is a written redesign of the engine or
+store before M1, never a carry-over.
+
+### 7.14 Rejected designs
 
 | Alternative | Why not |
 | --- | --- |
@@ -659,11 +786,12 @@ critical path: SourceText(src/filter.zk) → Parse → BodyHir(filter.Keep) → 
 | --- | --- | --- |
 | DEL-DRV-M0-1 | `zaken_base::pool`, `counters`, `hash`; CLI skeleton with `explain` and exit codes | Pool unit tests; exit-code tests |
 | DEL-DRV-M0-2 | Benchmark harness hooks: counters, allocation counting, `--timings=json` | Harness reads counters from a stub pipeline |
-| DEL-DRV-M1-1 | Engine core in memory (demand, recording, red-green, backdating) over the Phase 1 toy pipeline | Unit tests of §7.2 including dynamic dependencies |
+| DEL-DRV-M0-3 | Engine core (demand, recording, red-green, backdating, push invalidation) and the persisted store with journal and compaction (§7.5), over stub providers; the synthetic-graph benchmark (§7.13) | **M0 exit gate (D-166):** §7.13 criteria on all four targets; INV-DRV-1, -2, -7 on the stub pipeline |
+| DEL-DRV-M1-1 | The engine of DEL-DRV-M0-3 over the Phase 1 toy pipeline | Unit tests of §7.2 including dynamic dependencies |
 | DEL-DRV-M2-1 | Engine over S1–S7; persisted store; locking; `check`, `run --interp`, `fmt`, `fix`, `outline`, first `query` ops, `test` on the interpreter | REQ-DRV-E0..E3 gated (16 Phase 2a); INV-DRV-1, -5, -7, -8 |
 | DEL-DRV-M3-1 | Push invalidation; key-completeness and shadow modes; E3b–E6c | REQ-DRV-E3b..E6c gated (Phase 2b); INV-DRV-2/3/4; T3 met |
-| DEL-DRV-M4-1 | S8–S10 scheduling; relink path; Frozen Std layer; deriver scheduling; `build`, `run`, `test`, `expand`, `tree`, `vendor`, `audit`, `affected`, `lint` | REQ-DRV-E1 and E2 emit halves, E5a emit half, E7–E11; T7 (relink), T8, T14 (16 Phase 3) |
-| DEL-DRV-M5-1 | Module-splice and build-program scheduling; E12–E13 | REQ-DRV-E12, E13; T6, T9 (Phase 4) |
+| DEL-DRV-M4-1 | S8–S10 scheduling; relink path; Frozen Std layer; deriver scheduling; `build`, `run`, `test`, `expand`, `tree`, `vendor`, `audit`, `affected`, `lint` | REQ-DRV-E1, E2, E10 emit halves, E5a emit half, E9; T7 (relink, per platform), T8, T14 (16 Phase 3) |
+| DEL-DRV-M5-1 | Module-splice, collector and build-program scheduling | REQ-DRV-E7, E8, E11, E12, E13 (13 §7.8; round3 F14); T6, T9 (Phase 4) |
 | DEL-DRV-M6-1 | Daemon, forwarding, watching, memory policy and rebase; `lsp`, `mcp`, `watch`, `api diff`, `doc`, `build --release` | T10, T15; INV-DRV-6, -10 |
 | DEL-DRV-M7-1 | Store format frozen for 1.0 with a migration rule (a new schema starts a new layer); remote-cache readiness review | Format documented; hermeticity audit of every native action |
 
@@ -671,7 +799,7 @@ critical path: SourceText(src/filter.zk) → Parse → BodyHir(filter.Keep) → 
 
 - **Engine unit tests:** dynamic dependencies, backdating, multiple traces,
   cancellation, rebase.
-- **E-scenario tests:** each REQ-DRV-E row is a scripted edit against the
+- **E-scenario tests:** each row of §6.2 is a scripted edit against the
   benchmark generator's five shapes at 10K and 100K lines, asserting the
   counters. They run in the repository check from their gate milestone on.
 - **Determinism:** double run; `--jobs` ∈ {1, 2, 8, max}; three perturbation
@@ -704,12 +832,12 @@ critical path: SourceText(src/filter.zk) → Parse → BodyHir(filter.Keep) → 
 8. Is the E-scenario gate still green, and is the allocation budget within
    10%?
 
-## 12. Open items
+## 12. Resolved contradictions
 
 1. **00 §3 lists S2's key as "hash of declaration headers".** This document
    implements it as `module_header_hash` over per-item `header_hash`
    (02-syntax §3.3), sorted by kind and name so that file and declaration
-   order do not matter. 00 needs no change if the owner accepts this reading.
+   order do not matter. Closed: 00 needs no change.
 2. **Closed (00 §1).** 00 §1 now says four host targets (x86_64 Windows,
    x86_64 Linux, aarch64 Linux, aarch64 macOS). The store layout is per
    target and does not depend on the count.

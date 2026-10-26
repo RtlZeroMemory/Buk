@@ -17,16 +17,19 @@ complete specification of the **HIR**, the first of the two IRs (00 §4).
 2. Body checking (S4), one function body at a time, against signatures only,
    with local bidirectional inference (no overloading, literal defaulting).
 3. Checked generics: bodies checked once against bounds, including the
-   built-in bounds `Owned` and `Shareable`, `requires` predicates and `const if`
-   in generic bodies.
-4. Method and interface member resolution; `any I` in its `view` and `change`
+   built-in bounds `Owned`, `Shareable` and `NoDrop`, associated-type bounds,
+   `requires` predicates and `const if` in generic bodies; the exhaustive table
+   of per-instance work (§7.4.1); termination of instantiation (§7.4 item 8).
+4. The declared function facts `noalloc` and `no_panic` (D-99), checked
+   against the callees' declared facts (§7.10).
+5. Method and interface member resolution; `any I` in its `view` and `change`
    modes; the coercion list.
-5. The typing half of error handling (R1–R7 of [05-errors](../05-errors.md)),
+6. The typing half of error handling (R1–R7 of [05-errors](../05-errors.md)),
    with an explicit split against [07-analyses](07-analyses.md).
-6. The desugarings: `for` over `Iterator`/`Cursor`, `try for`, `?.`, `??`, `!`,
+7. The desugarings: `for` over `Iterator`/`Cursor`, `try for`, `?.`, `??`, `!`,
    `is`, `$"…"`, `take p with {}`, `p with {}`, named arguments; and the typing
    of `scope`/`spawn`.
-7. **The complete HIR**: node enums, side tables, invariants, the read-set
+8. **The complete HIR**: node enums, side tables, invariants, the read-set
    recording interface for incremental keys (INV-X-2, INV-X-5).
 
 **Non-goals:**
@@ -81,9 +84,11 @@ pub struct CheckedBody {
     pub spans: Arc<HirSpans>,           // side product; never part of a semantic key
     pub diags: Vec<Diagnostic>,
     pub reads: ReadSet,                 // completes the body's key
-    pub fixes: Vec<FixHint>,            // e.g. the exact `from(…)` set for E4
+    pub fixes: Vec<FixHint>,            // machine-applicable fixes of S4 diagnostics (never the E4 set: BCK, D-167)
+    pub generic_uses: Box<[GenericUse]>,// generic applications made by a generic body (§7.4 item 8)
     pub counters: CheckCounters,
 }
+pub struct GenericUse { pub item: StableItemKey, pub args: Box<[StableTypeKey]> }  // args over the body's parameters
 ```
 
 S4's key is `(position-free body syntax hash, signature hash of the owner,
@@ -126,7 +131,7 @@ is owned by [12-std](12-std.md), and this table lets it count S4's share):
 | L3 `Option` | `?T`, `none`, `??`, `?.`, `!`, C2 |
 | L4 `Result` | `attempt`, `try r` |
 | L5 `Iterator`, L6 `Cursor` | `for` (built-in types conform to them through Std conformances; no separate `IntoIter` item) |
-| L12 `FormatText` (`fmt.Text` with `FromPlan` and `Plan`) | `$"…"` lowering; string literals typed `fmt.Text` (D-39). `Display` is reached through `FromPlan`'s `[]view any Display` parameter type, not as a lang item |
+| L12 `FormatText` (`fmt.Text` with `FromPlan` and `Plan`) | `$"…"` lowering; string literals typed `fmt.Text` (D-39). `Display` is reached through `FromPlan`'s `(view any Display)[]` parameter type, not as a lang item |
 | L13 `ListLiteral` | C5 array-literal conversion; `List` conforms, and the compiler never names `List` |
 | L14 `Box` | C8 and `Box[any I]` |
 | L7 `Eq`, L8 `Ordered`, L9 `Additive`, L10 `Multiplicative`, L11 `Index` | operator resolution |
@@ -148,16 +153,16 @@ not compile.
 
 ```rust
 pub struct ReadRecorder { entries: Vec<ReadEntry> }      // per body, arena-backed
-pub enum ReadEntry {
-    Item     { key: StableItemKey, hash: Hash128 },       // signature / type / interface / alias / const-type entry
+pub enum ReadEntry {                                       // Hash128 = first 16 bytes of the Hash256 (03 §4.7)
+    Item     { key: StableItemKey, hash: Hash128 },       // signature / type / interface / alias / `K` (const type) entry
     Member   { owner: StableItemKey, name: Symbol, hash: Option<Hash128> },  // None = absent
-    Props    { key: StableItemKey, hash: Hash128 },
+    Props    { key: StableItemKey, hash: Hash128 },        // the type's `props_hash` (03 §4.4), not its entry hash
     Conf     { ty: StableTypeKey, iface: StableItemKey, hash: Option<Hash128> }, // None = absent
-    ConstVal { key: StableItemKey, hash: Hash128 },
-    Eval     { key: EvalKey, hash: Hash128 },
+    ConstVal { key: StableItemKey, hash: Hash128 },        // a signature-grade `V` entry (D-150)
+    Eval     { key: EvalKey, hash: Hash128 },              // an evaluation result, incl. a body-graded constant's value
     Name     { scope: NameScope, name: Symbol, resolved: Option<StableItemKey> },  // module, import or prelude scope
     Import   { file: LocalFileId, qualifier: Symbol, module: StableModuleKey },    // qualifier → module; key input
-    MemberIndex { name: Symbol, candidates: Hash128 },     // hash of the sorted interfaces declaring `name`
+    MemberIndex { name: Symbol, candidates: Hash128 },     // hash of the merged owners of the visible `N\0name` entries
 }
 pub enum NameScope { Module, FileImports(LocalFileId), Prelude }
 pub struct ReadSet {                     // sorted by stable key, deduplicated
@@ -187,8 +192,12 @@ What is recorded:
 3. every conformance lookup, found or absent;
 4. the props of every nominal type whose props S4 used (Copy, kind for
    coercions and capture);
-5. every constant value and every evaluation result;
+5. every constant value and every evaluation result: a signature-grade
+   constant through its `V` entry (`ConstVal`), a body-graded one through the
+   `Eval` of its initializer, keyed by content (D-150);
 6. every alias the body names (the alias entry hash already folds its target).
+
+S3 records with the same recorder and the same principle (03 §3.1).
 
 Stable keys (`StableItemKey`, `StableTypeKey`) are the canonical encodings of
 [03-resolve-interfaces](03-resolve-interfaces.md) §4.7, hashed; never interner
@@ -205,18 +214,24 @@ pub enum GenArg { Ty(TypeId), Const(ConstValueId) }
 
 pub enum TypeKind {                      // exhaustive; no catch-all arm anywhere (INV-X-4)
     Int(IntTy), Float(FloatTy), Bool, Rune, Void, Never,
+    CScalar(CScalarTy),                  // c_int, c_long, …: distinct builtins with per-target layout (D-91, A1)
     Str,                                 // UTF-8 view
-    Slice(TypeId),                       // []T
-    ChangeSlice(TypeId),                 // change []T
+    Slice(TypeId),                       // T[]
+    ChangeSlice(TypeId),                 // change T[]
     ViewOne(TypeId),                     // view T
     ChangeOne(TypeId),                   // change T
-    Static(TypeId),                      // static str / static []T / static view T
-    Array { len: ConstValueId, elem: TypeId },
+    Static(TypeId),                      // static str / static T[] / static view T
+    Array { len: ConstValueId, elem: TypeId },    // T[N]; `u8[4][16]` is Array{4, Array{16, u8}} (D-103)
     Tuple(TyList),
-    Fn(FnTyId),                          // params, result, fails, FnMode, local
+    Fn(FnTyId),                          // params, result, fails, FnMode, local, abi
     Any { iface: ItemId, args: GenArgsId, assoc: AssocBindingsId, mode: AnyMode },
-    RawPtr(TypeId),
-    Adt { item: ItemId, args: GenArgsId },        // struct/enum incl. Option (`?T`), Result
+    RawPtr(TypeId),                      // *T
+    RawPtrChange(TypeId),                // *change T
+    ManyPtr(TypeId),                     // T[*]
+    ManyPtrChange(TypeId),               // change T[*]
+    SentinelPtr { sentinel: ConstValueId, elem: TypeId },  // T[*:0] (only 0 in 1.0, D-79)
+    Range(TypeId),                       // builtin Range[T] (D-76)
+    Adt { item: ItemId, args: GenArgsId },        // struct/enum incl. Option (`?T`, `?*T`), Result; defaults filled
     Param(GenericParamRef),              // type parameter in scope (depth, index)
     Assoc { base: TypeId, iface: ItemId, name: Symbol },   // T.Item, I.Error
     TypeFnProj { func: ItemId, args: GenArgsId },          // `$(StorageFor(T))`, opaque in S4
@@ -225,12 +240,19 @@ pub enum TypeKind {                      // exhaustive; no catch-all arm anywher
     Error,                               // after a diagnostic; never in an accepted body
 }
 pub enum IntTy { I8, I16, I32, I64, U8, U16, U32, U64, Usize, Isize }   // int = I64, byte = U8
+pub enum CScalarTy { Char, SChar, UChar, Short, UShort, Int, UInt, Long, ULong, LongLong, ULongLong, WChar }
 pub enum FloatTy { F32, F64 }
 pub enum FnMode { View, Change, Take }   // (A) => R, change (A) => R, take (A) => R
+pub enum FnAbi { Zaken, C }              // `extern "C" (A) => R` (D-83): mode View, not local, fails Never
 pub enum AnyMode { View, Change, Owned }  // Owned: only as the argument of the lang `Box`
 pub struct FnTy { pub params: TyList, pub result: TypeId, pub fails: ErrorSetId,
-                  pub mode: FnMode, pub local: bool }
+                  pub mode: FnMode, pub local: bool, pub abi: FnAbi }
 ```
+
+The C scalars are not aliases of the integer types: `c_long` and `i64` are
+different types even on a target where they have the same layout, so
+`std/ffi` has one interface on every target (A1, D-91). Conversions between
+them are explicit `Convert` nodes, checked like every integer conversion.
 
 **Interner.** One `TypeInterner` per compilation session, sharded 64 ways by
 hash, append-only, lock-free reads. `TypeId`s are dense `u32`s; equality of
@@ -241,7 +263,9 @@ hash of the canonical encoding), computed once on interning.
 1. **Bare `any I`** means `view any I` everywhere, except in a parameter or
    receiver declared `change`, where the parameter mode makes it `change any I`
    (03 §3.10 `change out: any Writer`). `change any I` in field and result
-   position is spelled out. `[]any Widget` is a slice of `view any Widget`.
+   position is spelled out. `(any Widget)[]` is a slice of `view any Widget`;
+   the parentheses are needed because a dimension suffix binds tighter than a
+   prefix (D-103).
    **`Box[any I]`** is the owned existential (04 §4.5, 06 §6.1): the argument
    of the lang `Box` is `Any { mode: Owned }`, an owned kind, formed only by
    coercion C8 from `Box[T]` with `T: I` and `T: Owned`. `AnyMode::Owned` is
@@ -252,7 +276,12 @@ hash of the canonical encoding), computed once on interning.
    are concrete: S4 sees only the `requires result:` bounds. Evaluation happens
    at instantiation (S8). S4 therefore never evaluates a type function (D-44).
 4. **Untyped constants** (`const MaxLine = 4096`) have an untyped-literal type
-   that adapts at each use like a literal.
+   that adapts at each use like a literal. They are always signature-grade; a
+   body-graded constant needs an explicit type (D-150).
+5. **Default type arguments** (D-105) are filled in by resolution before a
+   type is interned (03 §4.3), so S4 never sees an incomplete argument list
+   and `List[int]` is the same `TypeId` as `List[int, mem.Heap]`. Inference
+   never falls back to a default (§7.1 rule 4).
 
 ### 4.2 The HIR
 
@@ -316,7 +345,7 @@ pub enum HirExpr {
     Local(LocalId),
     Field { base: ExprId, field: FieldIdx },
     TupleField { base: ExprId, index: u16 },
-    Index { base: ExprId, index: ExprId },        // built-in [N]T, []T, change []T only
+    Index { base: ExprId, index: ExprId },        // built-in T[N], T[], change T[] only
     Slice { base: ExprId, lo: Option<ExprId>, hi: Option<ExprId>,
             inclusive: bool, access: Access },    // buf[a..b], change buf[0..n]
     Deref { base: ExprId },                       // through view T / change T
@@ -336,7 +365,7 @@ pub enum HirExpr {
     EnumLit { ty: TypeId, case: CaseIdx, payload: ListRange<ExprId> },
     TupleLit(ListRange<ExprId>),
     ArrayLit(ListRange<ExprId>),
-    ArrayZeroed { ty: TypeId },                   // [4096]u8{}
+    ArrayZeroed { ty: TypeId },                   // u8[4096]{}
     Lambda(LambdaId),
     // control
     Block(BlockId),
@@ -354,7 +383,7 @@ pub enum HirExpr {
     // compile time
     ConstIf { cond: ConstRef, then: BlockId, els: Option<ExprId> },   // both arms typed
     ConstMatch { scrutinee: ConstRef, arms: ListRange<ArmId> },
-    Quote { fragment: QuoteId, holes: ListRange<ExprId> },            // meta.Code (M5)
+    Quote { fragment: QuoteId, holes: ListRange<ExprId> },            // meta.Code (M4, D-57)
     // concurrency
     Scope { handle: Option<LocalId>, body: BlockId },
     Spawn { scope: ScopeRef, task: ExprId },      // `task` is a Call or a Lambda; type Task[T, E]
@@ -384,7 +413,7 @@ pub enum Coercion {
     ToAny { conf: ConfRef },// C4: concrete → view/change any I
     ArrayToList,            // C5: array literal → a `ListLiteral` container (L13); uses the allocator
     LambdaToFn,             // C6: lambda → expected function type (capture kinds checked)
-    Downgrade,              // C7: change T → view T, change []T → []T
+    Downgrade,              // C7: change T → view T, change T[] → T[]
     BoxToAny { conf: ConfRef }, // C8: Box[T] → Box[any I]
 }
 pub enum Conversion { IntToInt, IntToFloat, FloatToInt, FloatToFloat }   // all checked; trap on loss
@@ -505,7 +534,7 @@ implementation algorithms with their complexity and rejected alternatives.
    type resolves to one member (§7.3). Inference never searches.
 3. **Literal defaulting.** An integer literal takes the expected integer type
    and defaults to `int`; a float literal to `f64`; an array literal `[1, 2,
-   3]` to `[3]int` unless a `List` is expected (C5). A literal that does not fit
+   3]` to `int[3]` unless a `List` is expected (C5). A literal that does not fit
    its type is an error (`300` as `u8`). Defaulting happens at the end of the
    statement, or earlier when a method is called on the literal (`2.Seconds()`
    resolves `2` to `int` first). A string literal is `static str`, except where
@@ -534,7 +563,7 @@ assignment. Each produces an explicit `Coerce` node; nothing else is implicit.
 | C4 | concrete `T` → `view any I` / `change any I` | `T: I` found (recorded); `I` dyn-compatible; for `change`, the source is a `change` place or argument |
 | C5 | array literal → `List[T]` | Expected type is a `List` instance (03 §3.14); needs an `in` allocator in scope |
 | C6 | lambda → function type | Captures fit the mode: `take` types need all captures owned; non-`local` types need no `local` capture; `change (A) => R` iff a capture is changed |
-| C7 | `change T` → `view T`, `change []T` → `[]T` | Look downgrade (04 §4.4) |
+| C7 | `change T` → `view T`, `change T[]` → `T[]` | Look downgrade (04 §4.4) |
 | C8 | `Box[T]` → `Box[any I]` | `T: I` found (recorded), `T: Owned`, `I` dyn-compatible; the box is moved |
 
 Conversions between numeric types are never coercions: `i32(x)` is `Convert`
@@ -550,16 +579,20 @@ For `x.M(…)` with `x: T` (after `Deref` through `view T`/`change T`):
    required interfaces. Exactly one → `Callee::Iface`.
 3. Otherwise, the interfaces with a **visible** conformance for `T` (03 §4.5)
    that declare `M`. The candidate set is computed from the interfaces that
-   declare a member named `M` (an index from member name to interfaces, built
-   from visible `api` entries), each checked by a recorded conformance lookup.
-   Exactly one → `Callee::Iface`.
+   declare a member named `M`: the merged owners of the `N\0M` entries of the
+   module and of every module it imports transitively (03 §4.7, `N` entries),
+   recorded as one `MemberIndex { name: M }` read; each candidate is then
+   checked by a recorded conformance lookup. Exactly one → `Callee::Iface`.
 4. If `T` is `any I`: the members of `I` and its required interfaces →
    `Callee::Dyn`. A `view any I` dispatches only `Look` receivers; `change any
    I` dispatches `Look` and `Change`; `take self` and static members are never
    dispatchable.
-5. Two or more candidates at step 2 or 3 is an ambiguity error. The fix is the
-   qualified call form `I.M(x, …)`, which is ordinary path syntax (an
-   interface member used as a function with the receiver first) (D-41).
+5. Two or more candidates at step 2 or 3 is an ambiguity error (**ZK0330**).
+   The fix is the qualified call form `I.M(x, …)`, which is ordinary path
+   syntax (an interface member used as a function with the receiver first)
+   (D-41). Because an added interface member can create this error in code
+   that compiled before, `zaken api diff` classifies it as potentially breaking
+   (03 §4.7, D-160).
 6. **Static members** `T.Zero()` with `T` a parameter or a concrete type
    resolve through the same steps without a receiver.
 
@@ -576,18 +609,32 @@ a Copy type is `LookCopy`. A `change T` value passed to a `change` parameter is
 
 ### 7.4 Checked generics
 
+**The promise, stated exactly (D-157).** A generic body is type-checked once,
+at its definition, and **instantiation produces no new typing error**. Two
+kinds of check are not per-instance typing and are stated separately, as Buk
+does (`F:\Buk\language\generics-interfaces.md:66-73`, SEM095):
+- **application obligations** (items 2–5 and 9) are checked where a generic is
+  applied, against the arguments written or inferred there, by the S4 run of
+  the *caller*, before any instance exists;
+- **per-instance work** is exactly the table in §7.4.1. Nothing outside that
+  table may be computed or checked per instance; [09-codegen](09-codegen.md)
+  cites the table.
+
 1. A generic body is checked **once**, with each type parameter as
    `TypeKind::Param`. It may use only the operations its bounds provide and the
    structural operations every type has: move, look access, `change` access,
-   drop (06 §6.2).
+   drop (06 §6.2). An associated projection `P.X` has only the properties the
+   interface's bounds on `X` give (03 §4.4 rule 9, D-158).
 2. **Obligations.** Each call to a generic item creates obligations `A: I` for
    its bounds after substitution. Each is discharged by a parameter bound in
    scope or by a recorded conformance lookup, with blanket heads matched
-   one-way; nested obligations are bounded at depth 64.
+   one-way. Nested obligations terminate by the measure of 03 §4.5 item 6, with
+   a step budget instead of a depth limit (ZK0223).
 3. **Built-in bounds.** `T: Owned` is discharged by `instance_props(...)`
    kind ≠ View, or by an `Owned` bound in scope; `T: Shareable` by `local =
-   false` or a `Shareable` bound. Both are pure property checks, not
-   conformance lookups. `Copy` is a lang-item bound with the same treatment.
+   false` or a `Shareable` bound; `T: NoDrop` by `needs_drop = false` or a
+   `NoDrop` bound (D-54). All three are pure property checks, not conformance
+   lookups. `Copy` is a lang-item bound with the same treatment.
 4. **Must-finish arguments.** Instantiating any generic other than `Option` and
    `Result` with a must-finish type is an error (04 §4.5); S4 reports it
    (**ZK0422**, D-87) at every generic use in the body, through the pure
@@ -598,7 +645,8 @@ a Copy type is `LookCopy`. A `change T` value passed to a `change` parameter is
    `false`. In a generic body whose arguments are still parameters, the
    callee's predicate must be implied: S4 requires the caller to state the
    same predicate (syntactic equality after substitution) and otherwise
-   reports an error. No solver is used.
+   reports an error. No solver is used. A concrete constant argument that the
+   callee's **signature** uses as an array length must be ≥ 0 (ZK0342).
 6. **`const if` in generic bodies** may test only bounds, `const` parameters,
    `build.Target` and `build.Options` (08 §8.3). Every arm is type-checked; in a
    non-generic body the condition is evaluated in S4 (recorded) but both arms
@@ -607,6 +655,78 @@ a Copy type is `LookCopy`. A `change T` value passed to a `change` parameter is
    supported target is an error.
 7. **Instantiation never type-checks.** S8 substitutes; it never calls `check`
    (INV-TYP-12).
+8. **Instantiation terminates by structure (D-156).** There is no depth limit.
+   A generic body records its generic applications (`CheckedBody.generic_uses`,
+   with the arguments over its own parameters). The per-module product
+   `GenericRecursion(m)` (01 §4.2) builds the instantiation graph of the
+   module's generic items, extended with the summaries of upstream generic
+   items they reach (read from their `inline` entries) and with the
+   conformances visible in `m` for calls dispatched through a bound. Each edge
+   maps every callee parameter to a copy of a caller parameter, to a term
+   that strictly contains one, or to a closed term. A cycle through at least
+   one growing edge is Buk's growing-argument recursion
+   (`F:\Buk\language\generics-interfaces.md:32-46`) and is **ZK0340** at the
+   use site that closes it: it has no finite instantiation. A cycle is checked
+   in the downstream-most module among its members, the only module that sees
+   all of its edges, so it is checked exactly once. Type definitions get the
+   same check in S3 (03 §4.4 rule 8). Finite but explosive instantiation is
+   caught by `mono`'s build budgets (§7.4.1, IW-7). The algorithm is the
+   expansive-cycle test on the product graph of (item, parameter): O(edges ×
+   parameters).
+
+   ```zaken
+   // corpus: reject ZK0340
+   struct Wrap[T] { v: T }
+
+   func Nest[T](take x: T, depth: int): int {
+       if depth == 0 { return 0 }
+       let w = Wrap[T] { v: take x }
+       return Nest[Wrap[T]](take w, depth - 1)     // T ↦ Wrap[T]: a growing cycle, no finite instance set
+   }
+   ```
+
+   ```zaken
+   // corpus: parse
+   // The generated case generics/budget/fan24 expects ZK0801. Fan0 … Fan24 follow this pattern;
+   // there is no cycle, so ZK0340 does not apply, but Fan24 has 2^24 instances and the
+   // instance budget (2^20) rejects the build at the first user application, Main's call.
+   func Fan0[T: Copy](x: T) { Fan1[(T, int)]((x, 0)); Fan1[(T, bool)]((x, true)) }
+   func Fan1[T: Copy](x: T) { Fan2[(T, int)]((x, 0)); Fan2[(T, bool)]((x, true)) }
+   func Fan24[T: Copy](x: T) { }
+   export func Main() { Fan0[int](1) }
+   ```
+
+   The deep finite chain accepted: a generated chain `Step0[T]` → `Step1[T]` →
+   … → `Step7999[T]` (Buk's `chained-generic-8000` pathology fixture, 12
+   §12.6) has no cycle and 8,000 instances per argument; it compiles in time
+   linear in its length (REQ-TYP-14), where a depth limit of 64 would have
+   rejected it.
+9. **Constant parameters (D-155).** A constant parameter has an integer,
+   `bool` or `rune` type (ZK0342 otherwise). A constant argument is a literal,
+   a signature-grade named constant (D-150) or a constant parameter in scope,
+   forwarded unchanged: `Matrix[R, K]` is legal, `T[N + M]` and `Dot[N * 2]`
+   are **ZK0341**. Two constant arguments are equal iff their `ConstEnc` bytes
+   are equal, so instance identity needs no evaluation of expressions over
+   parameters.
+10. **Default type arguments (D-105)** are already substituted when S4 sees a
+    type (§4.1 decision 5). In an inferred position, inference never uses a
+    default.
+
+#### 7.4.1 The per-instance work table (exhaustive)
+
+| ID | Per-instance work | Producer | Can it reject a program? | Why this is not a per-instance typing error |
+| --- | --- | --- | --- | --- |
+| IW-1 | Instance properties: kind, Copy, `local`, needs-drop, must-finish, `drop_uses_loans`, `drop_noalloc`, `drop_no_panic` | `props::instance_props`, cached by S8 | No | A pure function of declared facts and the arguments (03 §4.4). Generic code reaches these properties only through bounds, which are application obligations |
+| IW-2 | Layout: size, alignment, offsets, niche | `zaken_sema::layout` (D-56) | Only by a capacity limit: an instance whose size exceeds the target's object-size limit, or an array whose length is negative because only the body used the parameter as a length (ZK0802-class capacity error at the first user application) | A capacity limit, like a stack-size limit; the signature-visible length case is an application obligation (item 5) |
+| IW-3 | Type-function evaluation for `$(F(T))` fields and projections | S8 through S7 | Yes: the evaluation fails, exceeds its budget, or returns a type that violates the function's declared `requires result:` bounds (ZK06xx, INT block) | Generic code was checked against the declared result bounds; the evaluation is compile-time code run per (function, argument) key (08 §8.4), and D-Q13 keeps reflection out of generic bodies |
+| IW-4 | Drop glue, vtables, the `Drop` and conformance method instances | S8 `mono`, S9 | No | Code generation |
+| IW-5 | ABI lowering, including the by-value or by-reference choice of `Passing::ByValue` parameters by size | S9 `abi` | No | Code generation (R10 decides only the `ByRef` cases, at the signature) |
+| IW-6 | The `@may_dangle` exemption per instance (`drop_uses_loans`) | `instance_props` | No: the drop-check runs in the concrete caller's body (S6), which sees concrete types | Generic bodies are never drop-checked per instance |
+| IW-7 | Build budgets: at most 2^20 instances per build and 2^16 type nodes per type argument (**U**, D-156) | S8 `mono` | Yes: ZK0801, at the first user application in the chain, with the counts | A budget, like a compile-time step budget, not a typing rule |
+
+No other per-instance check exists. In particular, `NoDrop` for arena elements
+is a bound (D-54), associated-type bounds are checked at the conformance
+(D-158), and the growing-cycle rule is checked at the definition (item 8).
 
 ### 7.5 Error handling: what S4 owns
 
@@ -637,10 +757,10 @@ Each desugaring is fixed; MIR sees only the node list of §4.2.
      unless `try for`.
    - Else if `E: Cursor`: the same with `Cursor.Next`. A type that is both
      uses `Iterator` (D-44).
-   - `[]T`, `change []T`, `str` and `Range` conform to `Iterator` through Std
+   - `T[]`, `change T[]`, `str` and `Range` conform to `Iterator` through Std
      conformances (Std owns `Iterator`, so the orphan rule allows them); the
-     loop iterates a copy of the view (`change []T` is reborrowed). A place of
-     type `[N]T` is first borrowed as `[]T` (`Borrow` + C7-style view), so
+     loop iterates a copy of the view (`change T[]` is reborrowed). A place of
+     type `T[N]` is first borrowed as `T[]` (`Borrow` + C7-style view), so
      `for x in arr` needs no extra lang item.
    - Both protocols present is impossible to resolve silently: the
      `Iterator` conformance wins, because a type that implements both must
@@ -672,7 +792,7 @@ Each desugaring is fixed; MIR sees only the node list of §4.2.
     - Build the static plan: a `Static` entry whose bytes are the canonical
       encoding of the lang-item plan type (literal pieces, argument index,
       width, spec), with no positions.
-    - Bind a `Temp(FmtArgs)` local of type `[n]view any Display`, initialized
+    - Bind a `Temp(FmtArgs)` local of type `(view any Display)[n]`, initialized
       by an `ArrayLit` of `Coerce(ToAny)` over each hole (each hole a look
       borrow). **The temporary's scope is the innermost enclosing block**, not
       the statement, so `let line: fmt.Text = $"…"` stays valid for the rest of
@@ -731,14 +851,15 @@ body's propagating sites.
 - Patterns' binding modes from the match mode (03 §3.7): `match x` binds
   views (or copies for Copy payloads), `match change x` changeable views,
   `match take x` moves.
-- `unsafe "reason" { }` with an empty or filler reason is rejected by the
-  formatter (04 §4.10); S4 checks that raw-pointer dereferences and `extern`
-  calls occur only inside an `Unsafe` block, and that user compile-time code
-  (`BodyOwner::Const`, `RequiresPred`) contains neither.
-- The E4 fix: for an item whose signature reported "`from(…)` required", S4
-  computes the parameters the returned value's expression tree depends on
-  (syntactically, over the HIR) and emits the exact `from(…)` set as a
-  machine-applicable fix. This never changes the signature; it only suggests.
+- `unsafe "reason" { }` with an empty or filler reason is ZK0030, reported by
+  `zaken check`, not by the formatter, which stays total (D-66). S4 checks that
+  the unsafe operations U1–U7 (raw-pointer dereference and arithmetic, calls of
+  `unsafe func` and `extern` functions, union field reads, `static var`
+  access, `mem.Bits`, D-80 and D-91) occur only inside an `Unsafe` block, and
+  that user compile-time code (`BodyOwner::Const`, `RequiresPred`) contains
+  none of them.
+- S4 computes **no** E4 fix. The exact `from(…)` set is computed by BCK from
+  the loans of the returned value and attached to ZK0114 (06 R6, D-167).
 
 ### 7.9 Implementation algorithms
 
