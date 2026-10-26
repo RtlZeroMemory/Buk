@@ -110,7 +110,8 @@ recorded read.
 ```rust
 // defined in zaken_sema::db
 pub trait SemaDb: Sync {
-    fn parse(&self, file: FileId) -> Arc<SyntaxTree>;
+    fn parse(&self, file: FileId) -> Arc<SyntaxTree>;           // only `index` (S2) calls this
+    fn item_syntax(&self, item: ItemId) -> ItemSyntaxRef;       // S3 and S4 read items through this firewall (§4.2)
     fn module_files(&self, m: ModuleId) -> Arc<[FileId]>;
     fn decl_table(&self, m: ModuleId) -> Arc<DeclTable>;
     fn signature(&self, item: ItemId) -> Arc<Signature>;
@@ -140,8 +141,10 @@ graph structure, not semantics.
 ### 4.1 Identities and hashes
 
 - `Fingerprint(u128)`: BLAKE3, truncated. Used for product hashes and input
-  hashes. Collision probability is negligible at the counts involved (a
-  program has under 10⁸ products).
+  hashes in graph records. Producers' wider content hashes (03's `Hash256`)
+  are truncated when recorded; the full hash stays inside the product.
+  Collision probability is negligible at the counts involved (a program has
+  under 10⁸ products).
 - `StableId(u128)`: the persistent identity of a key, a fingerprint of its
   *path*, never of a session-local index. Examples: a function's
   `(package, module path, item name path, disambiguator)`; a file's path
@@ -162,18 +165,22 @@ value is decided by its recorded reads (§7.2).
 | `SourceText` | input | file path | — (input: content fingerprint) | metadata only |
 | `ModuleFiles` | input | module path | directory listing, target suffix filter | always |
 | `Manifest`, `Lockfile`, `RootOptions`, `Toolchain`, `Target` | input | package / singleton | — | always |
+| `EmbeddedBytes` | input | path under a declared `embed` root (09 §9.5) | — (content fingerprint) | metadata only |
+| `NativeInput`, `CToolchain` | input | `[native]` source or header path; the C toolchain identity and include roots (09 §9.8) | — | metadata only |
 | `Parse` | S1 | file | `SourceText` | never (reparse is cheaper than decode; REQ-SYN-5) |
+| `ItemSyntax` | S1→S4 | item (`StableId`) | `ModuleIndex` (which file holds the item), `Parse` of that file; value = the item's subtree handle; **fingerprint = `semantic_hash` of the item** ([02-syntax](02-syntax.md) §3.3) | never (fingerprint and traces persist) |
 | `ItemHeaders` | S1→S2 | file | `Parse`; value = per-item `header_hash` list ([02-syntax](02-syntax.md) §3.3) | always |
 | `ModuleIndex` | S2 | module | `ModuleFiles`, `ItemHeaders` of each file; fingerprint = `module_header_hash` | always |
-| `Signature` | S3 | item | `ModuleIndex`, imported items, `TypeProps`, `Eval` | always |
+| `Signature` | S3 | item | `ItemSyntax` (header part), `ModuleIndex`, imported items, `TypeProps`, `Eval` | always |
 | `TypeProps` | S3 | type | type definition, field types' props | always |
 | `Conformance` | S3 | (type, interface) | coherence index of the owning packages | always |
-| `ModuleInterface` | S3 | module | signatures; value = `.zki` with per-item `api`, `layout`, `inline`, `comptime`, `tooling` hashes | always |
+| `Layout` | S3 | type (and instance, cached by S9) | type definition, target; produced by `zaken_sema::layout` (D-56) | always |
+| `ModuleInterface` | S3 | module | signatures; value = `.zki` with per-item `api`, `layout`, `inline`, `comptime`, `tooling` hashes. The driver **assembles** the file from `zaken_sema` (container, `api`, `tooling`), `zaken_sema::layout` (`layout`) and `zaken_mir::zki_body` (`inline`, `comptime`) payloads (00 §2); assembly is byte concatenation in a fixed order, not a semantic step | always |
 | `ImportedItem` | S3 | external item | the dependency's `ModuleInterface` section entry | always |
-| `BodyHir` | S4 | function | `Parse` (body subtree; key input = `semantic_hash` of the body), every signature, conformance, type property and item read | never (transient) |
+| `BodyHir` | S4 | function | `ItemSyntax` of the function (never `Parse` directly), every signature, conformance, type property and item read | never (transient) |
 | `BodyMir` | S5 | function | `BodyHir` | always (checked MIR, after S6) |
-| `BodyFacts` | S6 | function | `BodyMir`, callee signatures | diagnostics always; facts LRU in memory only |
-| `Eval` | S7 | `EvalKey` | callee closure MIR hashes, reflection facts read (present and absent), options and target read, embedded bytes, evaluator version (08 §8.10) | always |
+| `BodyFacts` | S6 | function | `BodyMir`, callee signatures, and the digest of the type properties the body read (`props_digest`, carried from HIR; 00 §3) | diagnostics always; facts LRU in memory only |
+| `Eval` | S7 | `EvalKey` | callee closure MIR hashes, reflection facts read (present and absent), options and target read, `EmbeddedBytes` read, evaluator version (08 §8.10) | always |
 | `Instance` | S8 | (body, type args) | body MIR hash, `layout` and `comptime` hashes read, `InstanceProps` | never (recomputed, cheap) |
 | `PartitionPlan` | S9 | module | member item hashes; placement by item hash ([09-codegen](09-codegen.md)) | always |
 | `PartitionObject` | S9 | partition | members' instance fingerprints, options read | always (blob) |
@@ -188,10 +195,24 @@ Two properties of this table carry the build-speed design:
   or absent (`Conformance`) and per type property (`TypeProps`), as 11 §11.6
   requires. A body that never read item X is untouched when X changes.
 - **No position enters a semantic or code key** (INV-X-6). `Parse` is keyed
-  by file content, but the queries above it read `header_hash` and the body's
-  `semantic_hash`, which are position-free, so `Parse` changing does not
-  propagate unless those hashes change (early cutoff, §7.2). Positions reach
-  only `LineTable` and diagnostic rendering through the span side tables.
+  by file content, so it changes on every edit of its file. Two per-file and
+  per-item firewalls stop that: `ItemHeaders` (fingerprint: the header
+  hashes) and `ItemSyntax` (fingerprint: the item's `semantic_hash`). Both
+  re-execute when `Parse` changes and are backdated when their hash is equal
+  (§7.2), so `Signature` and `BodyHir`, which read only them, stay green.
+  Walk-through: in E1 a line inserted above a function changes `Parse`;
+  `ItemHeaders` and every `ItemSyntax` of the file re-execute, all are
+  backdated, and no body re-checks. In E10 `ModuleFiles` changes; `ModuleIndex`
+  re-executes and is backdated (its fingerprint is order- and file-name-free);
+  each moved item's `ItemSyntax` re-executes against the new file and is
+  backdated. Positions reach only `LineTable` and diagnostic rendering
+  through token-relative spans.
+- `DeclTable.body_hash` (03 §4.1) is a stored copy for tools; it is **not**
+  the dependency a body reads, because `ModuleIndex`'s fingerprint
+  (`module_header_hash`) excludes bodies.
+- **`Persist::Never`** means the *value* is not stored. The node's
+  fingerprint and traces always are, so in E0 a file is not re-parsed even if
+  it holds a syntax error: its `ModuleDiagnostics` are reused.
 
 ### 4.3 Graph records
 
@@ -288,7 +309,7 @@ other chapters require; each is marked with its source.
 | `zaken lint` | Advice outside the compiler (AF-C7, AF-D4): Std naming grammar, style | lint providers | M4 (13 AF-T1) |
 | `zaken doc [item]` | Documentation generated from `.zki` `tooling` sections and compiled examples (AF-D1) | `ModuleInterface` | M6 (13 AF-T1) |
 | `zaken explain ZKnnnn` | The explain entry (DIAG §4.7) | none (static database) | M0 |
-| `zaken expand <item> [--json]` | Generated code, origins and the chosen `const if` arms (08 §8.8) | `Eval`, generator outputs | M5 |
+| `zaken expand <item> [--json]` | Generated code, origins and the chosen `const if` arms (08 §8.8) | `Eval`, generator outputs | M4 (basic derive, D-57) |
 | `zaken query <op> …` | DIAG §4.8 operations | per op | M2 (first ops) |
 | `zaken outline <module>` | Exported interface (DIAG §4.11) | `ModuleInterface` | M2 |
 | `zaken api diff <old> <new>` | Interface diff with witnesses (DIAG §4.13) | `ModuleInterface` at two revisions | M6 |
@@ -343,7 +364,7 @@ JSON output marks which side produced the code.
 | INV-DRV-2 | **Key completeness (INV-X-2), positive direction.** Mutating any recorded read of a product changes that product's verification outcome (it re-executes or a different trace is chosen). | Key-completeness test: for sampled products, perturb each recorded input and assert re-execution |
 | INV-DRV-3 | **Key completeness, negative direction.** Changing anything not recorded (environment variables other than inputs, wall-clock time, thread count, working directory, cache location, file timestamps alone) changes no product fingerprint. | Same harness with the non-inputs perturbed; `ZAKEN_TEST_CLOCK` skew |
 | INV-DRV-4 | **Reuse is sound.** A product reused green is byte-identical to recomputing it from scratch. | Shadow mode (`--verify-cache=shadow`): re-execute a random 5% of green products and compare fingerprints; run in CI-equivalent repository checks and at every S3-equivalent gate |
-| INV-DRV-5 | **Providers are pure.** No provider touches the file system, environment, clock or randomness. | Architecture test: only `zaken_driver::inputs` may name `std::fs`, `std::env`, `SystemTime`; providers receive bytes |
+| INV-DRV-5 | **Providers are pure.** The providers of S1–S9 touch no file system, environment, clock, randomness or socket; they receive bytes and return values. S10 (`zaken_codegen::link`) is the one provider with an external effect: it runs the linker over blob paths the driver hands it and writes the executable to the path the driver names; its key covers every input it passes. | Architecture test: in `zaken_syntax`, `zaken_sema`, `zaken_mir`, `zaken_interp` and `zaken_codegen` (except `link`), no use of `std::fs`, `std::env`, `std::net`, `std::process`, `SystemTime` or random sources. In `zaken_driver`, only `inputs`, `store`, `daemon`, `cli` and the servers may use them, and `inputs` is the only reader of source, manifest, embed and native inputs. |
 | INV-DRV-6 | **One graph, one answer.** The CLI and the daemon produce identical products for identical inputs, and a CLI run forwarded to a daemon prints the same bytes as one run alone. | Equivalence test over the E-scenarios |
 | INV-DRV-7 | **Crash safety.** After a kill at any point, the next command either reuses a consistent graph or discards it; it never reuses a torn product. | Kill-injection test at every write step |
 | INV-DRV-8 | **No body reads another body (INV-X-5).** The only edges from a body query to another body's query go to `Eval` or `BodyMir` of a compile-time-evaluated callee. | Query-dependency instrumentation over the corpus |
@@ -378,7 +399,7 @@ does work proportional to the program when the edit is local**, measured as
 | ID | Edit | Invariant | Source | Gate |
 | --- | --- | --- | --- | --- |
 | REQ-DRV-E0 | Nothing | 0 re-checked, 0 emitted, 0 links, 0 files parsed | 12 | M2 |
-| REQ-DRV-E1 | Whitespace, comment, line inserted above a function | 1 file parsed; 0 re-checked; 0 emitted; ≤ 1 line table per edited file; in debug builds 1 link | 12; INV-SYN-4 | M2 |
+| REQ-DRV-E1 | Whitespace or a comment anywhere (including inside a body), or a line inserted above a function | 1 file parsed; 0 re-checked. Code objects, per target (D-62): on ELF 0 emitted and ≤ 1 line table per edited file; on PE/COFF and Mach-O, where line tables live in code objects, emitted ≤ the partitions holding that file's functions. In debug builds 1 link. | 12; INV-SYN-4; D-62 | M2 (check), M4 (emit) |
 | REQ-DRV-E2 | Private function body | 1 re-checked; 1 emitted (the partition holding it); 0 dependents re-checked; 1 link | 12 | M2 (check), M4 (emit) |
 | REQ-DRV-E3 | Exported non-generic body | As E2, plus exactly the `Eval`s whose trace read that function's `comptime` hash | 12; 09 §9.4 | M2 |
 | REQ-DRV-E3b | Exported body that importers evaluate at compile time | Those evaluations re-run; when their outputs are unchanged, 0 importer bodies re-checked | derived, 08 §8.10 | M3 |
@@ -392,8 +413,8 @@ does work proportional to the program when the edit is local**, measured as
 | REQ-DRV-E7 | Option toggled | Re-run only queries whose trace read that option; 0 others | derived, 08 §8.10 | M4 |
 | REQ-DRV-E8 | Dependency bumped | Re-checked ≤ bodies that read an imported item whose `api` hash changed | derived, 09 §9.4 | M4 |
 | REQ-DRV-E9 | Branch switch A→B→A | The second A build re-checks 0 bodies and emits 0 objects, provided eviction did not run | derived, §4.3 traces | M4 |
-| REQ-DRV-E10 | File renamed within its module | 0 re-checked, 0 emitted (keys hold no file identity); line tables of that file and diagnostics re-rendered | derived, INV-X-6; module = directory (09 §9.2) | M4 |
-| REQ-DRV-E11 | Generator body | The generator runs once per annotated declaration; outputs identical to before stop invalidation | derived, 08 §8.10 | M5 |
+| REQ-DRV-E10 | File renamed within its module | 0 re-checked, 0 emitted (keys hold no file identity: `ModuleIndex` and `ItemSyntax` are backdated, §4.2); line tables of that file and diagnostics re-rendered | derived, INV-X-6; module = directory (09 §9.2) | M2 (check), M4 (emit) |
+| REQ-DRV-E11 | Generator body | The generator runs once per annotated declaration; outputs identical to before stop invalidation | derived, 08 §8.10 | M4 (derivers, D-57) |
 | REQ-DRV-E12 | Embedded asset | The `const` that read it re-runs; dependents only if its value changed | derived, 08 §8.10 | M5 |
 | REQ-DRV-E13 | Declaration added to a module with a registry splice | That splice re-runs once (it is keyed by declaration names and attributes); unchanged output stops invalidation | derived, 12 §12.4 | M5 |
 
@@ -641,8 +662,8 @@ critical path: SourceText(src/filter.zk) → Parse → BodyHir(filter.Keep) → 
 | DEL-DRV-M1-1 | Engine core in memory (demand, recording, red-green, backdating) over the Phase 1 toy pipeline | Unit tests of §7.2 including dynamic dependencies |
 | DEL-DRV-M2-1 | Engine over S1–S7; persisted store; locking; `check`, `run --interp`, `fmt`, `fix`, `outline`, first `query` ops, `test` on the interpreter | REQ-DRV-E0..E3 gated (16 Phase 2a); INV-DRV-1, -5, -7, -8 |
 | DEL-DRV-M3-1 | Push invalidation; key-completeness and shadow modes; E3b–E6c | REQ-DRV-E3b..E6c gated (Phase 2b); INV-DRV-2/3/4; T3 met |
-| DEL-DRV-M4-1 | S8–S10 scheduling; relink path; Frozen Std layer; `build`, `run`, `test`, `tree`, `vendor`, `audit`, `affected`, `lint` | REQ-DRV-E2 emit half, E5a emit half, E7–E10; T7 (relink), T8, T14 (16 Phase 3) |
-| DEL-DRV-M5-1 | Generator and splice scheduling; E11–E13 | REQ-DRV-E11..E13; T6, T9 (Phase 4) |
+| DEL-DRV-M4-1 | S8–S10 scheduling; relink path; Frozen Std layer; deriver scheduling; `build`, `run`, `test`, `expand`, `tree`, `vendor`, `audit`, `affected`, `lint` | REQ-DRV-E1 and E2 emit halves, E5a emit half, E7–E11; T7 (relink), T8, T14 (16 Phase 3) |
+| DEL-DRV-M5-1 | Module-splice and build-program scheduling; E12–E13 | REQ-DRV-E12, E13; T6, T9 (Phase 4) |
 | DEL-DRV-M6-1 | Daemon, forwarding, watching, memory policy and rebase; `lsp`, `mcp`, `watch`, `api diff`, `doc`, `build --release` | T10, T15; INV-DRV-6, -10 |
 | DEL-DRV-M7-1 | Store format frozen for 1.0 with a migration rule (a new schema starts a new layer); remote-cache readiness review | Format documented; hermeticity audit of every native action |
 
@@ -696,3 +717,9 @@ critical path: SourceText(src/filter.zk) → Parse → BodyHir(filter.Keep) → 
    `affected` (09 §9.8) and `watch` (11 §11.6), and the flags `run --interp`
    (16) and `build --runtime none` (07 §7.10).** This document includes them;
    00 §9 and 09 §9.9 should list them too.
+4. **Body keys with relative positions.** 04 §3 keys S4 by "body syntax hash
+   with function-relative positions" and 03 §4.1 hashes headers the same way;
+   that re-checks a body after a whitespace edit inside it, which REQ-DRV-E1
+   forbids. Default: S2 and S4 read the position-free hashes of
+   [02-syntax](02-syntax.md) §3.3, and stored spans are token-relative
+   (02-syntax open item 3).

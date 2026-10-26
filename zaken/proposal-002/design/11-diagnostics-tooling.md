@@ -113,9 +113,9 @@ pub struct Diagnostic {
 }
 pub struct Label { pub span: DiagSpan, pub text: Text }
 pub enum DiagSpan {
-    File { file: FileId, range: TextRange },          // syntax-level diagnostics (S1)
-    Item { anchor: StableId, range: TextRange },      // relative to the item's start: S2–S9 diagnostics
-}
+    File { file: FileId, range: TextRange },          // syntax-level diagnostics (S1), keyed by file content
+    Item(AnchoredRange),                              // S2–S9 diagnostics: token-relative (02-syntax §3.3);
+}                                                     // AnchoredRange is zaken_base data, resolved by zaken_syntax::resolve
 pub struct Facts(Vec<(FactKey, FactValue)>);           // sorted by key; keys declared per code in codes.toml
 pub enum FactValue { Str(Text), Int(i64), Bool(bool), Span(DiagSpan), Type(Text), List(Vec<FactValue>) }
 pub struct Fix { pub title: Text, pub edits: Vec<Edit> } // edits non-overlapping, sorted
@@ -125,10 +125,12 @@ pub type Text = Box<str>;
 ```
 
 **Positions stay out of products (INV-X-6).** Diagnostics produced by body,
-signature and analysis queries carry `DiagSpan::Item` spans relative to their
-item's anchor. A line inserted above a function leaves those products
-byte-identical (E1); the renderer resolves the anchor through the current
-revision's anchor table. Facts that mention a position (`loanLiveUntil` in
+signature and analysis queries carry `DiagSpan::Item` spans: an item anchor
+plus non-trivia token ordinals and byte offsets inside tokens
+([02-syntax](02-syntax.md) §3.3). A line inserted above a function, or any
+whitespace or comment edit inside it, leaves those products byte-identical
+(E1) and the stored spans still resolve to the right text; the renderer
+resolves them through the current revision's tree and anchor table. Facts that mention a position (`loanLiveUntil` in
 13 §13.3) are `FactValue::Span` and are rendered as `"line:col"` at output
 time. Messages never contain positions.
 
@@ -214,21 +216,20 @@ block belongs to one subsystem document, which allocates inside it.
 | Block | Owner (design doc) | Subject | Budget at 1.0 | Codes fixed by the chapters |
 | --- | --- | --- | ---: | --- |
 | ZK0001–ZK0099 | SYN ([02](02-syntax.md) §4.9) | Lexing, parsing, syntax validation, foreign idioms | 50 | — |
-| ZK0100–ZK0199 | BCK ([06-borrowck](06-borrowck.md)) | Views, view kinds, borrows, captures, scope borrowing | 25 | ZK0110 view field in owned struct, ZK0120 exclusive access while borrowed, ZK0130 escaping closure borrows, ZK0140 conflicting child borrows in a scope, ZK0180 arena reset while borrowed |
+| ZK0100–ZK0199 | BCK ([06-borrowck](06-borrowck.md)) and ANL ([07-analyses](07-analyses.md)) | Ownership. Sub-blocks: 0110–0119 view kinds and boundaries (BCK); 0120–0129 loan conflicts (BCK); 0130–0139 lambdas and captures (BCK); 0140–0149 scopes and task crossing (BCK 0140–0142, ANL 0143); 0150–0159 moves, initialization and drops (ANL); 0170–0179 arena and allocator rules (TYP 0170); 0180–0189 arena reset (BCK); 0160–0169 and 0190–0199 reserved | 45 | ZK0110–ZK0115, ZK0120–ZK0128, ZK0130–ZK0132, ZK0140–ZK0143, ZK0150–ZK0153, ZK0170, ZK0180 (as allocated by 06 and 07; see §12 item 5) |
 | ZK0200–ZK0299 | RES ([03-resolve-interfaces](03-resolve-interfaces.md)) | Names, imports, modules, visibility, naming convention, coherence, `.zki` | 30 | ZK0240 `null`/`nil` (AF-L7), ZK0241 foreign member names `.Count()`, `.Length` (AF-L7) |
 | ZK0300–ZK0399 | TYP ([04-types-hir](04-types-hir.md)) | Types, inference, generics, interfaces, conversions, patterns, exhaustiveness | 40 | — |
-| ZK0400–ZK0449 | ANL ([07-analyses](07-analyses.md)) | Failure: `try`, `catch`, `attempt`, `fail`, discards, must-finish | 15 | ZK0416–ZK0421 (05 §5.9) |
-| ZK0450–ZK0499 | ANL | Moves, initialization, drops, `defer` | 15 | — |
-| ZK0500–ZK0549 | ANL | Task crossing, `local`, `Shareable`, `spawn` placement | 10 | — |
-| ZK0550–ZK0599 | reserved | Future language features | 0 | — |
-| ZK0600–ZK0699 | INT ([08-interp-meta](08-interp-meta.md)) and TYP | Compile-time evaluation, budgets, reflection, generators, `quote`/splice, `$"…"` holes and specs, taint | 25 | ZK0610 format hole or spec |
+| ZK0400–ZK0449 | ANL ([07-analyses](07-analyses.md)) | Failure: `try`, `catch`, `attempt`, `fail`, discards, must-finish | 15 | ZK0416–ZK0421 (05 §5.9), ZK0422 (07) |
+| ZK0450–ZK0599 | reserved | Future language features | 0 | — |
+| ZK0600–ZK0699 | INT ([08-interp-meta](08-interp-meta.md)) and TYP | Compile-time evaluation, budgets, reflection, generators, `quote`/splice, `$"…"` holes and specs, taint | 25 | ZK0610 format hole or spec; ZK0620–ZK0623, ZK0630–ZK0631, ZK0640, ZK0650–ZK0652 (08) |
 | ZK0700–ZK0749 | ANL/CG | `unsafe`, `extern`, FFI, `@repr` | 8 | — |
 | ZK0750–ZK0799 | DRV ([01](01-driver-query-cache.md)) | Manifest, lock, versions, options, `[unsafe] allow`, target files, vendor | 20 | — |
-| ZK0800–ZK0849 | CG ([09-codegen](09-codegen.md)) | User-facing build and link errors (missing `Main`, unsupported target, link failure with a named symbol) | 5 | — |
+| ZK0800–ZK0849 | CG ([09-codegen](09-codegen.md)) | User-facing build and link errors (instantiation depth, missing `Main`, unsupported target, link failure with a named symbol) | 5 | ZK0801 instantiation depth exceeded (09) |
 | ZK0850–ZK0899 | DIAG | Tool-level user errors: test runner (snapshot mismatch reporting, bad filter), `api diff` inputs, `fix` conflicts | 7 | — |
 | ZK0900–ZK0999 | DRV/DIAG | Infrastructure and internal (**not** counted against the 250) | — | ZK0900 internal compiler error, ZK0901 input I/O error, ZK0902 cache discarded (log only), ZK0903 toolchain component missing (linker, C compiler), ZK0904 capacity exceeded, ZK0905 cancelled, ZK0906 daemon protocol mismatch, ZK0907 cache lock timeout |
 
-The budgets sum to 250 (02 §2.4). The repository check counts allocated,
+The block budgets sum to 245, leaving 5 for a later amendment, within the 250
+of 02 §2.4. The repository check counts allocated,
 non-retired codes per block and in total (INV-X-9). `zaken lint` findings use
 the same JSON shape with codes `ZL0001`–`ZL0999` and `"severity": "lint"`
 under the separate schema `zaken.lint.v1`; they never come from `check` or
@@ -274,8 +275,10 @@ apply: internal > capacity > infrastructure > user > cancelled.
 3. Edits are non-overlapping, sorted, inside files of the root package (never
    in dependencies, Std or `.zaken/gen`), and produce formatter-canonical text
    for the edited lines. `zaken fix` still formats touched files afterwards.
-4. Edit spans use the same `DiagSpan` form, so a fix inside a body is
-   position-free in the product and resolved at output time.
+4. Edit spans use the same `DiagSpan` form (`AnchoredRange` from
+   `zaken_base`), so a fix inside a body is position-free in the product and
+   is resolved at output time by the driver's `SourceMap`, which calls
+   `zaken_syntax::resolve`.
 5. `zaken fix` applies all fixes, re-checks, and repeats to a fixpoint (at
    most 8 rounds). Two fixes that overlap in one round: the one whose
    diagnostic sorts first applies; the other waits a round.
@@ -331,7 +334,7 @@ computes anything itself.
 | `callers Name`, `callees Name` | Call graph within the package or across it (`--package`) | `BodyHir` resolved calls, via reverse edges | M3 |
 | `allocates Name`, `blocks Name`, `unsafe Name` | Whether it takes `in alloc`, reaches a Std blocking operation, or reaches `unsafe`, with one witness path | Call graph plus Std's declared blocking and `unsafe` items; a tool answer, never a language fact (10 §10.4) | M4 |
 | `effects Name` | The three answers above in one object (the spelling 10 §10.4 uses) | As above | M4 |
-| `expand Item` | Generated declarations, origin spans, chosen `const if` arms | `Eval`, generator outputs (INT) | M5 |
+| `expand Item` | Generated declarations, origin spans, chosen `const if` arms | `Eval`, generator outputs (INT) | M4 (basic derive, D-57) |
 | `instances [Name]` | Instances per generic and their emitted size (15's monomorphization report) | `Instance`, `PartitionObject` | M4 |
 | `impact File` | Modules and tests whose results can change after an edit of that file | Driver reverse cone over `api` hashes ([01](01-driver-query-cache.md) §7.3) | M3 |
 
@@ -358,9 +361,10 @@ computes anything itself.
 | Structure | `foldingRange`, `selectionRange`, `semanticTokens/full` and `/delta` | Syntax tree | ≤ 30 ms | M6 |
 | Cold open | — | Store warm start | T13: ≤ 1.5 s at 100K lines | M6 |
 
-Not provided: push-only `publishDiagnostics` (sent only for clients without
-pull support), code lens, document links, on-type formatting, range
-formatting (they would allow non-canonical partial forms).
+Pull diagnostics are primary; `textDocument/publishDiagnostics` is sent only
+to clients that lack pull support. Not provided: code lens, document links,
+on-type formatting and range formatting (the last two would allow
+non-canonical partial forms).
 
 ### 4.10 MCP tools
 
@@ -620,7 +624,8 @@ push-only diagnostics (no cancellation of stale results).
 | DEL-DIAG-M2-3 | `query type-at`, `signature`, `outline`; test events on the interpreter | Schema validation; AF-T4 |
 | DEL-DIAG-M3-1 | `can-fail`, `loans-at`, `callers`, `callees`, `impact`; ownership facts | AF-C4 ≥ 95%; AF-C8 ≤ 10% |
 | DEL-DIAG-M4-1 | `allocates`, `blocks`, `unsafe`, `effects`, `instances`; native test runner with snapshots and benches; suggestions | AF-D5 ≥ 70%; snapshot tests |
-| DEL-DIAG-M5-1 | `origin` traces for generated code; `expand` | INV-DIAG-11 (AF-L5 100%) |
+| DEL-DIAG-M4-2 | `origin` traces for derived code; `expand` (minimal `quote` and basic derive arrive at M4, D-57) | INV-DIAG-11 on the derive corpus |
+| DEL-DIAG-M5-1 | `origin` traces for module splices and the build program | INV-DIAG-11 (AF-L5 100%) on all generator corpora |
 | DEL-DIAG-M6-1 | LSP 3.17 features of §4.9; MCP tools of §4.10; SARIF; `api diff` with witnesses | AF-T5, AF-T6; T11–T13 |
 | DEL-DIAG-M7-1 | Code space audit and freeze for 1.0; edition migration diagnostics | INV-DIAG-4/5; AF-D2 corpus |
 
@@ -665,3 +670,14 @@ push-only diagnostics (no cancellation of stale results).
    `zaken.lint.v1`, outside the 250 budget.
 4. **Column units.** 13 §13.3 does not say what `col` counts. Default: UTF-8
    bytes, 1-based, exclusive ends (§4.2).
+5. **Code conflicts between subsystem documents** (needs the BCK and ANL
+   owners to agree; DIAG owns the allocation):
+   (a) **ZK0150 is allocated twice**: 06-borrowck R23 uses it for "a source is
+   dropped while a user `Drop` of a view still needs it"; 07-analyses uses
+   ZK0150–ZK0153 for moves and initialization. Default: 07 keeps
+   ZK0150–ZK0153 (the moves sub-block); 06's drop-check code becomes ZK0129,
+   the last code of the loan-conflict sub-block (a drop is a use of loans).
+   (b) **ZK0141 and ZK0142** are listed by 06 as BCK diagnostics (and 00 §5,
+   as amended, makes scope regions a borrow-checker rule) but by 07 as
+   reported by `analysis::tasks`. Default: BCK reports them; 07's `tasks`
+   row should list only ZK0143.

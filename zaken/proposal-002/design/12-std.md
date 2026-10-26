@@ -987,7 +987,7 @@ coverage, 10 §10.7): layer 1 25–35K lines of Zaken; layer 2 20–30K; layer 3
 - **Corpus families:** `std/<module>/` run cases per exported item (beyond doc
   examples); `std/fail/` cases for misuse diagnostics (arena reset while
   borrowed ZK0180, `Map` iteration with mutation H3, H10c).
-- **Lattice axes** ([13-testing](13-testing.md) §7.4): Std containers are the
+- **Lattice axes** ([13-testing](13-testing.md) §7.3.1): Std containers are the
   `holder` axis values `list`, `map`, `pool`, `arena`; `Cell`/`RefCell`/`Mutex`
   are the interior-mutability axis; the cancellation family TEST-L5 covers
   every blocking operation.

@@ -37,7 +37,7 @@ Status: Zaken proposal (design for review). Implementation language: **Rust**
 - Self-hosting.
 - In-place binary patching.
 - A custom code generator replacing LLVM for release builds.
-- Cross-compilation beyond the three host targets: x86_64 Windows, x86_64 and
+- Cross-compilation beyond the four host targets: x86_64 Windows, x86_64 and
   aarch64 Linux, aarch64 macOS.
 - Language-server features beyond those in [11-diagnostics-tooling](11-diagnostics-tooling.md).
 

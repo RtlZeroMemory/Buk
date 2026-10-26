@@ -86,8 +86,12 @@ pub fn format_synthesized(items: &SynthTree) -> String;    // for .zaken/gen out
 pub mod build { pub struct TreeBuilder { /* start_node, token, finish_node */ } }
 ```
 
-`Fingerprint` (128-bit BLAKE3, truncated), `FileId`, `Span`, `TextRange` and
-`LineIndex` come from `zaken_base`. Diagnostics are
+`Fingerprint` (the BLAKE3 content hash type of `zaken_base`; 03 names it
+`Hash256`), `FileId`, `Span`, `TextRange` and `LineIndex` come from
+`zaken_base`. `zaken_sema::index` stores the results of `header_hash` and of
+`semantic_hash` on bodies as `Decl::header_hash` and `Decl::body_hash`
+([03-resolve-interfaces](03-resolve-interfaces.md) §4.1); it does not compute
+its own. Diagnostics are
 `zaken_diag::Diagnostic` values.
 
 ### 3.2 Facts produced and read
@@ -119,6 +123,25 @@ Read: file bytes only. Nothing else (INV-SYN-9).
 Consequences: a comment edit, a reindent, a blank line, `zaken fmt` itself, or
 a line inserted above a function leaves every body hash unchanged (E1). Any
 change to a non-trivia token changes it (INV-SYN-4).
+
+**Anchored spans.** Because a whitespace edit inside a body leaves its hash
+unchanged, the body is not re-checked, so any span stored with its products
+must survive the edit. Spans stored in products are therefore **token-relative**:
+
+```rust
+// zaken_base (plain data, so zaken_diag can hold it without depending on zaken_syntax)
+pub struct TokPos { pub tok: u32, pub byte: u32 } // non-trivia token ordinal from the anchor's first token; byte offset inside that token
+pub struct AnchoredRange { pub anchor: StableId, pub start: TokPos, pub end: TokPos }
+// zaken_syntax
+pub fn anchor_range(tree: &SyntaxTree, anchors: &AnchorTable, item: StableId, r: TextRange) -> AnchoredRange;
+pub fn resolve(tree: &SyntaxTree, anchors: &AnchorTable, r: AnchoredRange) -> TextRange;
+```
+
+Trivia edits change no non-trivia ordinal and no offset inside a token, so a
+stored `AnchoredRange` resolves to the right text in the edited file. An edit
+that changes any non-trivia token changes the hash, so the product is
+recomputed. `zaken_diag` (`DiagSpan::Item`) and the HIR span side tables of
+`zaken_sema` use this form.
 
 `header_hash(item)` is `semantic_hash` of the item with every function body
 block replaced by one `BodyElided` marker. Doc comments are excluded; they go
@@ -296,7 +319,7 @@ BraceList<X>  = "{" Seps [ X { T Seps X } Seps ] "}" .
 **Files and items**
 
 ```ebnf
-File          = Seps { Item ( T Seps | EOF ) } EOF .
+File          = Seps [ Item { T Seps Item } Seps ] EOF .
 Item          = { Attribute Seps } ItemBody .
 Attribute     = "@" Path [ "(" [ ArgList ] ")" ] .
 ItemBody      = ImportDecl | ConstDecl | ConstEval | FuncDecl | ExternFunc | StructDecl
@@ -430,9 +453,9 @@ BitAndExpr    = ShiftExpr { "&" ShiftExpr } .
 ShiftExpr     = AddExpr { ( "<<" | ">>" ) AddExpr } .
 AddExpr       = MulExpr { ( "+" | "-" | "+%" | "+|" ) MulExpr } .
 MulExpr       = UnaryExpr { ( "*" | "/" | "%" ) UnaryExpr } .
-UnaryExpr     = PrefixOp UnaryExpr | TakeWith | PostfixExpr .
+UnaryExpr     = PrefixOp UnaryExpr | UpdateExpr | PostfixExpr .
 PrefixOp      = "-" | "not" | "try" | "attempt" | "take" | "change" | "spawn" .
-TakeWith      = "take" UnaryExpr "with" StructBody .     (* consuming update, kept from Buk *)
+UpdateExpr    = [ "take" ] PostfixExpr "with" StructBody . (* D-30: take p with {…}; p with {…} for Copy *)
 PostfixExpr   = Primary { Postfix } .
 Postfix       = "." Name | "?." Name | "(" [ ArgList ] ")" | "[" IndexArg { "," IndexArg } [ "," ] "]"
               | "!" | StructBody .                       (* StructBody: §4.5 A6 *)
@@ -474,7 +497,9 @@ significant newline or `}` has no operand.
 ```ebnf
 Pattern       = PatternAtom { "|" PatternAtom } .
 PatternAtom   = "_" | BindingPat | TypedBinding | LiteralPat | RangePat
-              | ShorthandPat | PathPat | TuplePat .
+              | ShorthandPat | PathPat | TuplePat | FieldsPat .
+FieldsPat     = "{" [ FieldPat { "," FieldPat } [ "," ] ] "}" .  (* D-64: let {a, b} = take self *)
+FieldPat      = Ident [ ":" Pattern ] .
 BindingPat    = LowerIdent .                              (* first letter lowercase; not none/true/false *)
 TypedBinding  = ( LowerIdent | "_" ) ":" Type .           (* catch arms: e: io.IoError *)
 LiteralPat    = [ "-" ] IntLit | RuneLit | StringLit | "true" | "false" | "none" .
@@ -486,14 +511,18 @@ TuplePat      = "(" Pattern "," [ Pattern { "," Pattern } [ "," ] ] ")" .
 UpperPath     = Ident { "." Ident } .                     (* a single Ident must start uppercase *)
 ```
 
-Float literals are not patterns (NaN). Struct-field patterns are not part of
-1.0 (03 lists case, literal, range, `_` and alternatives).
+Float literals are not patterns (NaN). `FieldsPat` exists for D-64 (a
+`take self` method destructuring `self`); `zaken_sema` restricts where it may
+appear. It is not allowed as a `for` binding, where `for {` would read as an
+infinite loop (A14 sees no `in` and parses a block).
 
 **What the grammar does not contain**, by design: block comments, labelled
 `break`, `while`, `loop`, `switch`, tuple field access `t.0`, a dereference
 operator (raw pointers are read and written through `unsafe` Std methods over
 intrinsics), struct-literal field shorthand, unary `+`, `++`/`--`, variadic
-`extern` functions, `$"""…"""`, and Unicode identifiers.
+`extern` functions, `$"""…"""`, Unicode identifiers, default parameter values
+(D-40), and wrapping or saturating operators other than `+%` and `+|` (D-Q9:
+other forms are Std methods, and unchecked arithmetic is `std/core/unchecked`).
 
 ### 4.5 Ambiguities and their resolutions
 
@@ -519,7 +548,7 @@ intrinsics), struct-literal field shorthand, unary `+`, `++`/`--`, variadic
 | A18 | `x!` (unwrap) vs `x != y` | Maximal munch (L2): `!=` is one token. `!` followed by `=` with a space is unwrap then assignment. | — |
 | A19 | `2.Seconds()` vs a float | L1 | 03 §3.14 |
 | A20 | `scope s {` vs `scope {` | `scope` followed by `Ident` then `{` names the handle | — |
-| A21 | `take e with { … }` vs `take e` followed by an identifier `with` | `with` is recognized only directly after the operand of a prefix `take`, on the same line, followed by `{` | `with` is contextual |
+| A21 | `take p with { … }` and `p with { … }` (D-30) vs an identifier `with` | `with` is recognized only directly after a postfix expression (optionally under one prefix `take`), on the same line, followed by `{`. `take p with {…}` is one `UpdateExpr` with the consuming flag, not `take` applied to `p with {…}`. Whether `p` is Copy (no `take` needed) is checked by `zaken_sema`. | `with` is contextual |
 | A22 | `$(…)` meaning | At file level or among quoted items: `DeclSplice`. In a type position: a type splice (legal anywhere, for type functions). In name or expression position: legal only inside `quote` (ZK0024) | 08 §8.5 |
 | A23 | Lambda body that assigns, `() => x = 1` | ZK0018; fix `() => { x = 1 }` | 03 §3.14 |
 
@@ -574,12 +603,13 @@ therefore inside the item node they document.
   `ListLit`, `ArrayLit`, `IfExpr`, `MatchExpr`, `ArmList`, `Arm`, `Guard`,
   `ForExpr`, `ForBinding`, `ScopeExpr`, `UnsafeExpr`, `ConstIfExpr`,
   `ConstMatchExpr`, `QuoteExpr`, `SpliceExpr`, `ReturnExpr`, `FailExpr`,
-  `BreakExpr`, `ContinueExpr`, `PrefixExpr`, `TakeWithExpr`, `BinaryExpr`,
+  `BreakExpr`, `ContinueExpr`, `PrefixExpr`, `UpdateExpr`, `BinaryExpr`,
   `RangeExpr`, `IsExpr`, `CatchExpr`, `CatchArmOne`, `FieldExpr`,
   `OptFieldExpr`, `CallExpr`, `ArgList`, `Arg`, `IndexExpr`, `IndexArg`,
   `UnwrapExpr`, `StructLit`, `StructBody`, `FieldInit`.
 - *Patterns:* `WildcardPat`, `BindingPat`, `TypedBindingPat`, `LiteralPat`,
-  `RangePat`, `ShorthandPat`, `PathPat`, `SubPat`, `TuplePat`, `AltPat`.
+  `RangePat`, `ShorthandPat`, `PathPat`, `SubPat`, `TuplePat`, `FieldsPat`,
+  `FieldPat`, `AltPat`.
 - *Recovery:* `Error` (wraps skipped tokens), `Missing` (zero-width, names the
   expected kind).
 
@@ -627,7 +657,7 @@ names the exact form.
 | ZK0050 | `::` paths, `&x`, `&mut x`, `&T`, `&str`, `'a` lifetimes | Foreign tokens; prefix `&` at operand or type position | `.`; `x`; `change x`; `view T` / `[]T` / `str`; delete lifetime | As the Zaken form |
 | ZK0051 | `#[attr]`, `/* … */` | `Hash` then `[`; `ForeignBlockComment` | `@attr`; one `//` line per comment line | As the Zaken form |
 | ZK0052 | Buk forms: `in storage: Allocator` parameter, comma-separated match and catch arms, `use x = …` | Parameter `in Ident : Type`; `,` after an arm body in an arm list; `Ident` `use` at statement start followed by `Ident =` | `in alloc`; delete the comma; `let x = …` | As the Zaken form |
-| ZK0053 | `x := e`, `x++`, `x--` | `ColonEq`; `PlusPlus` or two `-` before a terminator | `var x = e` (or `let` when never reassigned is unknown to the parser, so `var`); `x += 1`, `x -= 1` | As the Zaken form |
+| ZK0053 | `x := e`, `x++`, `x--` | `ColonEq`; `PlusPlus` or two `-` before a terminator | `var x = e` (the parser cannot tell whether `x` is reassigned, so it always offers `var`); `x += 1`, `x -= 1` | As the Zaken form |
 | ZK0054 | `import "fmt"`, `use a::b`, `#include <x>` | String after `import`; `use` path with `::` at file level; `Hash` `include` | `import std/fmt`, `import a/b`; no fix for `#include` (alternatives: `build.CImport`) | Skip the line |
 
 Not parser-level: `null`/`nil` → `none` (ZK0240) and `.Count()`, `.Length`,
@@ -763,7 +793,8 @@ block budget of 50.
 | DEL-SYN-M3-1 | Performance: REQ-SYN-4..7, REQ-SYN-10 | Measured at the T1 gate (Phase 2b) |
 | DEL-SYN-M3-2 | 24-hour fuzz run clean for lexer, parser, formatter | No crash, hang or divergence |
 | DEL-SYN-M4-1 | Std and flagship 1 formatted; no syntax change without a 03 amendment | `zaken fmt --check` clean on Std |
-| DEL-SYN-M5-1 | `TreeBuilder` and `format_synthesized` for generated code | REQ-SYN-12; `.zaken/gen` golden files |
+| DEL-SYN-M4-2 | `TreeBuilder` and `format_synthesized` for generated code (minimal `quote` and basic derive arrive at M4, D-57) | REQ-SYN-12; `.zaken/gen` golden files for `@derive(Eq, Hash, Copy, Debug)` |
+| DEL-SYN-M5-1 | Module-splice output formatting at file level (`DeclSplice` results) | Golden files for one registry splice and one `sql.Query`-style splice |
 | DEL-SYN-M6-1 | Incremental reparse; LSP helpers (token at offset, selection ranges, folding ranges, semantic token classes) | INV-SYN-5; REQ-SYN-8 within T11 |
 | DEL-SYN-M7-1 | Grammar frozen for edition 2027; removed-form diagnostics kept for two editions (AF-D2) | Edition test corpus |
 
@@ -811,8 +842,9 @@ implements.
 
 1. **03 amendments (owner, language reference).** This grammar adds to 03
    §3.2/§3.14 and needs them recorded there:
-   (a) `with` as a contextual word (`take p with { … }`, required by 00 §4 but
-   absent from 03's keyword and contextual lists);
+   (a) `with` as a contextual word (`take p with { … }` and `p with { … }`,
+   decided in D-30 and required by 00 §4, but absent from 03's keyword and
+   contextual lists);
    (b) `static` as a type prefix (`static str`, 04 §4.3), where 03 §3.2 allows
    it only before `func` in an interface;
    (c) `result` as a contextual word in `requires result: Bound` (08 §8.4);
@@ -822,14 +854,23 @@ implements.
    (f) `.Case` accepted at every operand position, with "no expected type"
    reported by type checking (A10).
    Default: adopt all six as written here.
-2. **Wrapping and saturating operators beyond `+%` and `+|`.** 03 §3.4 and
-   §3.14 name only `+%` and `+|`. Whether `-%`, `*%`, `-|`, `*|` and the
-   compound forms `+%=`, `+|=` exist is undecided (related to Q9). Default:
-   not in the grammar; Std methods (`x.WrappingSub(y)`) cover them.
-3. **04 §4.10 says the formatter rejects empty or filler `unsafe` reasons.**
+   (g) the struct-fields pattern `{a, b}` of D-64, which 03 §3.7's pattern
+   list does not mention;
+   (h) the keyword count: 03 §3.2 and 02 §2.4 say 36 and the list has 36,
+   but review-notes says "corrected to 37". This grammar has 36; the
+   review-notes line should be corrected.
+2. **04 §4.10 says the formatter rejects empty or filler `unsafe` reasons.**
    That conflicts with AF-T3 (total formatter). Default: the check is the
    syntax validation diagnostic ZK0030 reported by `zaken check`; the
    formatter formats such files. 04 needs the wording change.
+3. **Positions in body and header hashes.** 03 §4.1 rule 5 and 04 §3 key
+   headers and bodies by syntax "with positions relative to the declaration
+   start". Relative positions change when whitespace inside a body changes,
+   so that body would be re-checked, which E1 forbids (12 §12.5: whitespace
+   re-checks 0 bodies). Default: the hashes contain no positions at all
+   (§3.3), and stored spans use `AnchoredRange` (token-relative), which stays
+   correct across trivia edits. 03 and 04 should cite §3.3 instead of
+   relative positions.
 4. **Surface syntax for `local` function types** (review-notes N3) does not
    exist in 03 or 04. Default: `local` is a computed property of function
    types with no spelling; no grammar change.

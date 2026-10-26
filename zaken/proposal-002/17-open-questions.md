@@ -95,6 +95,12 @@ still resolve.
 | D-62 | The whitespace-edit invariant (E1) is per target: on ELF a line shift re-emits no code objects; on PE/COFF and Mach-O, where line tables live in code objects, it re-emits the touched file's partitions |
 | D-63 | `analysis::errors` is the only reporter of ZK0416–ZK0419 and ZK0421; body checking records how each call's failure is handled but reports nothing |
 | D-64 | A `take self` method may destructure `self` (`let {a, b} = take self`); this does not run `Drop` and is the one permitted way to move fields out of a `Drop` type |
+| D-65 | Language-reference amendments from the grammar ([design/02-syntax](design/02-syntax.md)): `with` and `result` are contextual words; `static` is also a type prefix (`static str`); the precedence table includes the prefix forms `try`, `attempt`, `take`, `change`, `spawn` and the `is`/`catch` forms; a line beginning with `?.` continues the previous line, like `.`; `.Case` parses at any operand position and the expected-type check is done by type checking; `let {a, b} = take x` destructuring is a pattern |
+| D-66 | Empty or filler `unsafe` reasons are a `zaken check` error (ZK0030), not a formatter rejection, so the formatter stays total |
+| D-67 | Semantic hashes are position-free; spans are token-relative, so a whitespace edit inside a body re-checks nothing |
+| D-68 | Lint findings use a separate `ZL` code namespace outside the diagnostic budget. JSON columns count UTF-8 bytes, 1-based, with exclusive ends. The optional `origin` field carries generated-code traces. |
+| D-69 | Diagnostic code ownership: the analyses own ZK0150–ZK0153 (moves and drops); the borrow checker's drop-check is ZK0129; ZK0141/ZK0142 (task borrow crossings) belong to the borrow checker |
+| D-70 | The toolchain command set adds `lint`, `doc`, `affected`, `watch`, `run --interp` and `build --runtime none` to the list in [09-modules-build](09-modules-build.md) §9.9 |
 
 ## 17.4 What remains uncertain, and why it does not block starting
 
