@@ -1,0 +1,1283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zaken Proposal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: a technical deck read as one long page. A sticky table of contents (the brief's
+   section letters A–R) on the left, slide-like sections on the right, code shown dark in both themes. */
+:root {
+  --paper: #f3f5f8;
+  --surface: #ffffff;
+  --ink: #17202c;
+  --muted: #586376;
+  --line: #d6dce5;
+  --accent: #2b57d6;
+  --accent-soft: #e5ebfb;
+  --keep: #1d7a4b;
+  --keep-soft: #e2f3ea;
+  --change: #8f6200;
+  --change-soft: #fbf0d6;
+  --cut: #b3262d;
+  --cut-soft: #fbe3e4;
+  --code-bg: #0f1521;
+  --code-ink: #dbe2ee;
+  --code-line: #273145;
+  --hl-k: #8fb2ff;
+  --hl-s: #e8c27f;
+  --hl-c: #7b8699;
+  --hl-n: #f0a07a;
+  --hl-t: #93d9bd;
+  --hl-a: #d7a6f5;
+  --display: "Iowan Old Style", "Charter", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Consolas, Menlo, monospace;
+  --step-0: 1rem;
+  --step-1: 1.2rem;
+  --step-2: 1.55rem;
+  --step-3: 2.1rem;
+  --step-4: 3.2rem;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0d1117; --surface: #141a23; --ink: #e2e8f1; --muted: #97a2b4; --line: #263042;
+    --accent: #8aa9ff; --accent-soft: #1b2440;
+    --keep: #63c690; --keep-soft: #14291f; --change: #e2b450; --change-soft: #2c2413; --cut: #f27c81; --cut-soft: #31191b;
+    --code-bg: #090d14; --code-ink: #dbe2ee; --code-line: #222c3d;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0d1117; --surface: #141a23; --ink: #e2e8f1; --muted: #97a2b4; --line: #263042;
+  --accent: #8aa9ff; --accent-soft: #1b2440;
+  --keep: #63c690; --keep-soft: #14291f; --change: #e2b450; --change-soft: #2c2413; --cut: #f27c81; --cut-soft: #31191b;
+  --code-bg: #090d14; --code-ink: #dbe2ee; --code-line: #222c3d;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 16px/1.6 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.15; text-wrap: balance; margin: 0; font-weight: 600; }
+h2 { font-size: var(--step-3); }
+h3 { font-size: var(--step-1); margin-top: 1.6rem; margin-bottom: .5rem; font-family: var(--body); font-weight: 650; }
+p { margin: .6rem 0; max-width: 68ch; }
+ul, ol { padding-left: 1.2rem; margin: .5rem 0; max-width: 72ch; }
+li { margin: .25rem 0; }
+code { font-family: var(--mono); font-size: .9em; }
+:not(pre) > code { background: var(--accent-soft); padding: .08em .35em; border-radius: 4px; }
+strong { font-weight: 650; }
+
+.shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 40px; max-width: 1280px; margin: 0 auto; }
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); align-self: start; max-height: 100vh; overflow-y: auto; padding-block: 28px; font-size: .9rem; }
+.toc .mark { font-family: var(--mono); font-size: 1.35rem; font-weight: 700; letter-spacing: .02em; color: var(--ink); text-decoration: none; display: block; margin-bottom: 4px; }
+.toc .status { font-family: var(--mono); font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--cut); margin-bottom: 18px; }
+.toc ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 1px; }
+.toc a { display: grid; grid-template-columns: 1.6rem 1fr; gap: 6px; padding: 5px 8px; border-radius: 6px; color: var(--muted); text-decoration: none; }
+.toc a span:first-child { font-family: var(--mono); color: var(--muted); opacity: .8; }
+.toc a:hover { background: var(--accent-soft); color: var(--ink); }
+.toc a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.toc .tools { margin-top: 18px; display: flex; gap: 8px; flex-wrap: wrap; }
+button { font: inherit; cursor: pointer; }
+.btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 4px 10px; font-size: .82rem; }
+.btn:hover { border-color: var(--accent); }
+
+main { min-width: 0; padding-block: 28px 80px; }
+section { padding-block: 56px 24px; border-top: 1px solid var(--line); scroll-margin-top: 12px; }
+section:first-of-type { border-top: 0; padding-top: 8px; }
+.eyebrow { font-family: var(--mono); font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; display: block; }
+.lede { font-size: var(--step-1); color: var(--ink); max-width: 62ch; margin-top: 14px; }
+.muted { color: var(--muted); }
+.small { font-size: .88rem; }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.wordmark { font-family: var(--mono); font-size: clamp(3rem, 8vw, 5.6rem); font-weight: 700; letter-spacing: -.02em; line-height: .95; margin: 0; }
+.wordmark .dot { color: var(--accent); }
+.hero .claim { font-family: var(--display); font-size: var(--step-2); line-height: 1.3; margin: 18px 0 10px; max-width: 30ch; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.badge { font-family: var(--mono); font-size: .74rem; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
+.badge.warn { border-color: var(--cut); color: var(--cut); }
+.meta { font-size: .85rem; color: var(--muted); margin-top: 14px; }
+
+/* code */
+pre { margin: 0; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 13.2px/1.55 var(--mono); tab-size: 4; border: 1px solid var(--code-line); }
+pre code { font-size: inherit; background: none; padding: 0; color: inherit; }
+.label { font-family: var(--mono); font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: block; margin: 0 0 6px; }
+.k { color: var(--hl-k); } .s { color: var(--hl-s); } .c { color: var(--hl-c); font-style: italic; } .n { color: var(--hl-n); } .t { color: var(--hl-t); } .a { color: var(--hl-a); }
+.codecard { min-width: 0; }
+
+/* tabs */
+.tabs { margin: 18px 0; min-width: 0; }
+.tablist { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.tablist button { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 6px; padding: 4px 11px; font-size: .84rem; }
+.tablist button[aria-selected="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.tabnote { font-size: .86rem; color: var(--muted); margin-top: 8px; max-width: 75ch; }
+
+/* tables */
+.tablewrap { overflow-x: auto; margin: 16px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { font-size: .74rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; background: var(--paper); }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* grids and panels */
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+.panel h3 { margin-top: 0; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 22px 0; }
+.stat { background: var(--surface); padding: 16px 18px; }
+.stat b { display: block; font-family: var(--mono); font-size: 1.7rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: .86rem; }
+
+/* interaction bars */
+.bars { display: grid; gap: 7px; margin: 16px 0; }
+.bar { display: grid; grid-template-columns: minmax(150px, 230px) minmax(0, 1fr) 3.5rem; gap: 10px; align-items: center; font-size: .86rem; }
+.bar .track { height: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 3px; position: relative; overflow: hidden; }
+.bar .fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); }
+.bar .fill.slices { background: var(--hl-c); opacity: .55; }
+.bar .v { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+
+/* dispositions */
+.disp { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
+.disp .col { border-radius: 10px; padding: 12px 14px; border: 1px solid var(--line); background: var(--surface); min-width: 0; }
+.disp .col h3 { margin: 0 0 8px; font-size: .95rem; }
+.disp .keep h3 { color: var(--keep); } .disp .mod h3 { color: var(--change); } .disp .rep h3 { color: var(--accent); } .disp .rem h3 { color: var(--cut); }
+.disp ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: .86rem; }
+.disp li { padding: 6px 8px; border-radius: 6px; background: var(--paper); }
+
+/* ladder */
+.ladder { counter-reset: lad; list-style: none; padding: 0; display: grid; gap: 6px; max-width: 640px; }
+.ladder li { counter-increment: lad; display: grid; grid-template-columns: 2.2rem 1fr; gap: 10px; align-items: baseline; padding: 9px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.ladder li::before { content: counter(lad); font-family: var(--mono); font-weight: 700; color: var(--accent); }
+
+/* rule explorer + simulator */
+.explorer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin: 18px 0; }
+.choices { display: grid; gap: 6px; align-content: start; }
+.choices button { text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 8px 10px; font: 12.5px/1.45 var(--mono); }
+.choices button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.verdict { font-family: var(--mono); font-size: .78rem; padding: 2px 8px; border-radius: 999px; display: inline-block; }
+.v-ok { background: var(--keep-soft); color: var(--keep); }
+.v-no { background: var(--cut-soft); color: var(--cut); }
+.v-rt { background: var(--change-soft); color: var(--change); }
+.pipe { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 8px 0 4px; }
+.pipe div { border: 1px solid var(--line); border-radius: 6px; padding: 8px 6px; font-size: .76rem; text-align: center; background: var(--surface); color: var(--muted); min-height: 58px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.pipe div b { font-family: var(--mono); font-size: .82rem; color: inherit; font-weight: 700; }
+.pipe div.on { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+.pipe div.hot { background: var(--cut-soft); border-color: var(--cut); color: var(--ink); }
+.rowlabel { font-family: var(--mono); font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-top: 14px; }
+.scen { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.scen button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 5px 10px; font-size: .84rem; }
+.scen button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+/* filter */
+.filter { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+
+/* diagram: pipeline */
+.flow { display: grid; gap: 8px; margin: 16px 0; }
+.flow .step { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) minmax(0, 15rem); gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font-size: .9rem; }
+.flow .step b { font-family: var(--mono); color: var(--accent); }
+.flow .step .gran { font-family: var(--mono); font-size: .76rem; color: var(--muted); }
+
+/* roadmap */
+.road { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
+.phase { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.phase .pn { font-family: var(--mono); font-size: .76rem; color: var(--accent); letter-spacing: .08em; text-transform: uppercase; }
+.phase h3 { margin: 0; font-size: 1.02rem; }
+.phase .gate { border-top: 1px dashed var(--line); padding-top: 8px; font-size: .84rem; }
+.phase .gate::before { content: "Gate · "; font-family: var(--mono); font-size: .74rem; color: var(--cut); text-transform: uppercase; letter-spacing: .06em; }
+.phase .est { font-family: var(--mono); font-size: .78rem; color: var(--muted); }
+.phase ul { font-size: .86rem; margin: 0; }
+
+details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
+details.q summary { cursor: pointer; font-weight: 600; }
+details.q p { margin: .4rem 0; font-size: .92rem; }
+
+.callout { border-left: 3px solid var(--accent); background: var(--surface); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; max-width: 80ch; }
+.callout.risk { border-left-color: var(--cut); }
+
+footer { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 22px; font-size: .86rem; color: var(--muted); }
+
+@media (max-width: 980px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.toc { position: static; max-height: none; padding-bottom: 0; }
+  .toc ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero, .grid2, .explorer { grid-template-columns: minmax(0, 1fr); }
+  .grid3, .road, .disp { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pipe { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .grid3, .road, .disp, .stats { grid-template-columns: minmax(0, 1fr); }
+  .toc ol { grid-template-columns: minmax(0, 1fr); }
+  .bar { grid-template-columns: minmax(0, 1fr) 3rem; }
+  .bar .track { grid-column: 1 / -1; grid-row: 2; }
+  .pipe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flow .step { grid-template-columns: 2rem minmax(0, 1fr); }
+  .flow .step .gran { grid-column: 2; }
+  h2 { font-size: 1.7rem; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="toc" aria-label="Sections">
+  <a class="mark" href="#top">zaken<span style="color:var(--accent)">.</span></a>
+  <div class="status">Proposal · not implemented</div>
+  <ol id="toclist">
+    <li><a href="#top"><span>A</span><span>Summary</span></a></li>
+    <li><a href="#buk"><span>B</span><span>Buk assessment</span></a></li>
+    <li><a href="#philosophy"><span>C</span><span>Philosophy</span></a></li>
+    <li><a href="#language"><span>D</span><span>The language</span></a></li>
+    <li><a href="#memory"><span>E</span><span>Memory safety</span></a></li>
+    <li><a href="#errors"><span>F</span><span>Errors</span></a></li>
+    <li><a href="#types"><span>G</span><span>Types</span></a></li>
+    <li><a href="#concurrency"><span>H</span><span>Concurrency</span></a></li>
+    <li><a href="#meta"><span>I</span><span>Metaprogramming</span></a></li>
+    <li><a href="#modules"><span>J</span><span>Modules &amp; build</span></a></li>
+    <li><a href="#std"><span>K</span><span>Standard library</span></a></li>
+    <li><a href="#compiler"><span>L</span><span>Compiler</span></a></li>
+    <li><a href="#speed"><span>M</span><span>Build speed</span></a></li>
+    <li><a href="#agents"><span>N</span><span>Agent-first</span></a></li>
+    <li><a href="#compare"><span>O</span><span>Comparisons</span></a></li>
+    <li><a href="#hard"><span>P</span><span>Hard cases &amp; risks</span></a></li>
+    <li><a href="#roadmap"><span>Q</span><span>Roadmap</span></a></li>
+    <li><a href="#open"><span>R</span><span>Open questions</span></a></li>
+  </ol>
+  <div class="tools"><button class="btn" id="themebtn" type="button">Theme</button></div>
+</nav>
+
+<main>
+<!-- A -->
+<section id="top">
+  <div class="hero">
+    <div>
+      <span class="eyebrow">A · Executive summary</span>
+      <h1 class="wordmark">zaken<span class="dot">.</span></h1>
+      <p class="claim">Buk's ordinary language, without the machinery that inferred everything.</p>
+      <p>Zaken is a native, memory-safe systems language derived from Buk. It keeps
+      Look / Change / Take, typed failure and visible allocation. It removes the one idea
+      that made Buk expensive: inferring public facts from function bodies and proving
+      them through every abstraction.</p>
+      <div class="badges">
+        <span class="badge">no lifetimes</span><span class="badge">no await</span>
+        <span class="badge">every exit marked</span><span class="badge">35 keywords</span>
+        <span class="badge">body edit = one function</span><span class="badge warn">nothing implemented</span>
+      </div>
+      <p class="meta">Proposal ZAKEN-PROPOSAL-002 · 26 October 2026 · Claude Opus 5.5 (the "Muse" role) with Claude Fable 5.1 as advisor · eight research agents · three adversarial reviewers. Every number about Zaken is a target, never a measurement.</p>
+    </div>
+    <div class="codecard">
+      <span class="label">Zaken proposal · wordfreq</span>
+<pre><code data-lang="zaken">import std/fs
+import std/io
+import std/text
+
+export func Main(args: []str, in alloc): int fails fs.IoError {
+    if args.Len() != 2 {
+        io.Err.Print("usage: wordfreq FILE\n")
+        return 2
+    }
+    let content = try fs.ReadText(args[1])     // the one early exit, marked
+    var counts = Map[String, int].New()        // allocates through alloc, unspoken
+    for word in text.Words(content) {          // word is a view into content
+        counts.Update(text.Lower(word), 0, (n) =&gt; n + 1)
+    }
+    var top = counts.Entries().ToList()
+    top.SortBy((e) =&gt; -e.value)
+    for e in top.Take(10) {
+        io.Out.Print($"{e.value,7} {e.key}\n")
+    }
+    return 0
+}</code></pre>
+    </div>
+  </div>
+  <div class="grid3" style="margin-top:28px">
+    <div class="panel"><h3>Simpler</h3><p class="small">Declared boundaries, inferred bodies. One mechanism per concept. A reference sized to fit an agent's context. Runtime checks where a static proof would need new vocabulary.</p></div>
+    <div class="panel"><h3>Powerful</h3><p class="small">Memory safety and data-race freedom with no GC and no lifetime syntax. Typed error sets with payloads. Go-like concurrency. Generators and reflection written in Zaken. A batteries-included Std.</p></div>
+    <div class="panel"><h3>Built to last</h3><p class="small">One producer per fact, one operation catalog, bodies checked in parallel against signatures, a dynamic oracle that tests the borrow checker independently, and complexity budgets that fail the build.</p></div>
+  </div>
+</section>
+
+<!-- B -->
+<section id="buk">
+  <span class="eyebrow">B · Buk assessment</span>
+  <h2>Buk's ordinary language is good. The cost came from facts inferred across every boundary.</h2>
+  <p class="lede">Buk infers about ten kinds of public fact from function bodies. Borrow relations, resource obligations and execution class must then survive every generic, closure, interface and <code>.bki</code> file. Each new fact multiplies across all of them.</p>
+  <div class="stats">
+    <div class="stat"><b>259K</b><span>lines of F# compiler; it was 97.7K on 1 September</span></div>
+    <div class="stat"><b>9.2K</b><span>lines of Std written in Buk, flat since 9 October</span></div>
+    <div class="stat"><b>75.6%</b><span>of 5,944 corpus programs sit in borrow, memory or view directories</span></div>
+    <div class="stat"><b>22</b><span>accepted-wrong-code borrow defects on <code>main</code> (October audit)</span></div>
+    <div class="stat"><b>10.66 s</b><span>one private edit to a 50K-line program through the compile host; the target was 1 s</span></div>
+    <div class="stat"><b>9.44M</b><span>lines of tracked evidence in <code>roadmap/assessments</code>, 36× the compiler</span></div>
+  </div>
+  <h3>Which feature pairs produced the cost</h3>
+  <p class="small muted">Decision-log rows (blue) and slice specs (grey) that mention both axes. Keyword co-mention counts, approximate (research/01 §10).</p>
+  <div class="bars" id="pairbars"></div>
+  <p>Every costly pair has a proof-carrying side (borrow relations, obligations, execution class) and an abstraction side (generics, callables, interfaces, projection). Pairs without a proof-carrying side barely register.</p>
+  <h3>Root causes, ranked</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>#</th><th>Cause</th><th>Kind</th><th>Zaken instead</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Rich public contracts inferred from bodies</td><td>language</td><td>Declared or defaulted from signatures</td></tr>
+      <tr><td>2</td><td>Facts re-derived by many phases; 12 of 14 borrow questions have 2+ producers</td><td>architecture</td><td>One producer per fact, enforced by a test</td></tr>
+      <tr><td>3</td><td>Rules as lists over IR forms; 88 functions enumerate operators, 6 use the classifier</td><td>architecture</td><td>One exhaustive operation catalog</td></tr>
+      <tr><td>4</td><td>Depth before breadth: 602 BORROW and 515 PERF commits against 14 STD</td><td>sequencing</td><td>Breadth first, a flagship program every milestone</td></tr>
+      <tr><td>5</td><td>Verifiers re-run the same inference, so they cannot disagree</td><td>architecture</td><td>An independent dynamic oracle</td></tr>
+      <tr><td>6</td><td>Ceremony: Tier C on most compiler work; 909 docs-only commits against 599 code-only</td><td>process</td><td>Risk-sized review, evidence out of git</td></tr>
+      <tr><td>7</td><td>No generator over the semantic lattice; tests found 0 of the 22 defects</td><td>testing</td><td>Generated programs from the first checker commit</td></tr>
+      <tr><td>8</td><td>Slow loop: 95.6 s self-build, 24-minute S3, ≈1.3 s .NET startup per compile</td><td>implementation</td><td>A native compiler; loop budgets as gates</td></tr>
+    </tbody>
+  </table></div>
+  <h3>What happens to each Buk mechanism</h3>
+  <div class="disp">
+    <div class="col keep"><h3>Retain</h3><ul>
+      <li>Look / Change / Take with call-site <code>change</code> / <code>take</code></li>
+      <li><code>fails</code>, failure sets, <code>try</code>, <code>catch</code>, <code>attempt</code></li>
+      <li>Borrow inference inside bodies, no lifetime syntax</li>
+      <li>One forwarded allocator (<code>in alloc</code>)</li>
+      <li>Reasoned <code>unsafe "…"</code></li>
+      <li>Header-driven corpus, early cutoff, phase-typed IR</li></ul></div>
+    <div class="col mod"><h3>Modify</h3><ul>
+      <li>Cleanup becomes destructors plus <code>@must_finish</code></li>
+      <li><code>.bki</code> becomes <code>.zki</code>, declared facts only</li>
+      <li>File modules become directory modules</li>
+      <li>Panic + Trap become one aborting panic</li>
+      <li>Derives move into Zaken itself</li></ul></div>
+    <div class="col rep"><h3>Replace</h3><ul>
+      <li>12-atom relation algebra → <code>from(…)</code> and defaults</li>
+      <li>Inferred execution + <code>await</code> → stackful tasks</li>
+      <li>Six crossing facts → one <code>local</code> property</li>
+      <li>Authority grants → <code>[unsafe] allow</code> + lock diffs</li>
+      <li>F# on .NET → Rust, after a measured spike</li></ul></div>
+    <div class="col rem"><h3>Remove</h3><ul>
+      <li>Five failure dispositions, Discharge</li>
+      <li>Borrowed failure payloads</li>
+      <li>HKT, specialization, opaque results</li>
+      <li>Write tokens where Look means exclusive</li>
+      <li>Private error-set inference, implicit <code>From</code></li></ul></div>
+  </div>
+</section>
+
+<!-- C -->
+<section id="philosophy">
+  <span class="eyebrow">C · Design philosophy</span>
+  <h2>Declared at the boundary, inferred inside. Static where simple, dynamic where a proof would be complex.</h2>
+  <div class="grid2" style="margin-top:18px">
+    <div>
+      <h3>Priorities when goals conflict</h3>
+      <ol class="ladder">
+        <li><span><strong>Soundness.</strong> No undefined behaviour in safe code.</span></li>
+        <li><span><strong>Simplicity of the model.</strong> Fewer concepts to predict what code does.</span></li>
+        <li><span><strong>Locality.</strong> Local reasoning and build speed are one goal.</span></li>
+        <li><span><strong>Predictable runtime performance.</strong> Cheap checks are allowed where they remove a proof.</span></li>
+        <li><span><strong>Expressiveness.</strong> What cannot be simple moves to Std, a runtime check, or <code>unsafe</code>.</span></li>
+      </ol>
+    </div>
+    <div>
+      <h3>Complexity budgets, enforced by checks</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Budget</th><th class="num">Zaken</th><th class="num">Buk today</th></tr></thead>
+        <tbody>
+          <tr><td>Reserved keywords</td><td class="num">≤ 40</td><td class="num">58</td></tr>
+          <tr><td>Language reference</td><td class="num">≤ 35K tokens</td><td class="num">≈150K tokens</td></tr>
+          <tr><td>User-facing diagnostic codes</td><td class="num">≤ 250</td><td class="num">≈524</td></tr>
+          <tr><td>Compiler intrinsics</td><td class="num">≤ 25</td><td class="num">72 + spelling</td></tr>
+          <tr><td>IRs between syntax and backend</td><td class="num">2</td><td class="num">4</td></tr>
+          <tr><td>Largest source file</td><td class="num">≤ 1,500</td><td class="num">13,340</td></tr>
+          <tr><td>Facts inferred across a module boundary</td><td class="num">0</td><td class="num">≈10 kinds</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+  <p>Every feature answers ten questions before it is admitted. One of them is "does an AI agent need this, and why?". A cross-boundary <em>proof</em> interaction is a red flag by itself: it was the pattern behind Buk's costliest pairs.</p>
+</section>
+
+<!-- D -->
+<section id="language">
+  <span class="eyebrow">D · The language</span>
+  <h2>Go's layout, C#'s lambdas, Buk's modes. Nothing that reads like Rust.</h2>
+  <div class="grid2" style="margin-top:16px">
+    <div class="codecard"><span class="label">Zaken proposal · declarations</span>
+<pre><code data-lang="zaken">export struct Counter {
+    count: int
+    export func Inc(change self) { self.count += 1 }
+    export func Value(self): int { return self.count }
+}
+
+export enum Shape {
+    Circle(radius: f64)
+    Rect(width: f64, height: f64)
+    Empty
+}
+
+export func Area(s: Shape): f64 {
+    return match s {
+        .Circle(r) =&gt; 3.14159 * r * r
+        .Rect(w, h) =&gt; w * h
+        .Empty =&gt; 0
+    }
+}
+
+let total = orders.Sum((o) =&gt; o.price)
+let port = config.Port ?? 8080
+let city = user?.Address?.City ?? "unknown"</code></pre></div>
+    <div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Choice</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>No semicolons, braces on the statement's line</td><td>Go's newline rule; one canonical layout. Allman braces would need semicolons and cost a line in six.</td></tr>
+          <tr><td><code>func Name(x: T): R fails E</code></td><td>Name-first, as in Buk, TypeScript and Kotlin</td></tr>
+          <tr><td><code>(x) =&gt; e</code> everywhere</td><td>One spelling for lambdas and function types (C#)</td></tr>
+          <tr><td><code>export</code></td><td>Visible and greppable; not <code>pub fn</code>; leaves naming free</td></tr>
+          <tr><td><code>[T]</code>, <code>[N]T</code>, <code>[]T</code></td><td>Go and Zig spellings; Buk's fact lists and capture lists are gone</td></tr>
+          <tr><td><code>$"…{x}…"</code>, <code>??</code>, <code>?.</code></td><td>C# spellings; interpolation allocates nothing until asked</td></tr>
+          <tr><td>Three modes, two markers</td><td>Look is the unmarked default; <code>change</code> and <code>take</code> show authority</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small muted">35 reserved keywords, plus a few contextual words (<code>view</code>, <code>from</code>, <code>like</code>, <code>requires</code>, <code>any</code>, <code>test</code>, <code>as</code>). Declarations in any order, in any file of the module.</p>
+    </div>
+  </div>
+  <h3>Before and after: the same Buk function</h3>
+  <div class="tabs" data-tabs>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Buk · compiles today" data-note="dogfood/bsum/src/main.buk:94-120. Allman braces, semicolons, trailing commas, an AllocError in every signature."><code data-lang="buk">func Run(in storage: Allocator): i32 fails ConsoleError | AllocError
+{
+    let arguments = Args.Current();
+    return match Parse(arguments)
+    {
+        .Help =&gt; try Help(),
+        .Usage(problem) =&gt; try Usage(problem, arguments),
+        .Summarize(mode) =&gt; try Summarize(arguments, mode),
+    };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch
+    {
+        error: ConsoleError =&gt; OperationalFailure("bsum: cannot write output\n"),
+        error: AllocError =&gt; OperationalFailure("bsum: out of memory\n"),
+    };
+}</code></pre>
+<pre data-tab="Zaken proposal" data-note="Heap exhaustion aborts, so AllocError leaves every signature. The meaning is unchanged."><code data-lang="zaken">func Run(args: []str, in alloc): int fails io.ConsoleError {
+    return match Parse(args) {
+        .Help =&gt; try Help()
+        .Usage(problem) =&gt; try Usage(problem, args)
+        .Summarize(mode) =&gt; try Summarize(args, mode)
+    }
+}
+
+export func Main(args: []str, in alloc): int {
+    return Run(args) catch _ =&gt; OperationalFailure("bsum: cannot write output\n")
+}</code></pre>
+  </div>
+</section>
+
+<!-- E -->
+<section id="memory">
+  <span class="eyebrow">E · Memory safety and borrow checking</span>
+  <h2>Everything inside a body is inferred. Nothing about a boundary is.</h2>
+  <p class="lede">Values move with <code>take</code>, mutate with <code>change</code>, and are read by default. Views (<code>[]T</code>, <code>str</code>, <code>view T</code>, <code>change T</code>, <code>view struct</code>s, borrowing lambdas) refer to storage owned elsewhere. They can be returned, but only through a dependency that the signature declares or that a signature-only default supplies.</p>
+  <h3>Try the boundary rules</h3>
+  <p class="small muted">Pick a signature to see which rule decides what its result depends on. The rule uses the signature alone; the body is then checked against it.</p>
+  <div class="explorer">
+    <div class="choices" id="rulechoices"></div>
+    <div class="panel" id="ruleout" aria-live="polite"></div>
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>The rules in full</h3>
+      <ol class="small">
+        <li><strong>E1</strong> A method's view result depends on <code>self</code>.</li>
+        <li><strong>E2</strong> A changeable view comes from the single <code>change</code> parameter.</li>
+        <li><strong>E3</strong> A read-only view comes from the single parameter that can hold storage.</li>
+        <li><strong>E4</strong> Otherwise <code>from(…)</code> is required; the compiler offers the exact set.</li>
+        <li><strong>E5</strong> A <code>take</code> parameter is never a dependency.</li>
+        <li>Kind decides meaning: through a view struct, <code>from(self)</code> inherits what it views; through an owned type, it borrows.</li>
+        <li>Views live only in views. Owned structs never hide a borrow.</li>
+        <li>Results of one call are mutually disjoint. A <code>change</code> view reached through a look access is read-only.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>Where a static proof would cost more, a runtime check</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Check</th><th>Cost</th><th>On failure</th></tr></thead>
+        <tbody>
+          <tr><td>Bounds, overflow</td><td>a branch</td><td>abort</td></tr>
+          <tr><td>Arena-backed container count</td><td>per container</td><td>abort at scratch scope exit</td></tr>
+          <tr><td>Generational <code>Handle[T]</code></td><td>≈4–6 instructions</td><td><code>none</code> or abort</td></tr>
+          <tr><td><code>RefCell</code>-style borrow</td><td>a flag</td><td>abort</td></tr>
+          <tr><td>Stack overflow</td><td>a guard page</td><td>abort</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+  <h3>A diagnostic, as people and agents see it</h3>
+<pre><code data-lang="text">error[ZK0180]: `arena.Reset()` needs exclusive access to `arena`
+  --&gt; src/build.zk:40:5
+38 |     let node = arena.New(Node{…})
+   |                ----- `node` borrows `arena` here
+40 |     arena.Reset()
+   |     ^^^^^^^^^^^^^ `arena` is reset while `node` is still in use
+41 |     Visit(node)
+   |           ---- `node` is used here
+   = help: finish using `node` before the reset, or copy it out with `node.ToOwned()`</code></pre>
+  <div class="callout risk"><strong>What programmers give up.</strong>
+  <ul class="small">
+    <li>References inside owned structs.</li>
+    <li>More than one independent lifetime in one value.</li>
+    <li>Self-referential values.</li>
+    <li>Disjoint field borrows through methods.</li>
+    <li>Stored callbacks that borrow.</li>
+    <li>Static checking of arena-backed containers that escape a scratch scope.</li>
+  </ul>
+  Each has a mechanical rewrite the diagnostic can name: a <code>view struct</code>, an index, a <code>Handle</code>, an owned copy, or a <code>take</code> lambda. None is a soundness gap. <strong>No soundness is claimed.</strong> The Phase 1 gate tests the model before any compiler exists.</div>
+</section>
+
+<!-- F -->
+<section id="errors">
+  <span class="eyebrow">F · Error handling</span>
+  <h2>Errors are typed values on a declared edge. Bugs abort. Cancellation is an error.</h2>
+  <div class="grid3" style="margin-top:16px">
+    <div class="panel"><h3><code>fail</code> / <code>try</code></h3><p class="small">An expected, typed failure listed in the signature. Every propagation is marked. Destructors and <code>defer</code> run.</p></div>
+    <div class="panel"><h3><code>catch</code> / <code>attempt</code></h3><p class="small">Handling is exhaustive; a partial catch narrows the set. <code>attempt</code> turns the outcome into <code>Result</code> data.</p></div>
+    <div class="panel"><h3><code>panic</code></h3><p class="small">A bug: bounds, overflow, assert, unwrapping <code>none</code>. The process prints and aborts. Nothing unwinds.</p></div>
+  </div>
+  <div class="tabs" data-tabs>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken proposal" data-note="Error sets are structural: fs.IoError joins ConfigError without a wrapper variant. Context is a constructor; no allocation."><code data-lang="zaken">export enum ConfigError {
+    Missing(key: String)
+    BadPort(text: String)
+}
+
+export func Load(path: str, in alloc): Config fails ConfigError | fs.IoError {
+    let text = try fs.ReadText(path)
+    let doc = try toml.Parse(text) catch e =&gt; fail .Missing(key: e.Key())
+    let portText = doc.Get("port") ?? fail .Missing(key: "port")
+    let port = u16.Parse(portText) catch _ =&gt; fail .BadPort(text: String.From(portText))
+    return Config{port: port}
+}</code></pre>
+<pre data-tab="Rust" data-note="Compact with ?, but a wrapper enum and a From impl per layer."><code data-lang="rust">#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("missing {0}")] Missing(String),
+    #[error("bad port {0}")] BadPort(String),
+    #[error(transparent)] Io(#[from] std::io::Error),
+}
+pub fn load(path: &amp;Path) -&gt; Result&lt;Config, ConfigError&gt; {
+    let text = std::fs::read_to_string(path)?;
+    let doc: toml::Table = text.parse().map_err(|e| ConfigError::Missing(e.to_string()))?;
+    let port_text = doc.get("port").and_then(|v| v.as_str())
+        .ok_or_else(|| ConfigError::Missing("port".into()))?;
+    let port = port_text.parse::&lt;u16&gt;().map_err(|_| ConfigError::BadPort(port_text.into()))?;
+    Ok(Config { port })
+}</code></pre>
+<pre data-tab="Go" data-note="Every exit visible, nothing checked: an ignored err compiles."><code data-lang="go">func Load(path string) (Config, error) {
+    text, err := os.ReadFile(path)
+    if err != nil { return Config{}, err }
+    var doc map[string]any
+    if err := toml.Unmarshal(text, &amp;doc); err != nil { return Config{}, fmt.Errorf("missing: %w", err) }
+    portText, ok := doc["port"].(string)
+    if !ok { return Config{}, &amp;MissingError{Key: "port"} }
+    port, err := strconv.ParseUint(portText, 10, 16)
+    if err != nil { return Config{}, &amp;BadPortError{Text: portText} }
+    return Config{Port: uint16(port)}, nil
+}</code></pre>
+<pre data-tab="Zig" data-note="Concise and marked, but errors carry no payload: which key, which text?"><code data-lang="zig">pub fn load(alloc: std.mem.Allocator, path: []const u8) !Config {
+    const text = try std.fs.cwd().readFileAlloc(alloc, path, 1 &lt;&lt; 20);
+    defer alloc.free(text);
+    const doc = try toml.parse(alloc, text);
+    const port_text = doc.get("port") orelse return error.Missing;
+    const port = std.fmt.parseInt(u16, port_text, 10) catch return error.BadPort;
+    return .{ .port = port };
+}</code></pre>
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>Decisions</h3>
+      <ul class="small">
+        <li>Signatures list the full set; <strong>nothing is inferred</strong>, not even for private functions.</li>
+        <li>No implicit <code>From</code> conversion; wrapping is <code>catch e =&gt; fail .Variant(cause: e)</code>.</li>
+        <li>Heap exhaustion aborts, so <code>AllocError</code> leaves ordinary signatures; <code>Try…</code> APIs exist where it must be handled.</li>
+        <li>Fallible close is a <code>@must_finish</code> type's <code>Finish</code>; forgetting it is a compile error. Double faults cannot happen.</li>
+        <li>Error-return traces (Zig's method) in debug builds: a ring of 32 addresses, no heap.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Cancellation rides the error path</h3>
+      <p class="small">Every blocking operation's error type has a <code>Cancelled</code> case. Cancellation is level-triggered, so a swallowed one fails again at the next blocking call, and a wildcard <code>catch</code> that would swallow it is a compile error. With stackful tasks and aborting panics, the failure path is the only early exit that runs destructors, so cancellation uses it. Zig 0.16 made the same choice.</p>
+    </div>
+  </div>
+</section>
+
+<!-- G -->
+<section id="types">
+  <span class="eyebrow">G · The type system</span>
+  <h2>A small nominal core. Generics are checked once, at their definition.</h2>
+  <div class="grid2" style="margin-top:16px">
+    <div class="panel"><h3>In</h3><ul class="small">
+      <li>Integers that trap on overflow in every build (<code>+%</code> wraps, <code>+|</code> saturates); <code>f32</code>, <code>f64</code>, <code>bool</code>, <code>rune</code></li>
+      <li>Structs, enums with payloads, tuples, <code>[N]T</code>, views, <code>?T</code></li>
+      <li>Function types <code>(A) =&gt; R fails E</code></li>
+      <li>Nominal interfaces: methods, statics, associated types, defaults; <code>any I</code> for dynamic dispatch</li>
+      <li>Generics over types and compile-time constants; type functions for representation choices</li>
+      <li>Local inference only; explicit conversions; a per-package orphan rule</li></ul></div>
+    <div class="panel"><h3>Out, with what replaces it</h3><ul class="small">
+      <li>Higher-kinded types → associated types, type functions</li>
+      <li>Specialization → closed type functions in the owning package</li>
+      <li>Overloading → distinct names; inference never searches</li>
+      <li>Inheritance → interfaces with defaults, composition</li>
+      <li>Variance → nothing to vary without lifetimes</li>
+      <li>Null → <code>?T</code>; implicit conversions → explicit calls</li>
+      <li>Opaque results (<code>impl Trait</code>) → named types or <code>any I</code></li></ul></div>
+  </div>
+</section>
+
+<!-- H -->
+<section id="concurrency">
+  <span class="eyebrow">H · Async and concurrency</span>
+  <h2>No colour, no <code>await</code>, no detached tasks. Stackful tasks inside structured scopes.</h2>
+  <div class="tabs" data-tabs>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken proposal" data-note="Children may borrow from outside the scope; it joins before any outer local dies. The first failure cancels the rest."><code data-lang="zaken">let (user, posts) = try scope {
+    let u = spawn FetchUser(id)
+    let p = spawn FetchPosts(id)
+    (try u.Wait(), try p.Wait())
+}
+
+scope s {
+    for conn in listener.Accept() {
+        s.Spawn(() =&gt; Serve(take conn))     // through a handle: owned captures only
+    }
+}</code></pre>
+<pre data-tab="Go" data-note="No colour, which is what makes Go easy. No structure and no data-race freedom; errgroup is a library."><code data-lang="go">g, ctx := errgroup.WithContext(ctx)
+var user User
+var posts []Post
+g.Go(func() error { var err error; user, err = fetchUser(ctx, id); return err })
+g.Go(func() error { var err error; posts, err = fetchPosts(ctx, id); return err })
+if err := g.Wait(); err != nil { return err }</code></pre>
+<pre data-tab="Rust + tokio" data-note="Coloured functions, executor choice, 'static bounds unless a scoped API is used."><code data-lang="rust">let (user, posts) = tokio::try_join!(fetch_user(id), fetch_posts(id))?;</code></pre>
+<pre data-tab="Buk · cemented design" data-note="language/syntax.md:428-455. Scope.Spawn is a compiler primitive whose Buk body is `trap;` today."><code data-lang="buk">use scope = Scope[AppError].Create(runtime.Workers(), .FailFast, capacity: 2, in: storage)
+    catch { error =&gt; fail .Allocation(error), };
+use profile = match scope.Spawn(|| GetProfile())
+{
+    .Started(child) =&gt; child,
+    .Capacity { Work } =&gt; { PresentProfile(take (await Work())); fail .ScopeCapacity; },
+};</code></pre>
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>The objections to fibers, answered</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Objection (P1364)</th><th>Zaken</th></tr></thead>
+        <tbody>
+          <tr><td>Stacks cannot grow without a precise GC</td><td>Reserve 256 KiB of address space, commit on demand, never move</td></tr>
+          <tr><td>≥ 4 KiB committed per task</td><td>Accepted: target 100,000 tasks on 16 GB; one million is not a target</td></tr>
+          <tr><td>FFI on small stacks</td><td>Large reservation, so calls run inline with no stack switch</td></tr>
+          <tr><td>TLS breaks on migration</td><td>Migrate only at Std blocking points; capture <code>errno</code> inside the call; <code>PinToThread</code></td></tr>
+          <tr><td>Blocking calls stall the scheduler</td><td>Worker compensation (Go's sysmon), plus <code>task.Blocking</code></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div>
+      <h3>Why not stackless with inferred classes?</h3>
+      <p class="small">The research report recommended it. Zaken declines it because the execution class is inferred from bodies and changes callers' lowering, which is Buk's root cause in a new place. Declaring it instead would be colouring. Stackless frames also need an immovable-frame rule before borrows across suspension are sound. The real advantages, tiny tasks and embedded async, are recorded as losses. The semantics stay colourless, so a later compiler may lower provably bounded tasks to state machines with no source change.</p>
+      <p class="small"><strong>Data races:</strong> borrows are shared or exclusive across tasks, and types with non-atomic shared mutation are inferred <code>local</code> from their fields and never cross a task boundary. One property replaces <code>Send</code>, <code>Sync</code> and Buk's six crossing facts.</p>
+    </div>
+  </div>
+</section>
+
+<!-- I -->
+<section id="meta">
+  <span class="eyebrow">I · Metaprogramming</span>
+  <h2>One compile-time language, and it is Zaken. Code generation at two declared points.</h2>
+  <div class="grid2" style="margin-top:16px">
+    <div class="codecard"><span class="label">Zaken proposal · a deriver written in Zaken</span>
+<pre><code data-lang="zaken">@deriver(DeriveEq)
+export interface Eq {
+    func Equals(self, other: Self): bool
+}
+
+func DeriveEq(target: meta.Decl): meta.Code fails meta.Error {
+    var checks = List[meta.Code].New()
+    for f in target.Fields() {
+        checks.Push(quote(self.$(f.Name()) == other.$(f.Name())))
+    }
+    return quote {
+        extend $(target.Type()): Eq {
+            func Equals(self, other: Self): bool { return $(meta.AllOf(checks)) }
+        }
+    }
+}
+
+@derive(Eq, Hash, Debug, json.Serialize)
+export struct User {
+    id: u64
+    @json.Name("user_name") name: String
+    @json.Skip session: Token
+}
+
+const CrcTable = MakeCrcTable()             // ordinary function, run at compile time
+const assert(meta.SizeOf[Packet]() &lt;= 64, "Packet must fit one cache line")</code></pre></div>
+    <div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Case</th><th>How</th></tr></thead>
+        <tbody>
+          <tr><td>Derive Eq, Hash, Debug, JSON</td><td><code>@derive(…)</code>, generators in Std</td></tr>
+          <tr><td>Checked format strings</td><td><code>const fmt: str</code> parameter plus a <code>requires</code> predicate</td></tr>
+          <tr><td>Lookup tables, embedded files</td><td><code>const</code> and <code>embed(…)</code> with declared roots</td></tr>
+          <tr><td>SIMD width by target</td><td><code>build.Target.SimdLanes(f32)</code></td></tr>
+          <tr><td>Bit-packed <code>List[bool]</code></td><td>A type function bounded by an interface</td></tr>
+          <tr><td>C bindings</td><td>The build program writes a real <code>.zk</code> module</td></tr>
+          <tr><td>Regex, SQL checked at compile time</td><td><code>const</code> data and a module splice</td></tr>
+          <tr><td>What an agent sees</td><td><code>.zaken/gen/&lt;hash&gt;/…zk</code> and <code>zaken expand --json</code></td></tr>
+        </tbody>
+      </table></div>
+      <p class="small">Hermetic (no I/O except declared <code>embed</code>), deterministic, step- and memory-budgeted, and cached by content. Generic bodies never reflect on <code>T</code>, so they stay checked once.</p>
+      <p class="small"><strong>What Jai can do that Zaken cannot:</strong> rewrite any declaration from a message loop over the whole compilation, and insert strings as code anywhere. Zaken trades that for per-declaration caching, readable output and checked generics. A census decides whether restricted staging is ever needed.</p>
+    </div>
+  </div>
+</section>
+
+<!-- J -->
+<section id="modules">
+  <span class="eyebrow">J · Modules, packages and build</span>
+  <h2>A module is a directory. A package is a manifest. Nothing unifies across the graph.</h2>
+  <div class="grid2" style="margin-top:16px">
+    <div class="codecard"><span class="label">A package, which is also its own workspace</span>
+<pre><code data-lang="text">acme/
+├── zaken.toml
+├── zaken.lock              content hashes, transparency log
+├── main.zk                 export func Main → executable
+├── cmd/acme-admin/main.zk  a second executable
+├── server/                 module acme/server
+│   ├── routing.zk
+│   ├── routing_test.zk     sees private names
+│   └── http/               module acme/server/http
+│       ├── socket.linux.zk     target files by suffix
+│       └── socket.windows.zk
+├── internal/pool/          importable only inside acme/
+└── libs/wire/              member package, own manifest</code></pre></div>
+    <div class="codecard"><span class="label">zaken.toml · the whole format</span>
+<pre><code data-lang="toml">[package]
+name    = "acme"
+version = "1.4.0"
+zaken   = "2027"           # edition
+
+[dependencies]
+json  = { url = "https://pkgs.zaken.dev/json", version = "2.3.1" }   # minimum (MVS)
+json1 = { url = "https://pkgs.zaken.dev/json", version = "1.9.0" }   # another major
+wire  = { path = "libs/wire" }
+
+[unsafe]
+allow = ["sqlite"]          # who may contain unsafe or extern code
+
+[options]                   # root-only; may not change any exported signature
+log_level = { type = "enum", values = ["off", "info", "debug"], default = "info" }
+
+[native]
+c_sources = ["native/*.c"]
+embed     = ["assets/**"]</code></pre></div>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Interface section (<code>.zki</code>)</th><th>Contents</th><th>Who depends on its hash</th></tr></thead>
+    <tbody>
+      <tr><td><code>api</code></td><td>Exported signatures: types, modes, <code>from</code> sets, error sets, conformances</td><td>Type checking of importers, per imported item</td></tr>
+      <tr><td><code>layout</code></td><td>Sizes and offsets of exported types with private fields</td><td>Code generation of importers only</td></tr>
+      <tr><td><code>inline</code> / <code>comptime</code></td><td>Typed IR of exported generic, inline and compile-time functions</td><td>Importers that use those items</td></tr>
+      <tr><td><code>tooling</code></td><td>Docs, spans, parameter names</td><td>The editor; never a build input</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small">Cargo-style features are replaced by three mechanisms: target files, root-owned typed options that may change only bodies, and separate modules or packages for optional parts. Authority grants are replaced by <code>[unsafe] allow</code>, lock-file diffs and <code>zaken audit</code>.</p>
+</section>
+
+<!-- K -->
+<section id="std">
+  <span class="eyebrow">K · Standard library</span>
+  <h2>The library carries the power the core leaves out.</h2>
+  <div class="grid2" style="margin-top:16px">
+    <div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Layer</th><th>Modules</th></tr></thead>
+        <tbody>
+          <tr><td>core</td><td>Option, Result, interfaces, ranges, slices, <code>str</code>, <code>simd.Vec</code>, bits; no allocation, no OS</td></tr>
+          <tr><td>mem, collections</td><td>Allocators, Arena, Pool + Handle, Shared, Cell; List, Map (SwissTable), Set, B-tree, Deque, sort (pdqsort)</td></tr>
+          <tr><td>text, fmt, io, fs, os, time</td><td>Unicode, Ryu and Eisel–Lemire, paths, processes, time zones</td></tr>
+          <tr><td>task, net</td><td>Scheduler, scopes, channels, Select, Mutex; TCP, UDP, DNS, TLS 1.3, HTTP/1.1 and HTTP/2</td></tr>
+          <tr><td>encoding, crypto, compress</td><td>JSON, CSV, TOML; SHA-2/3, BLAKE3, AEAD, X25519, Ed25519; deflate, zstd</td></tr>
+          <tr><td>test, log, cli, regex, math, meta, ffi</td><td>Snapshots, properties, fuzzing, benches; structured logs; derived CLI parsing; linear-time regex</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small">The compiler owns ≤ 25 intrinsics, resolved by declared identity, never by spelling. Containers, the scheduler and the I/O poller are Zaken code. Every hot path names its algorithm and a Rust or C baseline within 10%.</p>
+    </div>
+    <div class="codecard"><span class="label">Zaken proposal · SIMD as a library</span>
+<pre><code data-lang="zaken">const Lanes = build.Target.SimdLanes(f32)   // 4, 8 or 16
+type F32x = simd.Vec[f32, Lanes]
+
+export func Dot(a: []f32, b: []f32): f32 {
+    assert(a.Len() == b.Len())
+    var acc = F32x.Splat(0)
+    var i = 0
+    for i + Lanes &lt;= a.Len() {
+        acc = acc.MulAdd(F32x.Load(a[i..]), F32x.Load(b[i..]))
+        i += Lanes
+    }
+    var total = acc.ReduceSum()
+    for i &lt; a.Len() { total += a[i] * b[i]; i += 1 }
+    return total
+}</code></pre></div>
+  </div>
+</section>
+
+<!-- L -->
+<section id="compiler">
+  <span class="eyebrow">L · Compiler architecture</span>
+  <h2>Rust, two IRs, one producer per fact, every body in parallel.</h2>
+  <div class="flow" id="flow"></div>
+  <div class="grid2">
+    <div>
+      <h3>Implementation language (weighted for agent authorship)</h3>
+      <div class="bars" id="langbars"></div>
+      <p class="small">Rust has exhaustive sum types, no GC, safe parallelism, Cranelift and LLVM bindings, and the top SWE-bench Multilingual resolve rate. Its risk is its own build time. A measured Phase 0 spike against Go decides: Go wins if <code>cargo check</code> exceeds 3 s on Windows, if agents need 1.5× the repair rounds, or if the IR needs widespread <code>Rc&lt;RefCell&gt;</code>.</p>
+    </div>
+    <div>
+      <h3>Rules that answer Buk's audit</h3>
+      <ul class="small">
+        <li><strong>One producer per fact</strong>, checked by an architecture test. Analyses read facts and never re-derive them.</li>
+        <li><strong>One operation catalog</strong>: one exhaustive table of what each MIR operation reads, writes, borrows, moves and may do. A catch-all arm in an analysis is a build error.</li>
+        <li><strong>An independent oracle</strong>: the MIR interpreter, also the compile-time evaluator, tracks every loan at run time on every accepted test program.</li>
+        <li><strong>Generated lattices</strong> of programs from the first checker commit.</li>
+        <li><strong>Budgets as gates</strong>: files ≤ 1,500 lines, <code>cargo check</code> ≤ 3 s after a one-file edit, full suite ≤ 10 min.</li>
+        <li><strong>Evidence out of git</strong>; review sized to risk; no red test carried.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- M -->
+<section id="speed">
+  <span class="eyebrow">M · Build speed</span>
+  <h2>A body edit should cost one function.</h2>
+  <p class="lede">Buk spent 5.6 of 10.66 seconds of a one-body edit in whole-program MIR work. Its plan measured inferred-contract work at 24.7% and repeated derivations at about 34%. Borrow solving cost about 0%. Speed comes from rules that keep work local.</p>
+  <h3>What re-runs after an edit</h3>
+  <div class="scen" id="scen"></div>
+  <div class="rowlabel">Zaken (design)</div>
+  <div class="pipe" id="pipeZ"></div>
+  <div class="rowlabel">Buk (as documented)</div>
+  <div class="pipe" id="pipeB"></div>
+  <p class="small" id="scentext" aria-live="polite"></p>
+  <h3>Targets (8 cores; none measured yet)</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Metric</th><th class="num">Target</th><th>Reference point</th></tr></thead>
+    <tbody>
+      <tr><td>Front end, 8 cores</td><td class="num">≥ 300K lines/s</td><td>TypeScript in Go ≈ 200K lines/s</td></tr>
+      <tr><td><code>zaken check</code>, 100K lines, cold</td><td class="num">≤ 0.5 s</td><td>—</td></tr>
+      <tr><td>Cold debug build, 100K lines</td><td class="num">≤ 2 s</td><td>Buk: 23.55 s for 50K</td></tr>
+      <tr><td>Private edit to runnable binary (daemon)</td><td class="num">≤ 100 ms p50</td><td>Zig self-rebuild 228–288 ms; Buk 10.66 s</td></tr>
+      <tr><td>No-op build</td><td class="num">≤ 50 ms CLI</td><td>Buk host 177.7 ms</td></tr>
+      <tr><td>Work counters per edit scenario</td><td class="num">exact</td><td>The primary gate; wall times are noisy</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- N -->
+<section id="agents">
+  <span class="eyebrow">N · Agent-first design</span>
+  <h2>Testable requirements, not an AI layer.</h2>
+  <div class="grid2" style="margin-top:16px">
+    <div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Agent failure</th><th>What prevents it</th></tr></thead>
+        <tbody>
+          <tr><td>Invented APIs (5–22% of generated packages do not exist)</td><td>Closed Std; suggestions only from the real index</td></tr>
+          <tr><td>Stale knowledge</td><td>Docs generated by the running compiler; removed forms keep an automatic migration</td></tr>
+          <tr><td>Borrow-error loops</td><td>Smaller model; diagnostics carry both conflicting operations as data</td></tr>
+          <tr><td>Context overflow</td><td>Reference ≤ 35K tokens; <code>zaken outline</code>; signature-local semantics</td></tr>
+          <tr><td>Opaque generated code</td><td>No macros; generated code written as files</td></tr>
+          <tr><td>Fix ping-pong</td><td>At most one machine-applicable fix, proven to remove its diagnostic</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small"><strong>ZAB</strong>, the Zaken Agent Benchmark: 120 tasks in seven families, run against Rust and Go controls. Gate: pass@1 at least 0.9× Go; repair rounds at most Rust's.</p>
+    </div>
+    <div class="codecard"><span class="label">One diagnostic schema for CLI, LSP and MCP</span>
+<pre><code data-lang="json">{
+  "schema": "zaken.diagnostic.v1",
+  "code": "ZK0120",
+  "message": "`list.Push` needs exclusive access to `list`, but the loop's iterator is still reading it",
+  "primary": { "file": "src/filter.zk", "line": 14, "col": 13, "label": "exclusive access here" },
+  "secondary": [
+    { "line": 12, "col": 14, "label": "shared loan of `list` taken by the `for` loop" }
+  ],
+  "facts": { "place": "list", "loanKind": "shared", "conflict": "change",
+             "loanCreatedBy": "for-iterator", "loanLiveUntil": "16:1" },
+  "fix": null,
+  "alternatives": [ "collect first, then Extend", "loop by index", "RetainWhere" ]
+}</code></pre></div>
+  </div>
+</section>
+
+<!-- O -->
+<section id="compare">
+  <span class="eyebrow">O · Comparisons</span>
+  <h2>Where Zaken should win, where it trades, where it is weaker.</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>Zaken (proposal)</th><th>Buk</th><th>Rust</th><th>Zig</th><th>Go</th><th>C#</th></tr></thead>
+    <tbody>
+      <tr><td>Memory safety</td><td>static + listed checks</td><td>static (22 defects)</td><td>static</td><td>safe modes</td><td>GC</td><td>GC</td></tr>
+      <tr><td>Lifetime syntax</td><td>none</td><td>none</td><td>yes</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>Boundary facts</td><td>declared</td><td>inferred</td><td>declared or elided</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>Errors</td><td>typed sets, <code>try</code></td><td>typed sets, <code>try</code>, From</td><td><code>Result</code>, <code>?</code></td><td>no payload</td><td>values, unchecked</td><td>exceptions</td></tr>
+      <tr><td>Concurrency</td><td>stackful, structured</td><td>inferred + await</td><td>async, executors</td><td>Io interface</td><td>goroutines</td><td>async</td></tr>
+      <tr><td>Data-race freedom</td><td>yes</td><td>partial</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr>
+      <tr><td>Generics</td><td>checked once</td><td>checked, HKT</td><td>traits</td><td>duck-typed</td><td>type sets</td><td>reified</td></tr>
+      <tr><td>Metaprogramming</td><td>one language</td><td>scalar const</td><td>proc macros</td><td>comptime</td><td>generate</td><td>generators</td></tr>
+      <tr><td>Maturity</td><td><strong>none</strong></td><td>experimental</td><td>high</td><td>pre-1.0</td><td>high</td><td>high</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tabs" data-tabs>
+    <div class="tablist" role="tablist"></div>
+<pre data-tab="Zaken · view struct" data-note="No lifetime syntax; the lexer inherits src's source by rule E3."><code data-lang="zaken">view struct Lexer {
+    src: str
+    pos: int
+    export func Next(change self): ?Token { … }
+}
+export func Lex(src: str): Lexer { return Lexer{src: src, pos: 0} }</code></pre>
+<pre data-tab="Rust" data-note="The lifetime appears in the type, every impl and every signature."><code data-lang="rust">pub struct Lexer&lt;'src&gt; { src: &amp;'src str, pos: usize }
+impl&lt;'src&gt; Lexer&lt;'src&gt; {
+    pub fn next(&amp;mut self) -&gt; Option&lt;Token&lt;'src&gt;&gt; { … }
+}
+pub fn lex(src: &amp;str) -&gt; Lexer&lt;'_&gt; { Lexer { src, pos: 0 } }</code></pre>
+<pre data-tab="Buk · compiles today" data-note="tests/corpus/run/borrow-closeout/generic-closure-instance-whole-result.buk:10. What backs it is inferred."><code data-lang="buk">view struct Two[T] { A: Span[u8]; B: Option[T]; }</code></pre>
+<pre data-tab="Zaken · fallible close" data-note="Forgetting Finish on the success path is ZK0420."><code data-lang="zaken">func Save(path: str, data: []byte, in alloc) fails IoError {
+    var w = try fs.CreateBuffered(path)    // @must_finish
+    try w.Write(data)
+    try w.Finish()                          // flush + sync + close, fallible
+}</code></pre>
+<pre data-tab="Rust · fallible close" data-note="BufWriter's Drop flushes and silently ignores the error."><code data-lang="rust">let mut w = BufWriter::new(File::create(path)?);
+w.write_all(data)?;
+w.flush()?;            // forget this line: data loss, no warning</code></pre>
+  </div>
+  <div class="grid2">
+    <div class="panel"><h3>Deliberate trades</h3><ul class="small">
+      <li>Fewer reference patterns than Rust.</li>
+      <li>Panics cannot be recovered.</li>
+      <li>A page of memory per task.</li>
+      <li>A helper that spawns through a passed scope cannot borrow, unlike Go's <code>go func()</code>.</li>
+      <li>No string insertion or whole-compilation rewrite, unlike Jai.</li></ul></div>
+    <div class="panel"><h3>Weaker, plainly</h3><ul class="small">
+      <li>No ecosystem.</li>
+      <li>No training data.</li>
+      <li>No embedded async.</li>
+      <li>Not built for million-task servers.</li>
+      <li>Every number here is a target.</li></ul></div>
+  </div>
+  <p class="small"><strong>Relation to PR #87.</strong> Another Zaken proposal opened the same day. This one was written without reading it. The two agree on most foundations. They differ on syntax (<code>pub fn</code> against <code>export func</code>), on boundary facts (a short inferred list against none), on concurrency (stackless with inferred suspension against stackful), on cleanup (manual <code>free</code> plus <code>defer</code> against destructors) and on the compiler language (Zig against Rust). See chapter 14 §14.6.</p>
+</section>
+
+<!-- P -->
+<section id="hard">
+  <span class="eyebrow">P · Hard cases and risks</span>
+  <h2>Fifteen memory hard cases, and what could sink the design.</h2>
+  <div class="filter" id="hcfilter"></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>#</th><th>Case</th><th>Verdict</th><th>How</th></tr></thead>
+    <tbody id="hcbody"></tbody>
+  </table></div>
+  <h3>Risks, ranked</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Risk</th><th>Impact</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>The view model rejects too many real programs</td><td>high</td><td>Census before committing (Q2); Std handles; diagnostics that name the rewrite</td></tr>
+      <tr><td>An unsound corner (view structs, lambdas, scopes)</td><td>very high</td><td>Phase 1: semantics table, generated lattice, dynamic oracle; a mechanized proof before 1.0</td></tr>
+      <tr><td>Stackful tasks fail on Windows or cost too much</td><td>medium</td><td>Runtime prototype with written abandonment criteria; semantics are independent of the runtime</td></tr>
+      <tr><td>Zaken recreates Buk's process overhead</td><td>high</td><td>Budgets fail the build; evidence out of git; docs-only commits under 30%</td></tr>
+      <tr><td>The language grows feature by feature</td><td>very high</td><td>The ten-question admission test; keyword and token budgets</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- Q -->
+<section id="roadmap">
+  <span class="eyebrow">Q · Roadmap</span>
+  <h2>Falsify the riskiest decisions first. Then breadth, driven by real programs.</h2>
+  <div class="road">
+    <div class="phase"><span class="pn">Phase 0</span><h3>Decide and measure</h3><ul><li>Owner decisions D1–D12</li><li>Rust-versus-Go compiler spike</li><li>Census of borrows in owned structs</li></ul><div class="gate">go or no-go for the memory model and the compiler language</div><span class="est">2–3 weeks</span></div>
+    <div class="phase"><span class="pn">Phase 1</span><h3>Validate the core</h3><ul><li>Zaken-0 semantics table</li><li>Borrow prototype with lattice and dynamic oracle</li><li>Stackful runtime prototype</li></ul><div class="gate">zero unsound acceptances; runtime criteria met or fallback chosen</div><span class="est">4–6 weeks</span></div>
+    <div class="phase"><span class="pn">Phase 2</span><h3>Front end to interpreter</h3><ul><li>Parser and formatter, <code>.zki</code></li><li>HIR, MIR, analyses, catalog</li><li><code>zaken run --interp</code></li></ul><div class="gate">1,000 corpus cases; check targets met; reference ≤ 35K tokens</div><span class="est">6–8 weeks</span></div>
+    <div class="phase"><span class="pn">Phase 3</span><h3>Native code and Std core</h3><ul><li>Cranelift backend, link</li><li>Task runtime in Std</li><li>bsum and wordfreq ported</li></ul><div class="gate">bsum output identical; edit targets measured</div><span class="est">6–8 weeks</span></div>
+    <div class="phase"><span class="pn">Phase 4</span><h3>Meta, build, services</h3><ul><li>Reflection, <code>quote</code>, derive, splices</li><li><code>build.zk</code>, <code>CImport</code></li><li>A TCP service flagship</li></ul><div class="gate">10K connections; JSON via derive; first ZAB run</div><span class="est">4–6 weeks</span></div>
+    <div class="phase"><span class="pn">Phase 5–6</span><h3>Release, tools, toward 1.0</h3><ul><li>LLVM, LSP, MCP, <code>api diff</code></li><li>TLS, HTTP, crypto</li><li>Mechanized proof</li></ul><div class="gate">ZAB gates; Std within 10% of baselines; proof done</div><span class="est">6–8 weeks, then open</span></div>
+  </div>
+  <div class="callout"><strong>Relationship to Buk.</strong> Recommended if Phase 1 passes: land Buk's reviewed Stage 0 soundness fixes, then freeze Buk's borrow-depth work and its Std rewrite. Keep Buk as the semantic reference and bsum as the first port. Buk's next borrow sprint alone is estimated at five to seven weeks; Zaken's Phases 0–1 cost less and answer whether the simpler model holds.</div>
+</section>
+
+<!-- R -->
+<section id="open">
+  <span class="eyebrow">R · Unresolved questions</span>
+  <h2>Six questions can overturn a core decision. Each has an experiment.</h2>
+  <details class="q" open><summary>Q1 · Is the view model sound?</summary><p>It is believed to be a restriction of Rust's model, with Oxide-style body rules. It is not proven. Settled by the Phase 1 gate (semantics table, prototype, generated lattice, dynamic oracle), then a mechanized proof.</p></details>
+  <details class="q"><summary>Q2 · How often do programs need a borrow inside an owned struct?</summary><p>Census of Buk's Std and dogfood and three Rust codebases. If more than 10% of structs would need restructuring, revisit the restriction.</p></details>
+  <details class="q"><summary>Q3 · Directory modules or file modules?</summary><p>Port bsum and one Std package both ways; compare imports, interfaces, incremental work and agent results.</p></details>
+  <details class="q"><summary>Q4 · Is the stackful runtime viable at the target scale?</summary><p>Abandon if idle tasks commit over 16 KiB, a switch costs over 1 µs, or Windows guard pages are unreliable.</p></details>
+  <details class="q"><summary>Q5 · Rust or Go for the compiler?</summary><p>The same 5K-line prototype in both, with written criteria.</p></details>
+  <details class="q"><summary>Q6 · Can agents write good Zaken without training data?</summary><p>ZAB families 1–3 against the Go and Rust controls.</p></details>
+  <p class="small muted">Eighteen more questions refine decisions. Examples: task-level panic isolation, an opt-in dynamic error type, the cost of overflow traps, the orphan rule's newtypes, variadic generics, staging, generators, brace style, and <code>export</code> against capitalization. Each has a default and an experiment in chapter 17.</p>
+  <footer>
+    <p>Written 26 October 2026 against Buk <code>main</code>. Sources: the eight research reports in <code>zaken/proposal-002/research/</code>, Buk's September 2026 analysis and October 2026 borrow audit, and Buk's own gate records. Code blocks are labelled: <em>Zaken proposal</em> is not implemented anywhere; <em>Buk · compiles today</em> cites a path.</p>
+  </footer>
+</section>
+</main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  // ---------- syntax highlighting ----------
+  var KW = {
+    zaken: "import export func struct enum interface extend type const let var if else match for in break continue return defer try catch fail fails change take unsafe extern scope spawn is and or not view from like requires any test as attempt none true false self Self quote",
+    buk: "module import export internal func return fails fail catch attempt try panic let var if else while for await in loop break continue defer use struct view enum union match is const type interface conform to requires change take unsafe extern and or not",
+    rust: "fn pub let mut impl struct enum match if else for in return use mod trait where async await move ref self Self Ok Err Some None",
+    go: "func package import return if else for range var type struct interface go defer nil",
+    zig: "fn pub const var try catch return defer errdefer orelse struct comptime if else error",
+    toml: "", json: "true false null", text: ""
+  };
+  function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function highlight(code, lang) {
+    if (lang === "text") return esc(code);
+    var kws = {}; (KW[lang] || "").split(" ").forEach(function (k) { if (k) kws[k] = 1; });
+    var comment = lang === "toml" ? "#[^\\n]*" : "\\/\\/[^\\n]*";
+    var re = new RegExp("(" + comment + ")|(\\$?\"(?:[^\"\\\\\\n]|\\\\.)*\")|('(?:[^'\\\\\\n]|\\\\.)')|(\\b\\d[\\d_]*(?:\\.\\d+)?\\b)|(@[A-Za-z_][\\w.]*|#\\[[^\\]]*\\])|([A-Za-z_]\\w*)", "g");
+    var out = "", last = 0, m;
+    while ((m = re.exec(code)) !== null) {
+      out += esc(code.slice(last, m.index));
+      var t = m[0], cls = "";
+      if (m[1]) cls = "c"; else if (m[2] || m[3]) cls = "s"; else if (m[4]) cls = "n"; else if (m[5]) cls = "a";
+      else if (kws[t]) cls = "k"; else if (/^[A-Z]/.test(t) && lang !== "json") cls = "t";
+      out += cls ? '<span class="' + cls + '">' + esc(t) + "</span>" : esc(t);
+      last = re.lastIndex;
+    }
+    return out + esc(code.slice(last));
+  }
+  document.querySelectorAll("pre code[data-lang]").forEach(function (el) {
+    el.innerHTML = highlight(el.textContent, el.getAttribute("data-lang"));
+  });
+
+  // ---------- tabs ----------
+  document.querySelectorAll("[data-tabs]").forEach(function (box, bi) {
+    var list = box.querySelector(".tablist");
+    var panes = Array.prototype.slice.call(box.querySelectorAll("pre[data-tab]"));
+    var note = document.createElement("p"); note.className = "tabnote"; box.appendChild(note);
+    panes.forEach(function (p, i) {
+      p.id = "tabpane-" + bi + "-" + i; p.setAttribute("role", "tabpanel");
+      var b = document.createElement("button");
+      b.type = "button"; b.setAttribute("role", "tab"); b.id = "tab-" + bi + "-" + i;
+      b.setAttribute("aria-controls", p.id); b.textContent = p.getAttribute("data-tab");
+      b.addEventListener("click", function () { show(i); });
+      list.appendChild(b);
+    });
+    function show(i) {
+      panes.forEach(function (p, j) { p.hidden = j !== i; list.children[j].setAttribute("aria-selected", String(j === i)); });
+      note.textContent = panes[i].getAttribute("data-note") || "";
+    }
+    show(0);
+  });
+
+  // ---------- interaction bars ----------
+  var pairs = [
+    ["ownership × generics", 80, 187], ["ownership × borrowing", 69, 194], ["failure × generics", 62, 177],
+    ["borrowing × generics", 57, 163], ["callables × generics", 57, 130], ["callables × ownership", 56, 132],
+    ["ownership × cleanup", 54, 149], ["cleanup × generics", 50, 136], ["ownership × failure", 39, 178],
+    ["borrowing × failure", 28, 154]
+  ];
+  var pb = document.getElementById("pairbars");
+  pairs.forEach(function (p) {
+    var row = document.createElement("div"); row.className = "bar";
+    row.innerHTML = '<span>' + p[0] + '</span><span class="track"><span class="fill slices" style="width:' + (p[2] / 200 * 100) + '%"></span><span class="fill" style="width:' + (p[1] / 200 * 100) + '%"></span></span><span class="v">' + p[1] + ' / ' + p[2] + '</span>';
+    pb.appendChild(row);
+  });
+
+  // ---------- implementation-language bars ----------
+  var langs = [["Rust", 87], ["Go", 77], ["C# NativeAOT", 76], ["C++", 67], ["Swift", 67], ["OCaml", 65], ["F# (today)", 64], ["Zig", 57]];
+  var lb = document.getElementById("langbars");
+  langs.forEach(function (l) {
+    var row = document.createElement("div"); row.className = "bar";
+    row.innerHTML = '<span>' + l[0] + '</span><span class="track"><span class="fill" style="width:' + l[1] + '%"></span></span><span class="v">' + l[1] + '</span>';
+    lb.appendChild(row);
+  });
+
+  // ---------- pipeline ----------
+  var flow = [
+    ["1", "Parse: lossless, error-tolerant syntax trees", "per file · parallel"],
+    ["2", "Module index: declarations and names", "per module · parallel"],
+    ["3", "Signatures → .zki api and layout", "module-graph waves · cheap"],
+    ["4", "Body checking → typed HIR", "per function · parallel"],
+    ["5", "Lower to MIR (CFG over places)", "per function · parallel"],
+    ["6", "Analyses: moves, drops, loans, must-finish, try", "per function · one producer each"],
+    ["7", "Compile-time evaluation (the MIR interpreter)", "per content key"],
+    ["8", "Monomorphization, deduplicated build-wide", "per instance"],
+    ["9", "Codegen: Cranelift (debug) or LLVM (release)", "per function or partition"],
+    ["10", "Link; the daemon patches debug binaries in place", "program"]
+  ];
+  var fl = document.getElementById("flow");
+  flow.forEach(function (f) {
+    var d = document.createElement("div"); d.className = "step";
+    d.innerHTML = "<b>" + f[0] + "</b><span>" + f[1] + '</span><span class="gran">' + f[2] + "</span>";
+    fl.appendChild(d);
+  });
+
+  // ---------- boundary-rule explorer ----------
+  var rules = [
+    { sig: "func (Index) Find(self, key: str): ?str", v: "ok", rule: "E1 · method", text: "The result depends on self: it borrows the Index. The key is not a source, so the caller may reuse its key buffer at once. If the body returned a view of key, the body check would fail with a fix: from(self, key)." },
+    { sig: "func Trim(s: str): str", v: "ok", rule: "E3 · one storage-holding parameter", text: "s is a view, so the result inherits what s views. The trimmed text outlives the s variable itself, for as long as the original text lives." },
+    { sig: "func FirstWordMut(change buf: []byte): []byte", v: "ok", rule: "E2 · one change parameter", text: "A changeable view of buf. While it lives, nothing else may read or write buf." },
+    { sig: "func Longer(a: str, b: str): str", v: "no", rule: "E4 · two candidates", text: "error ZK0101: Longer returns a view, but a and b could both back it. The machine-applicable fix inserts from(a, b), the exact set computed from the body." },
+    { sig: "func Words(text: str, in alloc): List[str]", v: "ok", rule: "E3 · the allocator is a handle", text: "List[str] is a view kind: an owned list whose elements view text. The allocator is a handle, not storage, so text is the only source and the list inherits its dependency." },
+    { sig: "func Consume(take list: List[String]): str", v: "no", rule: "E5 · take is never a source", text: "A view cannot depend on a value the function consumed. Return an owned String instead." },
+    { sig: "view struct Tokens { … }\nfunc (Tokens) Next(change self): ?str", v: "ok", rule: "E1 on a view struct · inherit", text: "For a view struct, from(self) means whatever self views. Each token outlives the iteration step, so tokens can be collected into a list." },
+    { sig: "struct LineReader { buf: List[byte] … }\nfunc (LineReader) Next(change self): ?str", v: "rt", rule: "E1 on an owned type · borrow", text: "The reader owns its buffer, so each line borrows the reader and is valid until the next call. That makes it a Cursor, the lending protocol. ToOwnedList() copies when the lines must be kept." }
+  ];
+  var rc = document.getElementById("rulechoices"), ro = document.getElementById("ruleout");
+  function showRule(i) {
+    Array.prototype.forEach.call(rc.children, function (b, j) { b.setAttribute("aria-pressed", String(i === j)); });
+    var r = rules[i];
+    var badge = r.v === "ok" ? '<span class="verdict v-ok">accepted</span>' : r.v === "no" ? '<span class="verdict v-no">needs a change</span>' : '<span class="verdict v-rt">accepted, lending</span>';
+    ro.innerHTML = '<span class="label">' + esc(r.rule) + "</span>" + badge + "<p>" + esc(r.text) + "</p>";
+  }
+  rules.forEach(function (r, i) {
+    var b = document.createElement("button"); b.type = "button"; b.textContent = r.sig;
+    b.style.whiteSpace = "pre-wrap"; b.addEventListener("click", function () { showRule(i); }); rc.appendChild(b);
+  });
+  showRule(0);
+
+  // ---------- invalidation simulator ----------
+  var stages = ["Parse", "Signatures", "Check bodies", "MIR + borrow", "Instantiate", "Codegen", "Link"];
+  var scen = [
+    { name: "Private body edit", z: [["1 file"], [""], ["1 function"], ["1 function"], [""], ["1 function"], ["patch"]],
+      b: [1, 1, 1, 2, 2, 1, 1], text: "Zaken: no interface section changes, so dependents do nothing. Buk: contract inference runs over the package's call graph; if an inferred relation, effect or execution fact changes, the public contract changes and dependents rebuild. Measured on a 50K-line program through the host: 10.66 s, 5.6 s of it in MIR." },
+    { name: "Exported generic body", z: [["1 file"], [""], ["1 function"], ["1 function"], ["its instances"], ["its instances"], ["relink"]],
+      b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: the inline section's hash for that one item changes; importers that instantiate it regenerate those instances. Nobody is re-checked. Buk: generic bodies travel as verified MIR capsules in the interface image, which is bound whole." },
+    { name: "Private field added to exported struct", z: [["1 file"], ["layout only"], [""], [""], [""], ["users of the layout"], ["relink"]],
+      b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: only the layout section changes, so importers re-emit code but are not re-checked. That is the split Swift's .swiftmodule lacks. Buk: version 1 binds every channel of the interface vector, so a dependency is bound by its whole produced image." },
+    { name: "Exported signature changed", z: [["1 file"], ["1 item"], ["callers of it"], ["callers of it"], [""], ["callers of it"], ["relink"]],
+      b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: per-item api hashes, so only modules that name that item are re-checked. Buk: signature-edit fan-out at lookup granularity was not delivered (compiler/query-engine.md)." },
+    { name: "Generator body changed", z: [["1 file"], ["annotated decls"], ["their output"], ["their output"], [""], ["their output"], ["relink"]],
+      b: [1, 2, 2, 2, 2, 2, 1], text: "Zaken: the generator re-runs once per annotated declaration, in parallel; outputs that come out identical stop invalidation. Buk: general metaprogramming is not implemented; its design re-elaborates staged generic extents per instance." },
+    { name: "Build option toggled", z: [[""], [""], ["readers"], ["readers"], [""], ["readers"], ["relink"]],
+      b: [2, 2, 2, 2, 2, 2, 1], text: "Zaken: options may not change exported signatures, and reads are recorded, so only the bodies that read the option are rebuilt. Buk: features are designed in the manifest but not implemented; the parser rejects them." }
+  ];
+  var sc = document.getElementById("scen"), pz = document.getElementById("pipeZ"), pbk = document.getElementById("pipeB"), st = document.getElementById("scentext");
+  function renderScen(i) {
+    Array.prototype.forEach.call(sc.children, function (b, j) { b.setAttribute("aria-pressed", String(i === j)); });
+    var s = scen[i];
+    pz.innerHTML = ""; pbk.innerHTML = "";
+    stages.forEach(function (name, k) {
+      var z = document.createElement("div"); var w = s.z[k][0];
+      z.className = w ? "on" : ""; z.innerHTML = "<b>" + name + "</b><span>" + (w || "—") + "</span>"; pz.appendChild(z);
+      var b = document.createElement("div"); var lvl = s.b[k];
+      b.className = lvl === 2 ? "hot" : lvl === 1 ? "on" : "";
+      b.innerHTML = "<b>" + name + "</b><span>" + (lvl === 2 ? "whole package / image" : lvl === 1 ? "the edit" : "—") + "</span>"; pbk.appendChild(b);
+    });
+    st.textContent = s.text;
+  }
+  scen.forEach(function (s, i) {
+    var b = document.createElement("button"); b.type = "button"; b.textContent = s.name;
+    b.addEventListener("click", function () { renderScen(i); }); sc.appendChild(b);
+  });
+  renderScen(0);
+
+  // ---------- hard cases ----------
+  var hc = [
+    ["H1a", "Return one of two borrowed parameters", "ok", "from(a, b), inserted by the fix"],
+    ["H1b", "Get-or-insert returning a reference (NLL #3)", "ok", "Loan sets per path"],
+    ["H2", "Struct holding a view, returned", "ok", "As a view struct; rejected in an owned struct"],
+    ["H3", "Mutate a collection while iterating", "no", "Index loop or RetainWhere instead"],
+    ["H4a", "Lambda capturing a local, passed to ForEach", "ok", "View lambda into a function parameter"],
+    ["H4b", "Stored callback borrowing a local", "no", "take lambda, or Shared[Cell[T]]"],
+    ["H5a", "Borrow held across a blocking call", "ok", "Task stacks never move"],
+    ["H5b", "Child task borrowing a parent local", "ok", "Inside scope; not through a passed handle"],
+    ["H6", "Graph with parent pointers", "no", "Pool + Handle, or arena views"],
+    ["H7", "Self-referential value", "no", "A range plus an accessor"],
+    ["H8a", "Two change borrows of different fields", "ok", "Field-sensitive places"],
+    ["H8b", "The same through two methods", "no", "A splitting method"],
+    ["H8c", "SplitAt / GetDisjointMut", "ok", "One call, disjoint results"],
+    ["H9", "Arena view used after Reset", "no", "Reset needs change self"],
+    ["H9b", "Arena-backed list escaping a scratch scope", "rt", "Runtime abort (counted handle)"],
+    ["H10", "Map.Get, GetMut, entry API", "ok", "E1"],
+    ["H10b", "Slice-iterator items kept after the loop", "ok", "Iterator with like(self)"],
+    ["H10c", "Line-reader items kept after the next call", "no", "Cursor; ToOwnedList copies"],
+    ["H11", "Pointer returned by C", "rt", "Only in unsafe, with from(owner)"],
+    ["H13", "change view reached through a look self", "no", "Read-only by the downgrade rule"],
+    ["H15", "List[str] built from a parameter, returned", "ok", "Generic kind inheritance"]
+  ];
+  var hb = document.getElementById("hcbody"), hf = document.getElementById("hcfilter");
+  var labels = { all: "All", ok: "Accepted", no: "Rejected, with a rewrite", rt: "Runtime-checked or unsafe" };
+  function renderHC(kind) {
+    Array.prototype.forEach.call(hf.children, function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-k") === kind)); });
+    hb.innerHTML = "";
+    hc.forEach(function (h) {
+      if (kind !== "all" && h[2] !== kind) return;
+      var tr = document.createElement("tr");
+      var cls = h[2] === "ok" ? "v-ok" : h[2] === "no" ? "v-no" : "v-rt";
+      var word = h[2] === "ok" ? "accept" : h[2] === "no" ? "reject" : "checked";
+      tr.innerHTML = "<td><code>" + h[0] + "</code></td><td>" + esc(h[1]) + '</td><td><span class="verdict ' + cls + '">' + word + "</span></td><td>" + esc(h[3]) + "</td>";
+      hb.appendChild(tr);
+    });
+  }
+  Object.keys(labels).forEach(function (k) {
+    var b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.setAttribute("data-k", k);
+    b.textContent = labels[k]; b.addEventListener("click", function () { renderHC(k); }); hf.appendChild(b);
+  });
+  renderHC("all");
+
+  // ---------- table of contents highlighting ----------
+  var links = Array.prototype.slice.call(document.querySelectorAll("#toclist a"));
+  var map = {}; links.forEach(function (a) { map[a.getAttribute("href").slice(1)] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting && map[e.target.id]) {
+          links.forEach(function (a) { a.classList.remove("active"); });
+          map[e.target.id].classList.add("active");
+        }
+      });
+    }, { rootMargin: "-20% 0px -70% 0px" });
+    document.querySelectorAll("main section").forEach(function (s) { io.observe(s); });
+  }
+
+  // ---------- keyboard: n / p move between sections ----------
+  var secs = Array.prototype.slice.call(document.querySelectorAll("main section"));
+  document.addEventListener("keydown", function (e) {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.key !== "n" && e.key !== "p") return;
+    var y = window.scrollY + 40, idx = 0;
+    secs.forEach(function (s, i) { if (s.offsetTop <= y) idx = i; });
+    var next = e.key === "n" ? Math.min(idx + 1, secs.length - 1) : Math.max(idx - 1, 0);
+    secs[next].scrollIntoView();
+  });
+
+  // ---------- theme toggle (stored only as a convenience) ----------
+  var root = document.documentElement, btn = document.getElementById("themebtn");
+  try { var saved = localStorage.getItem("zaken-theme"); if (saved) root.setAttribute("data-theme", saved); } catch (err) {}
+  btn.addEventListener("click", function () {
+    var cur = root.getAttribute("data-theme");
+    var dark = cur ? cur === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    var next = dark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("zaken-theme", next); } catch (err) {}
+  });
+})();
+</script>
+</body>
+</html>
