@@ -654,9 +654,12 @@ other modules are already final):
    the type's **own** fields (D-159):
    - on a non-generic type, `local = Const(false)`;
    - on a generic type, `local = AnyArg(type params)`: its raw storage is
-     trusted, its arguments still decide. `List[T, A]` (Std,
-     `@shareable("owns its buffer exclusively")`) is therefore `local` iff `T`
-     or `A` is: `List[Cell[int]]` is `local` and `List[int]` is not.
+     trusted, its arguments still decide; it is never `Const(false)` (D-132).
+     `List[T, A]` (Std, `@shareable("the buffer pointer is owned uniquely")`)
+     is therefore `local` iff `T` or `A` is:
+     `instance_props(List[int]).local = false` and
+     `instance_props(List[Cell[int]]).local = true`; both are S3 props test
+     cases (corpus `props/shareable`).
 
    ```zaken
    // corpus: reject ZK0143

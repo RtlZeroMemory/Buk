@@ -271,7 +271,7 @@ language's operations and the ≤ 25 intrinsics, not containers.
 
 | Layer | What it proves | Kept from Buk? |
 | --- | --- | --- |
-| **Corpus** of `.zk` programs with header expectations (`// corpus: run`, `// expect-error: ZK0416 @ 7:16`; the format is design/13 §3) | Language behaviour, end to end | Yes; Buk's best test asset format |
+| **Corpus** of `.zk` programs with header expectations (the header format is design/13 §3) | Language behaviour, end to end | Yes; Buk's best test asset format |
 | **Reference examples**: every code block in [03-language](03-language.md) and every Std documentation example | The reference cannot drift from the compiler | New |
 | **Generated lattices**: programs enumerated over backing × producer × holder × route × exit for views, and over set × handler × path for errors | That rules hold on programs nobody wrote by hand; each cell has an expected verdict | New; Buk's absence of it is audit RC3 |
 | **Dynamic oracle**: the MIR interpreter in checking mode runs every accepted corpus and lattice program. It tracks **concrete provenance** from actual reads and writes (the Stacked/Tree Borrows style) on MIR taken *before* drop elaboration, with dynamic drop flags. The catalog's declared reads, writes and loans are checked against the accesses it observes. | That the static checker accepted nothing unsound and that the catalog's rows are true. Independent of the checker's algorithm. The remaining blind spot is a lowering bug both see; differential testing against native code covers it. | New; Buk's verifiers re-ran the producer and could not disagree (audit RC4) |

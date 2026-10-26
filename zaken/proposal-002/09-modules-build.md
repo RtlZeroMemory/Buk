@@ -74,9 +74,15 @@ acme/                           # a package (and its workspace)
   `Mutex`, the interfaces `Eq`, `Hash`, `Ordered`, `Display`, `Iterator`,
   `Cursor` and `Error`) is available without an import. Everything else is
   imported.
-- **Imports between modules must be acyclic.** Inside a module, declarations may
-  refer to each other in any order and cyclically. Two mutually dependent
-  things belong in one directory.
+- **Imports between modules must be acyclic** in every (target,
+  configuration) build; the error names the configurations (D-154). Inside a
+  module, declarations may refer to each other in any order and cyclically.
+  Two mutually dependent things belong in one directory.
+- **Test modules.** A directory holding only `*_test.zk` files (`tests/e2e/`
+  above) is a test module: it may import anything, including modules that
+  import the module under test, and nothing may import it. This is Go's
+  `package foo_test`. An in-module test file may not import a module that
+  imports its own module (design/03 §4.2 rule 9).
 - **There are no relative imports.** A module is named from its package root,
   so moving a file inside its directory never changes an import.
 
@@ -295,7 +301,11 @@ cached build graph instead of doing the work itself. A package with a
 
 ## 9.8 Monorepos and large projects
 
-- One root manifest, one lock and one cache.
+- One root manifest and one lock. Content-addressed products live in one
+  machine-global cache shared by every workspace; the query graph stays per
+  root (D-153). The cache is in the user's own trust domain: every product is
+  checked on read and recomputed on mismatch, and nothing is signed locally
+  ([design/01](design/01-driver-query-cache.md) §4.4).
 - `zaken build ./...`, `zaken test ./server/...` and `zaken affected --since
   <rev>` use the module graph and per-item `api` hashes to list exactly the
   modules whose results can change.

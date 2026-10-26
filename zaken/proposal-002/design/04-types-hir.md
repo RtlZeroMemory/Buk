@@ -562,7 +562,7 @@ assignment. Each produces an explicit `Coerce` node; nothing else is implicit.
 | C3 | `static V` → `V` | Static views to ordinary views |
 | C4 | concrete `T` → `view any I` / `change any I` | `T: I` found (recorded); `I` dyn-compatible; for `change`, the source is a `change` place or argument |
 | C5 | array literal → `List[T]` | Expected type is a `List` instance (03 §3.14); needs an `in` allocator in scope |
-| C6 | lambda → function type | Captures fit the mode: `take` types need all captures owned; non-`local` types need no `local` capture; `change (A) => R` iff a capture is changed |
+| C6 | lambda → function type | Captures fit the mode: `take` types need all captures owned; non-`local` types need no `local` capture; a lambda that changes a capture fits only `change (A) => R`, and a non-mutating lambda fits `(A) => R` or `change (A) => R` (D-168) |
 | C7 | `change T` → `view T`, `change T[]` → `T[]` | Look downgrade (04 §4.4) |
 | C8 | `Box[T]` → `Box[any I]` | `T: I` found (recorded), `T: Owned`, `I` dyn-compatible; the box is moved |
 
@@ -824,11 +824,14 @@ Each desugaring is fixed; MIR sees only the node list of §4.2.
     - `spawn Call(args)` evaluates `args` in the parent and has type
       `Task[T, E]` from the callee's signature; `spawn () => { … }` takes the
       lambda's result and inferred set. `spawn` outside a lexical `scope`
-      (inside a lambda, the lambda's enclosing scope) is an error.
+      (inside a lambda, the lambda's enclosing scope) is an error. The instance
+      `Task[T, E]` must satisfy `T: Shareable` and `E: Owned + Shareable`
+      (D-132): spawning a function that returns a `local` value is a bound
+      error at the spawn site.
     - `s.Spawn(f)` is an ordinary method call; its `take () => void` and
       `fails Never` requirements are the signature's (D-33).
-    - Which places a child may borrow, and `Shareable` of captures, are checked
-      by `analysis::tasks` (07-analyses), not here.
+    - Which places a child may borrow is BCK's R27 (D-69); `Shareable` of
+      captures is `analysis::tasks` (07-analyses). Neither is checked here.
 
 ### 7.7 Lambdas and capture inference
 
@@ -837,7 +840,15 @@ local's mode: `Copy` for a Copy value that the body does not change; `Look`
 if only read; `Change` if changed (including a changed Copy value); `Move` if
 the body writes `take x`, or for every capture of a `take (x) => …` lambda. The
 lambda's function type is `change (A) => R` iff any capture is `Change`;
-`local` iff any captured type is `local`; `take` iff written `take` (and then
+`local` iff any captured type is `local`. A function type written in a
+signature (`(A) => R`, `change (A) => R`, `take (A) => R`) is non-`local`, so a
+`local` lambda never coerces to a parameter of that type (R24, ZK0132);
+`task.Blocking`, `task.WithStack` and `task.Enter` rely on this as their
+crossing rule (D-133). A non-mutating lambda also coerces to a
+`change (A) => R` parameter (C6, D-168): exclusive call access is stronger
+than look access, so this is sound, and it lets `task.Within(d, () =>
+conn.Read(change buf))` take `f: change () => T fails E`. The lambda's type is
+`take` iff written `take` (and then
 every capture must be owned: C6). In 1.0 a `take` lambda may not mutate its
 captures, and a mutating lambda fits only a `change (A) => R` parameter
 (D-51). Its kind is the join of its captures' kinds (04 §4.5). The lambda's error set is the union of the residual sets of its

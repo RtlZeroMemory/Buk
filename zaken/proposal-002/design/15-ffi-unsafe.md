@@ -255,7 +255,7 @@ ZK0704 naming the key whenever the entity is requested for safe generation.
 | `threads = "affine" \| "movable" \| "concurrent"` | handle | The C library's threading truth (§7.7.2, D-232): `affine` = calls only on the creating OS thread; `movable` = **movable across threads**: any thread, one at a time; `concurrent` = **callable from many** threads at once | yes, on every handle |
 | `self = "<param>"` | `[fn.f]` | The receiver when it is not the first handle-typed parameter | no |
 | `preserves = true` | `[fn.f]` | The call invalidates no result borrowed from its receiver or from any of the receiver's descendants, and frees or resets no descendant. Makes a method `look self` (RM-3) | for `look self` on a lending type |
-| `parent = "self" \| "<param>" \| "none"` | owned handle result or out | The handle depends on that argument, which must outlive it (§7.7.2, D-231). `none` asserts independence | yes, on an owned handle produced by a function with a handle parameter |
+| `parent = "self" \| "<param>" \| "none"` | owned handle result or out | The handle depends on that argument, which must outlive it (§7.7.2, D-231). Without `exclusive`, it also asserts that one child's calls invalidate nothing borrowed from a sibling. `none` asserts independence | yes, on an owned handle produced by a function with a handle parameter |
 | `exclusive = true` | with `parent` | Siblings are not independent: one child at a time. The creating method takes `change self` and the child holds an exclusive loan | no |
 | `view = "<len>"`, `utf8` | pointer param | The pointer and the named length form `T[]`, `change T[]` for a non-`const` pointee, `str` with `utf8 = true` over `char` | — |
 | `len = "<expr>"` | borrowed result | The length of a borrowed pointer result (provenance plus bounds) | for a non-NUL-terminated view result |
@@ -701,8 +701,8 @@ no use-after-free, double free, out-of-bounds access through a generated view, i
 through a generated handle or callback. The argument is §7.7.3 plus the ordinary rules: every fact becomes a
 signature, kind or `local` property, and design/06's rules (R1–R27, unchanged) do the checking.
 
-**Rests on the facts**: every key of §4.2 is an assertion, among them `preserves`, `parent` (including `none`),
-`threads`, `owned`, `on_failure`, `retain`, `borrows`, `len` and the callback keys. A false fact is FAIL-FFI-5 or
+**Rests on the facts**: every key of §4.2 is an assertion, among them `preserves`, `parent` (including `none`, and
+sibling independence without `exclusive`), `threads`, `owned`, `on_failure`, `retain`, `borrows`, `len` and the callback keys. A false fact is FAIL-FFI-5 or
 FAIL-FFI-14; §7.7.5 lists what catches it.
 
 **Not claimed**: no proof, and no evidence before DEL-FFI-M4-3's fixtures pass (D-98). The generator is Tier 3 code.
@@ -1267,7 +1267,7 @@ reason and is listed; the oracle's race detector runs over the type's tests, and
 | DEL-FFI-M3-1 | M3 | **The raw layer.** The toolchain bundles clang, the bridge, lld and compiler-rt from the backend's LLVM release (moved from M0 by R14-1); the CDT; `cimport::raw` with the full §4.4 mapping, the root cascade, macros, shim text, names, per-target merge and cache; `@repr`, `@align`, `@c_layout` (ZK0703, ZK0706); ABI records checked against the C classifiers of CG's M3 | INV-FFI-1..5, -24; `ffi/import/` goldens on all hosts; generated raw modules type-check; `offsetof` probes agree; REQ-FFI-1..3. No native call yet |
 | DEL-FFI-M4-1 | M4 | Native `extern` calls, `captures`, the C3 bracket and C10, `CStr`/`CString`, `zaken cc` and `[native]` actions, shims (INV-FFI-25), static and dynamic linking with the closure, rpath and `.pc` reader, lock hashes | REQ-FFI-4; a `[native]` program with a shared library and one transitive dependency runs through `zaken run` on all three hosts; INV-FFI-15 |
 | DEL-FFI-M4-2 | M4 | Debug unsafe checks (§7.13) and the all-build traps (§7.7.5) | `unsafe/debug-checks` abort with the obligation; INV-FFI-17 differential run; REQ-FFI-7 reported |
-| DEL-FFI-M4-3 | M4 | **The safe generator**: `bind.toml` v1 with the closed fact list, RM, parents, threads and `Transfer`, registrations, callbacks with `call`, `once`, `waits` and `none`, the lease table, the ledger, `report.json`. **Tier 3** | **The D-98 gate:** fixtures F1–F3 (§10) pass natively, under ASan and with the ledger on all hosts (REQ-FFI-10); MW-1, MW-2 and MW-3 give their verdicts; INV-FFI-6..8, -13, -22, -23. If the gate fails, 1.0 ships the raw layer only and the generator moves post-1.0 |
+| DEL-FFI-M4-3 | M4 | **The safe generator**: `bind.toml` v1 with the closed fact list, RM, parents, threads and `Transfer`, registrations, callbacks with `call`, `once`, `waits` and `none`, the lease table, the ledger, `report.json`. **Tier 3** | **The D-98 gate:** fixtures F1–F3 (§10) pass natively, under ASan and with the ledger on all hosts (REQ-FFI-10); MW-1, MW-2 and MW-3 give their verdicts; INV-FFI-6..8, -13, -22, -23. F2's foreign-thread cells need C10 (DEL-RT-M5-3): they gate at M4 only if the runtime delivers C10 there (request ffi-2), else at M5. If the gate fails, 1.0 ships the raw layer only and the generator moves post-1.0 |
 | DEL-FFI-M5-1 | M5 | Export side: `export extern "C"`, `c-header`, `ffi.Exported`; `b.CImport` in `build.zk` | INV-FFI-14, -26; a C program calls the exports and frees an exported handle |
 | DEL-FFI-M6-1 | M6 | `winmd-gen`, `std/os/windows`, generated import libraries; Linux and macOS SDK bindings | REQ-FFI-14; pure Zaken links without the Windows SDK |
 | DEL-FFI-M6-2 | M6 | Sanitizers with fiber annotations | `--sanitize=address` runs the corpus clean on all hosts; `thread` on Linux and macOS |

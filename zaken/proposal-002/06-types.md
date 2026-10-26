@@ -28,17 +28,19 @@ Status: Zaken proposal.
 | Enums | `enum Shape { Circle(r: f64); Empty }` | Nominal sum with named payloads; exhaustive `match` |
 | View enums | `view enum Token { Ident(name: str); End }` | An enum whose payloads may hold views; a view kind |
 | Tuples | `(int, str)` | Structural; also used to return several values |
-| Fixed arrays | `[N]T` | Values; `N` is a compile-time constant |
-| Views | `[]T`, `str`, `view T`, `change T`, `change []T` | Read-only slice, UTF-8 text, single read-only value, single exclusive value, exclusive slice. `str`, `[]T` and `view T` are Copy; `change T` and `change []T` are move-only. The `change` forms appear as types only in fields and results. |
+| Fixed arrays | `T[N]` | Values; `N` is a literal, a named constant or a constant parameter (D-92, D-155) |
+| Views | `T[]`, `str`, `view T`, `change T`, `change T[]` | Read-only slice, UTF-8 text, single read-only value, single exclusive value, exclusive slice. `str`, `T[]` and `view T` are Copy; `change T` and `change T[]` are move-only. The `change` forms appear as types only in fields and results. |
 | Optional | `?T` | Sugar for the Std enum `Option[T]`; niche-optimized for views and handles; no null exists |
 | Functions | `(A, B) => R fails E`, `take (A) => R` | One spelling for lambdas, function values and parameters. `(A) => R` may hold borrows (a view kind); `take (A) => R` is owned. |
 | Generic instances | `List[T]`, `Map[K, V]`, `Pool[T]` | Square brackets |
 | Dynamic interface values | `any Writer` | A fat pointer (data, witness table); the only dynamic dispatch. `any I` is a view; the owned form `Box[any I]` requires an owned concrete type. |
-| Raw pointers | `*T` | Dereference only in `unsafe` |
+| Raw pointers | `*T`, `*change T`, `T[*]`, `change T[*]`, `T[*:0]`, `?*T` | Creating and casting is safe; dereference and arithmetic only in `unsafe` (D-79, D-91) |
+| C scalars | `c_int`, `c_long`, `c_char`, … `c_wchar` | Distinct builtin types with per-target layout, not aliases (D-91, A1) |
+| Ranges | `Range[T]` | Builtin (`0..n`, D-76) |
 
 Text has two types. `str` is a view of valid UTF-8. `String` is owned, growable
 UTF-8 and lives in Std. String literals are `str` with static storage. Byte data
-is `[]byte` or `List[byte]`.
+is `byte[]` or `List[byte]`.
 
 ## 6.2 Rules
 
@@ -68,7 +70,13 @@ code to move.
   drop.
 
 The body is type-checked once, at its definition. Instantiation substitutes and
-generates code; it never produces a new type error. This is the design of
+generates code; it never produces a new type error (D-157). Bounds, `requires`
+and associated-type bounds are checked where a generic is *applied*, against
+the arguments there, before any instance exists (Buk's SEM095 distinction,
+`F:\Buk\language\generics-interfaces.md:66-73`). The only per-instance work is
+the exhaustive table of [design/04](design/04-types-hir.md) §7.4.1: instance
+properties, layout and its capacity limit, type-function evaluation, drop glue,
+ABI lowering and the instance budget. Nothing else is checked per instance. This is the design of
 Carbon and Mojo, and the generics law Buk already states
 (`language/generics-interfaces.md`). It is the opposite of Zig and Jai, where
 errors appear per instantiation. Checked generics are required by two goals at
@@ -108,6 +116,7 @@ offers `unsafe` unchecked arithmetic for audited hot loops (D-Q9 in
 ## 6.3 Interfaces
 
 ```zaken
+// corpus: parse
 // Zaken proposal
 export interface Hash {
     func Hash(self, change h: Hasher)
@@ -124,9 +133,28 @@ export interface Number {                            // static members, as in C#
 }
 
 export interface Iterator {
-    type Item                                        // associated type
+    type Item                                        // associated type (unbounded: may be a view)
     type Error = Never                               // associated type with a default
     func Next(change self): ?Item fails Error like(self)
+}
+```
+
+**Associated-type bounds (D-158).** An interface may bound an associated
+type; the binding of every conformance must satisfy it (ZK0222), and generic
+code may rely on it. An unbounded projection may be a view, so an owned type
+cannot store it (ZK0110 at the definition):
+
+```zaken
+// corpus: reject ZK0222
+export interface Producer {
+    type Item: Owned                              // bounded: generic code may store items
+    func Make(change self): Item
+}
+export struct Stash[P: Producer] { items: List[P.Item] }   // accepted at the definition
+struct Words { text: String }
+extend Words: Producer {
+    type Item = str                               // ZK0222: `str` is a view, not `Owned`
+    func Make(change self): str { return "w" }
 }
 ```
 
@@ -145,19 +173,20 @@ map to Std interfaces (`+` to `Add`, `==` to `Eq`, `<` to `Ordered`, `[]` to
 ## 6.4 Generics
 
 ```zaken
+// corpus: parse
 // Zaken proposal
-export func Sum[T: Number](xs: []T): T {
+export func Sum[T: Number](xs: T[]): T {
     var total = T.Zero()
     for x in xs { total = T.Add(total, x) }
     return total
 }
 
 export struct Matrix[const R: int, const C: int] {
-    cells: [R][C]f64
+    cells: f64[R][C]
     export func Mul[const K: int](self, other: Matrix[C, K]): Matrix[R, K] { … }
 }
 
-export func Dot[const N: int](a: [N]f32, b: [N]f32): f32 { … }
+export func Dot[const N: int](a: f32[N], b: f32[N]): f32 { … }
 ```
 
 - Generic parameters are **types** (`T`, `T: Bound`, `T: A + B`) or
@@ -165,9 +194,19 @@ export func Dot[const N: int](a: [N]f32, b: [N]f32): f32 { … }
 - Two built-in bounds name kind facts: `T: Owned` (not a view kind) and
   `T: Shareable` (not `local`). `fails E` requires `E: Owned`; values that
   cross tasks require `Shareable` ([07-concurrency](07-concurrency.md) §7.6).
-- A constant parameter may have any type built from integers, `bool`, `rune`,
-  `str`, arrays and structs. This avoids the limits of Rust's const generics
-  MVP.
+- **Constant parameters (D-155)** have an integer, `bool` or `rune` type. A
+  constant argument is a literal, a named constant computable at signature
+  time (D-150), or a constant parameter forwarded unchanged (`Matrix[C, K]`).
+  No expression over parameters appears in a type: `T[N + M]` is ZK0341. Post-1.0
+  extension (needs a new decision): linear arithmetic (`N + M`, `N * 2`) with
+  `requires N >= 1` discharged by a difference-constraint procedure, which
+  terminates because the fragment is decidable.
+- **Default type arguments** (D-105): trailing only, substituted before a type
+  is encoded, never used for inference: `List[T, A: Allocator = mem.Heap]`.
+- **Termination** (D-156): a generic that instantiates itself with growing
+  arguments (`F[T]` calling `F[Wrap[T]]`) is rejected at its definition
+  (ZK0340); finite chains of any depth are accepted, and a build budget of
+  2^20 instances bounds explosive ones (ZK0801).
 - **Type functions** are compile-time functions that return a type constrained
   by an interface. They are the only way computation picks a representation:
   bit-packed `List[bool]`, or SIMD width by target
@@ -190,7 +229,7 @@ export func Dot[const N: int](a: [N]f32, b: [N]f32): f32 { … }
 
 | Omitted | Why | What replaces it |
 | --- | --- | --- |
-| Higher-kinded types (Buk `F[_]`) | Buk validated them, but only 2 corpus programs use them (research/01 §8). They add kind checking and partial-application identities, and they make errors harder to read. | Associated types; type functions; concrete adapters |
+| Higher-kinded types (Buk `F[_]`), D-100 | Buk validated them, but only 2 corpus programs use them (research/01 §8). They add kind checking and partial-application identities, and they make errors harder to read. **What is inexpressible:** one `Map` over any container constructor (`F[A] → F[B]`); a generic parameter must be a fully applied type. Type construction (D-95) can *generate* a `Map` per container, but that is code generation, not a type-system abstraction. | The `Iterator` protocol does most container-generic work once (`xs.Iter().Map(f).Collect[List[U]](in alloc)`); Std adds direct `Map`/`Filter` only on `Option`, `Result` and `List`, sized in 12-std (R11-1) |
 | Specialization and overlapping impls | They break coherence, checked generics and caching | Type functions with a closed choice inside the owning package |
 | Variance | There are no lifetimes or subtyping to vary over | — |
 | Inheritance and subclassing | Couples layout to dispatch; hurts separate checking | Interfaces with default methods; composition |
@@ -206,6 +245,7 @@ export func Dot[const N: int](a: [N]f32, b: [N]f32): f32 { … }
 ## 6.7 Examples of common patterns
 
 ```zaken
+// corpus: parse
 // Zaken proposal — a result-like domain type, matched exhaustively
 export view enum Token {
     Number(value: f64)
@@ -233,7 +273,7 @@ export struct TopK[T: Ordered] {
 }
 
 // Dynamic dispatch where heterogeneity is real
-export func Render(widgets: []any Widget, change out: any Writer) fails io.IoError {
+export func Render(widgets: (any Widget)[], change out: any Writer) fails io.IoError {
     for w in widgets { try w.Draw(change out) }
 }
 ```
