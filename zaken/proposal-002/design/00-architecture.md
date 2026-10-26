@@ -56,7 +56,7 @@ zaken_base ← zaken_diag ← zaken_syntax ← zaken_sema ← zaken_mir ← zake
 | `zaken_base` | IDs (`u32` newtypes), arenas, the interner, `Span`/`FileId`, content hashing (BLAKE3), the parallel work pool, budgets and counters | Any language concept |
 | `zaken_diag` | The diagnostic data model, codes, the JSON schema, renderers, the explain database | Analysis logic |
 | `zaken_syntax` | Lexer, parser, lossless syntax tree, AST views, formatter | Name resolution or types |
-| `zaken_sema` | Module index, name resolution, signatures, type properties, the `.zki` writer and reader, body type checking, generics checking, HIR | MIR or any flow analysis |
+| `zaken_sema` | Module index, name resolution, signatures, type properties (including `instance_props`), the `.zki` container with its `api` and `tooling` sections and hashing, the `.zki` reader, body type checking, generics checking, HIR | MIR or any flow analysis. The `layout` payload comes from `zaken_codegen::abi::zki_layout`, the `inline`/`comptime` payloads from `zaken_mir::zki_body`, and `zaken_driver` assembles the file. |
 | `zaken_mir` | MIR data structures, HIR→MIR lowering, the operation catalog (generated), every MIR analysis (moves, drops, borrows, must-finish, try, concurrency), monomorphization | Code generation, or the interpreter's execution |
 | `zaken_interp` | The MIR interpreter (its `execute` matches every catalog operation), its emulated heap with provenance, compile-time evaluation, reflection, quote and splice materialization, the dynamic oracle mode | Static analysis |
 | `zaken_codegen` | ABI and layout lowering, the Cranelift and LLVM backends, object writing, partitioning, linker invocation | Semantic decisions |
@@ -75,7 +75,7 @@ switch, stack-probe metadata, atomics, and the thread pointer.
 | S3 Signatures | `zaken_sema::sig` | declaration tables, imported `.zki` | resolved signatures, type properties, `.zki` sections | exported item; per-item `api`/`layout`/`inline`/`comptime` hashes | per module-graph wave |
 | S4 Bodies | `zaken_sema::check` | signatures (read-set recorded) | HIR per function | function; syntax hash plus read-set hashes | per function |
 | S5 Lower | `zaken_mir::lower` | HIR | MIR per function | function; HIR hash | per function |
-| S6 Analyses | `zaken_mir::analysis::*` | MIR | facts plus diagnostics | function; MIR hash plus callee signature hashes | per function |
+| S6 Analyses | `zaken_mir::analysis::*` | MIR | facts plus diagnostics | function; MIR hash plus callee signature hashes plus the digest of type properties read (`props_digest`, carried from HIR) | per function |
 | S7 Evaluate | `zaken_interp` | MIR of the callee closure | constants, generated declarations | evaluation; MIR hashes, facts read, inputs | per key |
 | S8 Instantiate | `zaken_mir::mono` | checked MIR plus type arguments | specialized MIR | instance; body hash, type arguments, layout hashes read | per instance |
 | S9 Codegen | `zaken_codegen` | specialized MIR | object code | partition (stable by item hash); its members' hashes plus options read | per partition |
@@ -95,7 +95,7 @@ demand-driven queries over these keys
 | IR | Owner | What it is | What it must not contain |
 | --- | --- | --- | --- |
 | **Syntax tree** | `zaken_syntax` | Lossless green tree, keeping trivia and error nodes, plus typed AST views over it | Resolution results |
-| **HIR** (typed tree) | `zaken_sema` | One per function body. Every expression has a resolved type. Calls are resolved to declarations, method or interface members, and instances. Generic arguments are explicit. `for`, `match` sugar, `try`, `?.`, `??`, `$"…"` and `take p with {}` are desugared. Temporaries are explicit. | Control-flow graphs, drops, loans, positions inside semantic data (spans live in a side table) |
+| **HIR** (typed tree) | `zaken_sema` | One per function body. Every expression has a resolved type. Calls are resolved to declarations, method or interface members, and instances. Generic arguments are explicit. `for`, `if … is`, `try`, `?.`, `??`, `!`, `$"…"` and `take p with {}` are desugared; `match` stays a node, with exhaustiveness checked in S4. Temporaries are explicit. | Control-flow graphs, drops, loans, positions inside semantic data (spans live in a side table) |
 | **MIR** | `zaken_mir` | One per function. A control-flow graph of basic blocks over **places** (local, field path, index, deref) and **operations** from the catalog, with explicit moves, copies, borrows, drops (after elaboration), failure edges, cancellation points, and calls with argument modes | Source syntax, unresolved names, implicit conversions |
 
 Invariant classes for each IR are in its owner document:
@@ -113,8 +113,8 @@ an amendment to this document that states what it lowers. Buk's HIR was a
 | Declarations of a module | S2 `index` | `DeclTable` | S3, tools |
 | Resolved signatures, modes, `from` sets, error sets | S3 `sig` | `Signature` per item | S4, S6, `.zki`, tools |
 | Type properties of declared types: kind, `local`, needs-drop, must-finish | S3 `sig::props` | `TypeProps` per type | S4, S6, S8, S9, `.zki` |
-| Type properties of generic **instances** (`?FileWriter` is must-finish, `List[str]` is a view kind), computed from the declared properties and the type arguments | S8 `mono::props` (a pure function of `TypeProps` and arguments; S4/S6 call the same function on generic types they check) | `InstanceProps` | S6, S8, S9 |
-| Conformance index, per (type, interface), present or absent | S3 `sig::coherence` | `ConformanceIndex` | S4 |
+| Type properties of generic **instances** (`?FileWriter` is must-finish, `List[str]` is a view kind), computed from the declared properties and the type arguments | `zaken_sema::props::instance_props`, a pure function of `TypeProps` and arguments; S4, S6 and S8 call it, and `mono` caches its results | `InstanceProps` | S4, S6, S8, S9 |
+| Conformance index, per (type, interface). Only present conformances are stored; a lookup that finds nothing is recorded in the reader's read set. | S3 `sig::coherence` | `ConformanceIndex` | S4 |
 | Expression types, resolved calls, instances | S4 `check` | HIR | S5, tools |
 | Per-operation semantics | the **operation catalog** (`zaken_mir::catalog`, generated from `catalog.toml`) | `OpRow` | every S6 analysis, `zaken_interp`, `zaken_codegen` |
 | Initialization, moves, drop points | S6 `analysis::moves` | `MoveFacts` | `borrow`, `musfinish`, drop elaboration |

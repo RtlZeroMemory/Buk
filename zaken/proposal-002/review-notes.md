@@ -117,7 +117,7 @@ That is where Buk's cost came from too. It is why the Phase 1 gate
 - **Spellings.**
   - The roles of `change` narrowed, with one canonical slice spelling.
   - `$` reduced to interpolation and one splice form.
-  - The keyword count corrected to 37, the vocabulary ratio corrected, and the
+  - The keyword count corrected to 36, the vocabulary ratio corrected, and the
     Rust-looking choices owned in §3.12.
 - **Example consistency.**
   - Examples fixed for ZK0419 and the discard rule (R7).

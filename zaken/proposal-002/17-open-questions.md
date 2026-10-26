@@ -69,6 +69,14 @@ still resolve.
 | D-36 | A `view struct` may own non-view fields; views of them borrow the struct (census: removes most compiler-domain rewrites) |
 | D-37 | No static mutable views; embedded code uses Std `StaticCell[T]` (once-initialized, hands out one `change T`) |
 | D-38 | Std `Text` = owned enum of `static str` or `String` (replaces Rust's `Cow<'static, str>` idiom); a borrowed-or-owned view type is `Cow[str]`, a view enum |
+| D-39 | A string literal in a position that expects `fmt.Text` is typed as `fmt.Text` (literal typing, like integer literals), so `io.Print("hi\n")` and `io.Print($"…")` both work without overloading or conversions |
+| D-40 | No default parameter values in 1.0. Named arguments only reorder. Optional settings use an options struct with `with` updates. |
+| D-41 | An ambiguous method call (two interfaces provide the same name) is written `I.M(x, …)` |
+| D-42 | An interface with a `@deriver` may have associated types and constants only with defaults, so the signature phase never runs a deriver |
+| D-43 | A body sees conformances from its own module and its imports; overlap and the orphan rule are checked per package. Prelude names may be shadowed by a module's own declarations. |
+| D-44 | Type-function projections are opaque in body checking, even with concrete arguments. When a type is both `Iterator` and `Cursor`, `for` uses `Iterator`. |
+| D-45 | The temporaries of `$"…"` live until the end of the enclosing block, so `let line: fmt.Text = $"…"` is valid |
+| D-46 | A package may list `targets = [...]` in `[package]`; the default is the four 1.0 targets. `const if` arms and target files are checked against this list (D-Q11). A value derived from `build.Options` may not appear in any exported signature, constant or layout; one derived from `build.Target` may, only in platform-named modules. |
 
 ## 17.4 What remains uncertain, and why it does not block starting
 
