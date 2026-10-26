@@ -40,10 +40,10 @@ features only. The compiler knows Std only through the two lists in §3.
 
 | Path | Owner subsystem | Writers |
 | --- | --- | --- |
-| `std/core`, `std/mem`, `std/collections`, `std/text`, `std/fmt`, `std/io`, `std/fs`, `std/os`, `std/test` | STD (this document) | One writer per module per wave ([14-process](14-process.md) §4) |
+| `std/core`, `std/mem`, `std/collections`, `std/text`, `std/fmt`, `std/io`, `std/fs`, `std/os`, `std/test` | STD (this document) | One writer per module per wave ([14-process](14-process.md) §7.3) |
 | `std/task`, `std/time` (timer wheel) | RT ([10-runtime](10-runtime.md)) for the scheduler, stacks, poller and timers; STD for the public API surface | One writer for `std/task/rt`, one for the rest |
 | `std/meta`, `std/build` | INT ([08-interp-meta](08-interp-meta.md)) for semantics; STD for naming and layout | One writer |
-| Layer-2 and layer-3 modules (§4.6) | STD | One writer per module |
+| Layer-2 and layer-3 modules (§4.4) | STD | One writer per module |
 | `std/BUDGET.toml` (the machine-readable intrinsic and lang-item lists) | STD; amendments need CG and RES review | One writer, Tier 3 review |
 | `zaken_mir/catalog.toml` rows for intrinsics | MIR ([05-mir](05-mir.md)); the row's *existence* is governed here | — |
 
@@ -711,7 +711,32 @@ extend Child: Drop                                               // abandonment 
 // test/leak:   the leak-checking allocator every test receives as `in alloc`
 ```
 
-### 4.4 Collection internals (data layout)
+### 4.4 Layer-2 and layer-3 modules
+
+| Layer | Module | Content | Milestone |
+| --- | --- | --- | --- |
+| 2 | `std/task` (public) | `Scope` handles, `Task`, `Check`, `Shield`, `Within`, `WithinOrFail`, `Blocking`, `PinToThread`, `Local`; `Mutex`, `RwLock`, `Channel` (bounded), `Select`, `WaitGroup`; the runtime itself ([10-runtime](10-runtime.md)) | runtime core and `Mutex` M4; the rest M5 |
+| 2 | `std/time` | `Instant`, `Duration`, monotonic and wall clocks, `Sleep`, calendar dates (UTC) | M5 |
+| 2 | `std/net` | `IpAddr`, `SocketAddr`, `TcpListener`, `TcpStream`, `UdpSocket`, DNS resolution (system resolver through the blocking pool) | M5 |
+| 2 | `std/log` | structured records, levels, sinks, spans, counters | M5 |
+| 2 | `std/cli` | `@derive(cli.Args)` argument parsing, help text | M5 |
+| 2 | `std/encoding/json` | `json.Serialize`/`json.Deserialize` derivers, a streaming reader and writer, `json.Value` | M5 |
+| 2 | `std/hash` | foldhash, SipHash-1-3, CRC32 (needed by `Map` and `compress`) | foldhash M4 (inside `collections`), module M5 |
+| 2 | `std/meta`, `std/build` | reflection types' methods, `quote` helpers, derive helpers, the build graph, `CImport` front | M5 (INT owns semantics) |
+| 3 | `std/net/tls` | TLS 1.3 client and server (no TLS 1.2 in 1.0), certificate verification against the platform store | M6 |
+| 3 | `std/net/http` | HTTP/1.1 and HTTP/2 client and server, `url` | M6 |
+| 3 | `std/crypto` | SHA-2, SHA-3, BLAKE3, HMAC, HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519, secure random, constant-time helpers | M6 |
+| 3 | `std/compress` | deflate and gzip, zstd (decode and encode) | M6 |
+| 3 | `std/regex` | linear-time engine; patterns compiled at compile time or run time (08 §8.6 case 8) | M6 |
+| 3 | `std/math` | integer and float math, big integers, rationals, statistics, linear algebra over `simd` | M6 |
+| 3 | `std/time/zones` | embedded tzdb, zoned date-times | M6 |
+| 3 | `std/encoding` (rest) | csv, toml, base64, hex, varint | M6 |
+| 3 | `std/collections` (rest) | `OrderedMap` (B-tree), `PriorityQueue`, `BitSet`, `SecondaryMap` | M6 |
+| 3 | `std/text` (rest) | Unicode case mapping, normalization, segmentation | M6 |
+| 3 | `std/fs` (rest) | recursive walking, watching, file locking | M6 |
+| 3 | `std/ffi` | C types, `CStr`, callbacks, `task.Enter` for foreign threads | core at M4 (needed by the runtime), public module M6 |
+
+### 4.5 Collection internals (data layout)
 
 | Type | Layout | Notes |
 | --- | --- | --- |

@@ -86,9 +86,15 @@ still resolve.
 | D-53 | Bare `any I` means `view any I`, except as a `change` parameter; `Box[any I]` is the owned form |
 | D-54 | The bound "has no user `Drop`" is spelled `T: NoDrop`; arena allocation requires it |
 | D-55 | A `const` of a type that needs drop is rejected; Std types offer `static view` forms for constant data |
-| D-56 | Layouts are produced in `zaken_mir::layout`; scope regions are a borrow-checker rule; the operation catalog holds static columns only |
+| D-56 | Layouts are produced in `zaken_sema::layout` (needed by the `.zki` layout section at S3, by compile-time evaluation and by codegen); scope regions are a borrow-checker rule; the operation catalog holds static columns only |
 | D-57 | Minimal reflection and `quote` arrive at M4 with basic derive, so `@derive(Eq, Hash, Copy, Debug)` is Std code from the start; M5 adds module splices, json derive and the build program |
 | D-58 | Compile-time evaluation runs without full borrow tracking (for speed); the oracle mode runs it in tests. The meta intrinsics `meta_query`, `meta_emit` and `build_declare` count toward the 25-intrinsic budget. |
+| D-59 | The cancellation case of an error enum is marked `@cancellation` (stored as `TypeProps.cancel_case`); the compiler never finds it by name |
+| D-60 | Interior mutability has one lang item, `mem.Interior[T]`; codegen never marks a pointer to it `noalias` or `readonly` |
+| D-61 | An owned `take (A) => R` value stores up to 4 words of captures inline; a larger environment is boxed in the forwarded allocator, so creating one needs `in alloc` in scope |
+| D-62 | The whitespace-edit invariant (E1) is per target: on ELF a line shift re-emits no code objects; on PE/COFF and Mach-O, where line tables live in code objects, it re-emits the touched file's partitions |
+| D-63 | `analysis::errors` is the only reporter of ZK0416–ZK0419 and ZK0421; body checking records how each call's failure is handled but reports nothing |
+| D-64 | A `take self` method may destructure `self` (`let {a, b} = take self`); this does not run `Drop` and is the one permitted way to move fields out of a `Drop` type |
 
 ## 17.4 What remains uncertain, and why it does not block starting
 

@@ -111,12 +111,14 @@ impl Catalog {
    `Attempt`, or `Unmarked` (no marker although the callee's set is not
    `Never`). S4 does **not** report a missing `try`; `analysis::errors` is the
    single reporter of ZK0416–ZK0419 and ZK0421 ([07-analyses](07-analyses.md)
-   §7.3). Lowering produces a well-formed CFG for `Unmarked` by treating it as
+   §7.4). Lowering produces a well-formed CFG for `Unmarked` by treating it as
    `Try` and tagging the call (`TryMarker::Missing`).
 2. Every `catch` records, per arm: the matched (member type, case) pairs or
    "wildcard" or "member type", the binding local, and the guard.
 3. Every expression statement whose value is not `void` and is not written
-   `_ = …` is marked `ImplicitDiscard` (for ZK0421).
+   `_ = …` is marked `ImplicitDiscard` (for ZK0421), **except** a `spawn`
+   statement whose `Task` value is unused: the scope owns and joins it
+   (07 §7.2).
 4. `match` exhaustiveness is decided by S4. Lowering lowers an uncovered path
    to `Unreachable` and the verifier checks that S4 marked the match
    exhaustive.
@@ -173,7 +175,7 @@ pub enum LocalKind {
     Temp,
     DiscardTemp,                               // implicit discard of a non-void value (ZK0421 marker)
     ScopeState,                                // the state of one task scope (§7.9)
-    Capture,                                   // errno / LastError capture slot (§7.11)
+    Capture(CaptureKind),                      // one slot per kind (Errno, LastError) per function (§7.11)
     DropFlag,                                  // added by elaboration only
 }
 
@@ -357,7 +359,7 @@ pub struct CatchArm {
 ```
 
 This is semantic metadata, not syntax: `analysis::errors` needs the arm
-structure for ZK0417 and ZK0419 ([07-analyses](07-analyses.md) §7.3).
+structure for ZK0417 and ZK0419 ([07-analyses](07-analyses.md) §7.4).
 
 ### 4.7 Spawn metadata
 
@@ -456,7 +458,7 @@ column except `name`, `interp` and `codegen`.
 | `TraceRecord` | — | task trace ring | — | — | — | no | no | none | `trace` / call lang `ErrorTrace` |
 | `Discard` | a | — | — | C: a (via a following `Drop`) | — | no | no | none | `discard` / nothing |
 | `Goto`, `Branch`, `Switch`, `Unreachable` | cond/on | — | — | — | — | no | no | none (`Unreachable`: UB-free trap) | control flow |
-| `Call` | args by mode | dest, change-args' referents | Look args: shared (callee, call duration); Change args: exclusive (callee, call duration); result: `sig`; `Indirect`: `by-type` on the function value | Take args: M | Ab: `sig` (W2 into `change` args' places) | callee | callee | callee | `call` / call per ABI |
+| `Call` | args by mode | dest, change-args' referents | Look args passed as borrows (§7.7): shared (callee, call duration); Change args: exclusive (callee, call duration); result: `sig`; `Indirect`: `by-type` on the function value | Take args: M | Ab: `sig` (W2 into `change` args' places) | callee | callee | callee | `call` / call per ABI |
 | `Return` | `_0` | — | — | M: `_0` | — | no | no | none | `ret` |
 | `Fail` | `_err` | — | — | M: `_err` | — | always | no | none | `fail` / ret with failure flag |
 
@@ -543,6 +545,13 @@ identity. 12-std owns the list's public API; this table owns their semantics.
 | 22 | `StackProbeInterval` | — | — | no | none | The guard size the backend's stack probes assume; the runtime sizes guard pages from it (09-codegen §7.8) |
 | 23 | `CpuHas` | feature | — | no | none | Runtime CPU-feature query (10 §10.5) |
 | 24 | `ReflectQuery` | the reflection query set of 08-interp-meta | — | no | none | Compile-time only: `const_ok = true`, and code generation rejects it (an internal error if reached) |
+
+**Compile-time evaluation (`const_ok`).** Rows 19–21 (`StackStart`,
+`StackSwitch`, `ThreadSlot`) have `const_ok = false`: the interpreter reports a
+compile-time error naming the evaluation. Row 23 (`CpuHas`) is `const_ok =
+true` but answers from the **target's baseline feature set**, never from the
+host CPU, so evaluation stays hermetic and deterministic (INV-X-1; 08 §8.10).
+Row 24 is compile-time only. Every other row is `const_ok = true`.
 
 Raw-pointer dereference, offset and casts are **MIR operations**
 (`Proj::DerefRaw`, `PtrOffset`, `PtrCast`), not intrinsics: `*T` is a language
@@ -644,7 +653,7 @@ the contract per construct.
 | Field, index, slice | `lower_place` (§7.1); `Slice`/`Borrow` with the loan kind HIR records (`change` prefix → Exclusive) |
 | `take x` | `Move(x)`; on a Copy type, `Copy(x)` (04 §4.2) |
 | `change p` argument or `let v = change p[...]` | `Borrow`/`Slice` Exclusive |
-| Look argument | Copy for Copy types passed by value; otherwise a `Borrow` Shared into a temporary (the ABI decides by-reference later; MIR states the loan) |
+| Look argument | §7.7: a `Borrow` Shared of the argument place if the parameter is a dependency source of the result; else `Copy` if the type is Copy; else a `Borrow` Shared. Never decided by size (by-value vs by-pointer is the ABI's choice, 09 §7.3) |
 | Direct, method, interface (static) call | `Call { Direct(instance) }`; arguments as `ArgOperand` with the declared mode; failure edge per §7.6 |
 | Call through a function value | `Call { Indirect }` |
 | `any I` method call | `Call { Dyn { slot } }` |
@@ -759,10 +768,21 @@ option in release; 05 §5.10).
 
 Argument modes come only from the callee's signature, never from the callee's
 body (04 §4.2). `ArgOperand.mode` is the declared mode; the operand is:
-- **Look**: `Copy` for Copy types the ABI passes by value (09 §7.3 decides,
-  from the signature only), else `Copy` of a temporary holding a `Borrow`
-  Shared. The loan is held by the callee for the call's duration (catalog
-  `Call` row).
+- **Look**, decided from the signature and the argument's type only, never
+  from its size (layout is not known at S5, and generic MIR is lowered once,
+  INV-MIR-16):
+  1. if the parameter is a **dependency source** of the result (04 §4.3,
+     including a scalar receiver of a method that returns a view of it, H20):
+     `Copy` of a temporary holding a `Borrow` Shared **of the argument place
+     itself**, so the result's `sig` loan names the real place, not a dead
+     temporary;
+  2. else, if the type is Copy (in a generic body: bounded `Copy`): `Copy` of
+     the place;
+  3. else: `Copy` of a temporary holding a `Borrow` Shared of the place.
+
+  The loan is held by the callee for the call's duration (catalog `Call` row).
+  Whether the value then travels in registers or by pointer is decided by the
+  ABI from the same signature facts (09 §7.3).
 - **Change**: a temporary holding a `Borrow`/`Slice` Exclusive; W2 absorption
   after the call is the `sig` entry of the `absorbs` column.
 - **Take**: `Move` (or `Copy` for Copy types).
@@ -831,8 +851,11 @@ failure edge carries it.
 ### 7.10 Lambdas and function values
 
 A lambda lowers to its own `MirBody` (owner: the lambda item) whose parameter 0
-is the environment (look, change or take, by the function type: `(A) => R`,
-`change (A) => R`, `take (A) => R`). The enclosing body creates the value with
+is the environment. Its mode follows how often the body can run: look for
+`(A) => R` and for `take (A) => R` (an owned function value can be called many
+times; its environment is dropped with the value), change for
+`change (A) => R`, and **take** for a spawn entry, which runs exactly once and
+owns its environment. The enclosing body creates the value with
 `Closure`. Lambda bodies are separate S5/S6 units with their own keys, which
 keeps the per-function parallelism of 00 §3.
 
@@ -842,8 +865,9 @@ keeps the per-function parallelism of 00 §3.
 `CallData.capture`. Code generation reads the platform value (`errno` via the
 C library's thread-local accessor; `GetLastError()` on Windows) immediately
 after the foreign call returns, inside the same machine basic block, and
-stores it into the function's single `Capture` local. The HIR name `errno`
-reads that local. No task switch can occur in between, because no Zaken call
+stores it into the function's `Capture(kind)` local for that kind; a function
+has at most one slot per kind, so a Windows function may capture both the CRT
+`errno` and `LastError`. The HIR name `errno` (or `LastError`) reads its slot. No task switch can occur in between, because no Zaken call
 or blocking point lies between the two (INV-MIR-11).
 
 ### 7.12 The structural verifier

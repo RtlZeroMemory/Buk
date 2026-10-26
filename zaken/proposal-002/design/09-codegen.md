@@ -139,6 +139,7 @@ pub struct ObjectKeyInputs {             // hashed into EmittedObject::key
     pub inlined: Vec<MirHash>,           // release: bodies inlined by mono::opt (read-set)
     pub layouts_read: Vec<Hash128>,
     pub options_read: OptionsHash,       // only the options this partition's emission reads
+    pub line_starts: Option<Hash128>,    // PE/COFF and Mach-O only: line-start hashes of the members' files (§7.10)
     pub backend: BackendId,              // backend name, version, target triple
 }
 
@@ -161,7 +162,7 @@ full instance name (`List[String].Push`).
 | INV-CG-4 | **Instances are deduplicated build-wide.** One instance key yields one emitted body per build; across precompiled Std and the user build, duplicates are COMDAT/`linkonce_odr` and the linker keeps one. | `zaken query instances` count equals distinct keys; link map check |
 | INV-CG-5 | **Stable placement.** An instance's partition depends only on its own hash and the plan's bucket count for its space; a non-generic item's partition depends only on its package, its item hash and that count. Adding or changing an unrelated item never moves it, except when the bucket count changes (§7.4). | Partition-stability test over E2–E13 |
 | INV-CG-6 | **Objects are keyed by what they read** (INV-X-2): member body hashes, substitutions, inlined bodies, layouts read, options read, backend identity. | Key-completeness test (mutate each input, the key changes); E7 (an unread option toggle re-emits nothing) |
-| INV-CG-7 | **Code objects contain no absolute source positions** under the default line-table setting. Line information lives in per-file line objects (§7.10). | E1: 0 code objects emitted for a line insertion; byte comparison of objects before and after |
+| INV-CG-7 | **On targets with separate line objects (ELF from M4; PE/COFF and Mach-O only if the open item 6 spike succeeds), code objects contain no absolute source positions** under the default line-table setting; line information lives in per-file line objects (§7.10). On the other targets, absolute lines enter only the code objects' line rows and their keys, never code. | E1 on ELF: 0 code objects emitted for a line insertion; byte comparison of objects before and after. Elsewhere: E1 re-emits only the touched file's partitions, and their `.text` bytes are unchanged |
 | INV-CG-8 | **Determinism** (INV-X-1): objects, line objects and the linker response file are byte-identical across runs and thread counts. Member order, symbol order and section order are sorted by hash or key. | Double-run test; randomized-thread-count test |
 | INV-CG-9 | **Error capture is atomic with the foreign call** (INV-MIR-11): the platform `errno`/`GetLastError` read is emitted immediately after the call returns, in the same machine basic block, with no Zaken call or switch point between. | Disassembly test per target; FFI corpus case with an `errno`-clobbering drop |
 | INV-CG-10 | **Probes cover every large frame.** Every function whose frame exceeds `StackProbeInterval` touches each page of its frame in order; task stacks have a guard region of at least that interval. | Per-backend test: a function with a 64 KiB frame on a fresh task stack faults in the guard page, never past it |
@@ -179,7 +180,7 @@ full instance name (`List[String].Push`).
 | REQ-CG-3 | **T8**: the same edit through a cold CLI ≤ 1 s. Budget **E**: process start ≤ 20 ms, query-graph load ≤ 300 ms, then REQ-CG-2. | Gated at M4 |
 | REQ-CG-4 | **T5**: cold release build, 100K lines ≤ 30 s. Budget **E**: front end ≤ 0.35 s, MIR passes ≤ 1 s, LLVM O2 ≤ 26 s wall on 8 cores, link ≤ 2 s. Functions above 50K MIR statements are optimized at O1 (FAIL-CG-7). | Gated at M6 |
 | REQ-CG-5 | **T14**: Std import overhead ≤ 20 ms. Std is shipped precompiled (objects, `.zki`, inline MIR); a program never compiles Std's non-generic code. | Gated at M4: a hello-world build vs an empty-Std build |
-| REQ-CG-6 | **Work counts (12 §12.5):** E0 and E1 emit 0 code objects; E2 emits exactly 1 code object; E3 emits 1 plus those of compile-time evaluations' dependents; E4 emits the partitions containing the edited generic's instances; E5a re-emits importers' objects without re-checking them; E7 emits only objects whose emission read the toggled option. | Benchmark invariants, gated from M4 |
+| REQ-CG-6 | **Work counts (12 §12.5):** E0 emits 0 code objects; E1 emits 0 code objects where the target supports separate line objects (ELF; §7.10) and only the touched file's partitions elsewhere; E2 emits exactly 1 code object; E3 emits 1 plus those of compile-time evaluations' dependents; E4 emits the partitions containing the edited generic's instances; E5a re-emits importers' objects without re-checking them; E7 emits only objects whose emission read the toggled option. | Benchmark invariants, gated from M4 |
 | REQ-CG-7 | **Generated-code quality**: Std hot paths in release builds within 10% of the named Rust or C baseline (10 §10.3: pdqsort, SwissTable, foldhash, Ryu/Eisel–Lemire, futex locks, B-tree), or a written exception. | Std benchmark suite, gated at M6 |
 | REQ-CG-8 | Release code with overflow and bounds checks on: the flagship programs' inner loops within 3% of the same code with checks off after LLVM optimization, or Q9's `unchecked` question reopens. | Q9 measurement at M4 (debug) and M6 (release) |
 | REQ-CG-9 | Debug code runs within 5× of release code on the benchmark suite. **U**. | Benchmark suite, reported from M4; a warning, not a gate |
@@ -344,7 +345,7 @@ re-emits wholesale on every edit).
   branch to a shared per-function panic block per `PanicKind`.
 - `Check` statements become a compare and a branch to the panic block; the
   panic block calls the `Panic` lang item with the kind and a location index
-  (resolved through the line object, so the code object stays position-free).
+  (resolved through the line tables, so the code bytes stay position-free).
 - Line information: Cranelift's source locations are set to the **relative**
   line of each MIR statement; `debuginfo` turns them into a `FuncLineMap`.
 
@@ -449,21 +450,33 @@ builds (`--runtime none`) emit no entry; the program supplies one.
 
 ### 7.10 Debug information
 
-**Default: line tables only, as a separate product.** Code objects contain no
-absolute lines (INV-CG-7). For each function, emission records a `FuncLineMap`
-of (code offset, line relative to the function's first line, column). For each
-source file, `line_object` combines the maps of its functions with the file's
-current line starts and emits a small object:
-- DWARF: a `.debug_line` program whose sequences start with
-  `DW_LNE_set_address` relocated against each function symbol (ELF, Mach-O);
-- CodeView: `.debug$S` line subsections relocated against each function symbol
-  (Windows; the linker writes the PDB).
+**Default: line tables only.** For each function, emission records a
+`FuncLineMap` of (code offset, line relative to the function's first line,
+column). How the absolute tables reach the executable depends on what each
+target's linker and debuggers accept:
 
-The line object's key is (the file's line-start hash, the hashes of its
-functions' line maps). A line inserted above a function re-emits **0 code
-objects** and **1 line object** (the counters `codegen.objects` and
-`codegen.line_objects`, open item 5). Location indices for panics resolve
-through the same tables.
+- **ELF (Linux): a separate per-file line object.** Code objects contain no
+  absolute lines (INV-CG-7). For each source file, `line_object` combines its
+  functions' maps with the file's current line starts and emits a small object
+  holding a `.debug_line` program (sequences start with `DW_LNE_set_address`
+  relocated against each function symbol) **and** a `.debug_info` compile unit
+  with `DW_AT_stmt_list` and relocated `DW_AT_ranges` plus one subprogram DIE
+  per function (relocated `low_pc`/`high_pc`, `decl_line`), because gdb and
+  lldb find line programs only through a compile unit. The line object's key is
+  (the file's line-start hash, the hashes of its functions' line maps). A line
+  inserted above a function re-emits **0 code objects** and **1 line object**.
+- **PE/COFF (Windows) and Mach-O (macOS): line information stays in the code
+  objects** until the M4 spike (open item 6) shows otherwise. A PDB attributes
+  line subsections to the module that owns the code's section contribution, so
+  CodeView lines in a different object may be ignored; on macOS, DWARF is read
+  from the `.o` files through the debug map, which does not resolve
+  relocations to symbols defined in another object. On these targets each code
+  object's line rows are absolute, the object key includes the line-start hash
+  of its members' files, and E1 re-emits the partitions of the touched file.
+
+The counters `codegen.objects` and `codegen.line_objects` are reported
+separately (open item 5). Location indices for panics resolve through the same
+tables.
 
 **Full debug info** (`--debug full`): variables, types and scopes in DWARF or
 CodeView, emitted into the code objects. Positions then enter code objects, so
@@ -478,7 +491,7 @@ help, and the default stays line tables only (12 §12.2 lever 10).
   instruction, in the same machine basic block, emission inserts the platform
   read (`__errno_location()` on glibc, `__error()` on macOS, `_errno()` with
   the Windows CRT, `GetLastError()` for `LastError`) and stores the value into
-  the function's `Capture` local (INV-CG-9). These are C library calls, not
+  the function's `Capture(kind)` local for that capture kind (INV-CG-9). These are C library calls, not
   Zaken calls, so no task switch can intervene (07 §7.7).
 - **Callbacks**: a Zaken function declared `extern "C" func Name(…) { … }` is
   emitted with the C convention and exported by its name. S4 guarantees
@@ -528,7 +541,7 @@ no dormant path).
 | DEL-CG-M4-1 | M4 | Cranelift backend over `CodegenOps` for every catalog row | Corpus and lattice: interpreter and Cranelift outputs agree |
 | DEL-CG-M4-2 | M4 | Partitions, symbols, the object cache, early cutoff | REQ-CG-6 work counts for E0–E7, E10, E12 |
 | DEL-CG-M4-3 | M4 | Linking on the three targets; the entry point; runtime intrinsics; stack probes | INV-CG-10 on all targets; Std runtime runs natively |
-| DEL-CG-M4-4 | M4 | Line tables as per-file line objects | INV-CG-7; debuggers show correct lines on all targets |
+| DEL-CG-M4-4 | M4 | Line tables: per-file line objects on ELF; in code objects on PE/COFF and Mach-O; the open item 6 spike | INV-CG-7; gdb, lldb and WinDbg show correct lines on all targets; the spike's result is recorded and §7.10 amended if it succeeds |
 | DEL-CG-M4-5 | M4 | FFI: `extern`, captures, `@repr(C)` | INV-CG-9; FFI corpus |
 | DEL-CG-M4-6 | M4 | Budgets T4, T7, T8, T14 (REQ-CG-1, 2, 3, 5); Q15 decision (REQ-CG-12); Q9 debug measurement | Gated at the M4 exit; a miss is fixed or answered by a written redesign (12 §12.5) |
 | DEL-CG-M5-1 | M5 | Callbacks and `task.Enter`; code for generated declarations; COMDAT dedup between precompiled Std and user builds | INV-CG-4 on the flagship-2 TCP service; callback corpus |
@@ -553,7 +566,8 @@ no dormant path).
   `corpus/codegen/probes/*`, `corpus/codegen/runtime/*` (stack switch on all
   targets), `corpus/codegen/debuginfo/*` (debugger scripts).
 - **Benchmark scenarios** (12 §12.6), with code-object and line-object
-  counters: E0, E1 (0 code objects), E2 (1), E3, E3b, E4, E4b (instance
+  counters: E0, E1 (0 code objects on ELF; the touched file's partitions
+  elsewhere, §7.10), E2 (1), E3, E3b, E4, E4b (instance
   partitions only), E5a (importer objects re-emitted, not re-checked), E5b,
   E6, E6b, E6c (vtable partitions), E7 (options read), E8, E9 (cache hits after
   a branch switch), E10 (rename: line object only), E11, E12 (data blob
@@ -611,3 +625,13 @@ no dormant path).
    object per touched file. **Default:** the invariant reads "0 code objects
    emitted"; line objects are counted separately (`codegen.line_objects`) and
    reported, not gated.
+6. **Separate line tables on PE/COFF and Mach-O.** 11 §11.6 and 12 §12.2
+   lever 10 state that line tables are a separate per-file product, so a line
+   shift re-emits no code. This design confirms that only for ELF (§7.10).
+   **Default:** ELF uses line objects; Windows and macOS keep line rows in the
+   code objects, and E1 there re-emits the touched file's partitions (their
+   code bytes are unchanged). An M4 spike tests (a) CodeView line subsections
+   in a separate object against WinDbg and the DIA SDK and (b) a separate DWARF
+   line object with an `lld`-linked Mach-O and lldb, or a link-time line-table
+   rewrite in `zaken_codegen::link`. Success amends §7.10; failure amends 11
+   §11.6 and 12 §12.5 to state the per-target E1 invariant.

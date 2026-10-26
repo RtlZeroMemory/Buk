@@ -56,7 +56,7 @@ zaken_base ← zaken_diag ← zaken_syntax ← zaken_sema ← zaken_mir ← zake
 | `zaken_base` | IDs (`u32` newtypes), arenas, the interner, `Span`/`FileId`, content hashing (BLAKE3), the parallel work pool, budgets and counters | Any language concept |
 | `zaken_diag` | The diagnostic data model, codes, the JSON schema, renderers, the explain database | Analysis logic |
 | `zaken_syntax` | Lexer, parser, lossless syntax tree, AST views, formatter | Name resolution or types |
-| `zaken_sema` | Module index, name resolution, signatures, type properties (including `instance_props`), the `.zki` container with its `api` and `tooling` sections and hashing, the `.zki` reader, body type checking, generics checking, HIR | MIR or any flow analysis. The `layout` payload comes from `zaken_mir::layout`, the `inline`/`comptime` payloads from `zaken_mir::zki_body`, and `zaken_driver` assembles the file. |
+| `zaken_sema` | Module index, name resolution, signatures, type properties (including `instance_props`), the `.zki` container with its `api` and `tooling` sections and hashing, the `.zki` reader, body type checking, generics checking, HIR | MIR or any flow analysis. The `layout` payload comes from `zaken_sema::layout`, the `inline`/`comptime` payloads from `zaken_mir::zki_body`, and `zaken_driver` assembles the file. |
 | `zaken_mir` | MIR data structures, HIR→MIR lowering, the operation catalog (generated), every MIR analysis (moves, drops, borrows, must-finish, try, concurrency), monomorphization | Code generation, or the interpreter's execution |
 | `zaken_interp` | The MIR interpreter (its `execute` matches every catalog operation), its emulated heap with provenance, compile-time evaluation, reflection, quote and splice materialization, the dynamic oracle mode | Static analysis |
 | `zaken_codegen` | ABI and layout lowering, the Cranelift and LLVM backends, object writing, partitioning, linker invocation | Semantic decisions |
@@ -124,7 +124,7 @@ an amendment to this document that states what it lowers. Buk's HIR was a
 | Task crossing (`local`, `Shareable`) | S6 `analysis::tasks` | `TaskFacts` | diagnostics |
 | Scope regions (what a child task may borrow) | S6 `analysis::borrow` (a loan rule) | part of `LoanFacts` | diagnostics |
 | Compile-time values and generated declarations | S7 | `EvalResult` keyed by `EvalKey` | S3, S4 |
-| Layout of every type and instance | `zaken_mir::layout` (a pure function of types and target) | `Layout` | `zaken_interp` (emulated heap, `meta.SizeOf`), the `.zki` `layout` payload, S9 |
+| Layout of every type and instance | `zaken_sema::layout` (a pure function of types and target; S9 keeps the per-instance cache and all ABI lowering) | `Layout` | `zaken_interp` (emulated heap, `meta.SizeOf`), the `.zki` `layout` payload, S9 |
 
 **Enforcement** has two parts. Each fact type's constructor is private to its
 producer module, so only the producer can build it. The architecture test

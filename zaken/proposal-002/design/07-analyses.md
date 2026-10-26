@@ -331,8 +331,15 @@ diagnostics ZK0420, ZK0422.
 `propagates_must_finish` (exactly the lang items `Option` and `Result`, set by
 S3) with a must-finish argument (04 §4.5, 00 §5 `InstanceProps`). For each
 local, the props function gives the set of **must-finish move paths** in its
-type: the local itself, its must-finish fields, and the `VariantField` paths
-of `Option`/`Result` payloads.
+type:
+- the place itself **only if its type is declared `@must_finish`**;
+- its fields whose types are declared `@must_finish`;
+- for an `Option`/`Result` instance, **only the `VariantField` paths** of the
+  must-finish payloads, never the root. The root of a `?FileWriter` carries no
+  obligation of its own: after `match take opt { .Some(w) => …; none => {} }`
+  the payload path is moved in the `Some` arm and killed by the inactive-case
+  edge effect in the `none` arm, so nothing remains even though `opt` itself
+  was never moved as a whole.
 
 **Rule ZK0420.** At every `Drop` whose cause is normal (`ScopeEnd`, `Return`,
 `Break`, `Continue`, `Overwrite`, `Discard`), if any must-finish path under
@@ -371,6 +378,17 @@ well-formedness rule with one pure implementation
 
 `List[FileWriter]`, `F[FileWriter](w)` and `Task[FileWriter, E]` are rejected;
 `?FileWriter` and `Result[FileWriter, E]` are accepted.
+
+**Lambda environments.** 04 §4.5 lists the holders of a must-finish value:
+locals, parameters and fields of must-finish types. A lambda environment is
+not one of them: an ordinary or `take` lambda receives its environment by look
+([05-mir](05-mir.md) §7.10), so its body can never move the value to `Finish`,
+and dropping the lambda would drop the value silently. `musfinish` therefore
+reports ZK0422 for a `Closure` whose `Move` capture has a must-finish type,
+**except** for a spawn entry: its body receives the environment by `take` and
+runs exactly once, so the obligation moves into the child body, where the
+ordinary rule applies (and a cancelled child drops it on its failure path,
+15 §15.2 S9). A lambda that only borrows a must-finish value is unaffected.
 
 **Fixes.** ZK0420: insert `try v.Finish()` before the scope end when the
 enclosing function's set admits `Finish`'s set (machine-applicable), else
@@ -494,8 +512,9 @@ answers "loans held by place at location" from its stored per-block state.
 
 Codes are registered in the diagnostic catalogue of
 [11-diagnostics-tooling](11-diagnostics-tooling.md), which owns their text and
-the ≤ 250 budget. This document introduces eight codes and uses five from
-[../05-errors.md](../05-errors.md) §5.9:
+the ≤ 250 budget. This document introduces seven codes, uses six from
+[../05-errors.md](../05-errors.md) §5.9, and lists [09-codegen](09-codegen.md)'s
+one new code so the census of S6–S8 codes is in one place:
 
 | Code | Owner analysis | Status |
 | --- | --- | --- |
@@ -507,7 +526,8 @@ the ≤ 250 budget. This document introduces eight codes and uses five from
 | ZK0142 a child borrows a place declared inside its scope | `tasks` | new |
 | ZK0416–ZK0419, ZK0421 | `errors` | from 05 §5.9 |
 | ZK0420 | `musfinish` | from 05 §5.9 |
-| ZK0422 a must-finish type as a generic argument | `musfinish` (bodies), S3 (declarations) | new |
+| ZK0422 a must-finish value in a holder that cannot finish it (a generic argument, or a non-spawn lambda's `Move` capture) | `musfinish` (bodies), S3 (declarations) | new |
+| ZK0801 instantiation depth exceeded | `mono` ([09-codegen](09-codegen.md) §7.1) | new, listed here for the code census |
 
 ### 7.7 Rejected alternatives
 
@@ -568,7 +588,7 @@ the ≤ 250 budget. This document introduces eight codes and uses five from
     cancellation) × holder (local, field, defer, task-scope state) × nesting
     (0–3);
   - must-finish: holder (local, `?T`, `Result`, field of a must-finish type,
-    generic argument) × discharge (`Finish`, `take`, `return`, `match take`,
+    generic argument, lambda `Move` capture, spawn capture) × discharge (`Finish`, `take`, `return`, `match take`,
     none) × exit;
   - errors: set (one member, several, generic `E`, cancel-carrying) × handler
     (`try`, full catch, partial catch, wildcard, member-type arm, `attempt`) ×
