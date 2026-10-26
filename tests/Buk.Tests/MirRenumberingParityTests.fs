@@ -404,7 +404,7 @@ module internal MirRenumberingParity =
         then
             actual
             |> List.map (fun (row, form: MirRenumbering.Form) -> row, form.Decided)
-            |> PrimitiveParity.writeGolden "t4-5" true
+            |> ParityRender.writeGolden "t4-5" true
 
         let parent = PrimitiveParity.golden "t4-5"
 

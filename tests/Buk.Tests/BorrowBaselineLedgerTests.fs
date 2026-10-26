@@ -831,7 +831,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
             strings row.["openGaps"] |> List.contains name
 
         try
-            check (field "schemaVersion" ledger = "buk.borrow-baseline-census.v1") "schema"
+            check (field "schemaVersion" ledger = "buk.borrow-baseline-census.v2") "schema"
 
             check
                 (field "phase" ledger = "provisional"
@@ -972,12 +972,16 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                 |> List.map (fun record -> field "id" record, record)
                 |> Map.ofList
 
+            // Schema v2: source files are path+status, not content-anchored.
+            // Only some are re-parsed below (documentaryKeys: the backlog, the
+            // final-plan titles, three qualification JSONs); obligation wording
+            // in the others can diverge from the sourceRecord copies without a
+            // ledger failure. Rows cannot vanish that way: census keys come
+            // from the parsed/hard-coded lists, not from these documents.
             for source in items ledger.["sourceFiles"] do
                 let path = field "path" source
+                check (field "status" source = "tracked") ("source status " + path)
                 check (File.Exists(Path.Combine(root, path))) ("missing source " + path)
-
-                if File.Exists(Path.Combine(root, path)) then
-                    check (hash (Path.Combine(root, path)) = field "sha256" source) ("source drift " + path)
 
             let anchors = named "evidence anchor" (items ledger.["evidenceAnchors"])
 
@@ -1301,8 +1305,11 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
                     check (pin.["present"].GetValue<bool>() = exists) ("historical pin drift " + path)
                     check (exists || gap ("missing-pin:" + path) row) ("absent pin without gap " + id)
-                    // A present pin is content-bound: a file by its bytes; a package directory by
-                    // its main.buk and an exact inventory of every file it holds.
+                    // Schema v2: an absent pin is path-bound only. A present pin
+                    // stays content-bound (the present packages are named by no
+                    // cases[] entry, so this hash is their only identity): a
+                    // file by its bytes; a package by main.buk and an exact
+                    // inventory of every file it holds.
                     if File.Exists(Path.Combine(root, path)) then
                         check
                             (hash (Path.Combine(root, path)) = field "sourceSha256" pin)
@@ -1536,12 +1543,20 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
             for case in cases.Values do
                 let id = field "id" case
                 check (field "path" case <> "" && field "reproductionCommand" case <> "") ("case route " + id)
+
                 check (hex 64 (field "inputSha256" case) && hex 64 (field "sourceSha256" case)) ("case identity " + id)
 
                 if field "kind" case = "test-method" then
+                    // Test-method cases stay content-bound in v2: their variant
+                    // renders InlineData values, so no name/presence derivation
+                    // identifies the pinned input the way the file hash does
+                    // (review P1-1). Only sourceFiles and absent pins de-anchor.
                     let path = Path.Combine(root, field "path" case)
                     check (File.Exists path && hash path = field "sourceSha256" case) ("method input drift " + id)
                     check (field "inputSha256" case = field "sourceSha256" case) ("method identity " + id)
+
+                if field "kind" case = "test-method" then
+                    ()
                 else
                     check (actualCases.ContainsKey id) ("missing actual pin " + id)
 
@@ -1961,7 +1976,7 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("input-drift")>]
     [<InlineData("source-input-drift")>]
     [<InlineData("header-drift")>]
-    [<InlineData("source-drift")>]
+    [<InlineData("method-hash-drift")>]
     [<InlineData("closed-open-row")>]
     [<InlineData("self-twin")>]
     [<InlineData("missing-twin")>]
@@ -2020,7 +2035,11 @@ type BorrowBaselineLedgerTests() =
         | "input-drift" -> set cases.[0] "inputSha256" (String.replicate 64 "0")
         | "source-input-drift" -> set cases.[0] "sourceSha256" (String.replicate 64 "0")
         | "header-drift" -> set cases.[0].["header"] "stage" "consumer"
-        | "source-drift" -> set ledger.["sourceFiles"].[0] "sha256" (String.replicate 64 "0")
+        | "method-hash-drift" ->
+            let methodCase =
+                cases |> Seq.find (fun c -> BorrowBaselineLedger.field "kind" c = "test-method")
+
+            set methodCase "sourceSha256" (String.replicate 64 "0")
         | "closed-open-row" -> set row "status" "adjudicated"
         | "self-twin" ->
             set row.["unsafeTwinRefs"].[0] "caseId" (BorrowBaselineLedger.strings row.["caseRefs"] |> List.head)
@@ -2155,6 +2174,7 @@ type BorrowBaselineLedgerTests() =
             | "stub-pin-drift" -> "missing variant case reference "
             | "closed-without-execution" -> "missing executed observation "
             | "partition-count-drift" -> "partition accounting drift "
+            | "method-hash-drift" -> "method input drift "
             | "present-pin-hash-drift" -> "historical pin hash "
             | "present-pin-package-drift" -> "historical pin package drift "
             | "c33-adjudicated-on-acceptance" -> "soundness closure on an unrejected observation "

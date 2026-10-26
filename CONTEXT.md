@@ -53,10 +53,12 @@
 > [PR #85](https://github.com/RtlZeroMemory/Buk/pull/85) (one integration,
 > [BORROW-FINAL-INTEGRATION-001](roadmap/slices/BORROW-FINAL-INTEGRATION-001.md); S3 stdlib-core passed). The
 > [dated record](roadmap/assessments/borrow-qualify-001/README.md) (all exit gates open; no qualification claimed)
-> holds the gates' executed results and the named limits. **Next work: [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md)**, the close-out
-> sprint for every carried residual; then the Std rewrite, following the cemented [Std rewrite plan](roadmap/stdlib-rewrite-plan.md),
-> starting with [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md); today's `lib/` Std is replaced by it
-> (decision CLOSEOUT-NEXT2). The [roadmap](roadmap/roadmap.md) owns the full order.
+> holds the gates' executed results and the named limits. **Next work: [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md)**, landing as Stage 0 of
+> [BORROW-FOUNDATION-001](roadmap/slices/BORROW-FOUNDATION-001.md) (the October 2026 [borrow audit](roadmap/assessments/borrow-audit-2026-10/README.md):
+> every one of the sprint's 22 accepted-wrong-code defects is on main today, subject to LANDING L-0 replication; FOUNDATION-1/8/9 owner-decided 2026-10-26, serial execution), the close-out
+> sprint for every carried residual; the full Std rewrite follows the cemented [Std rewrite plan](roadmap/stdlib-rewrite-plan.md):
+> [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md) (documents) is serialized after Stage 0 and Std code starts
+> at qualification T; today's `lib/` Std is replaced by it (FOUNDATION-8 as amended, superseding CLOSEOUT-NEXT2). The [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.
@@ -126,9 +128,9 @@ holds the conflict decisions and the bugs the wave fixed.
 | --- | --- |
 | L1: language surface and packages | [MODULES-003](roadmap/slices/MODULES-003.md) (PR67 landed TEXT-CONST-001, PRELUDE-RESULT-001 and SYNTAX-ERGO-001) |
 | L2: types and data | [NEVER-VALUE-001](roadmap/slices/NEVER-VALUE-001.md) (PR67 landed PATTERN-ALTERNATIVE-001) |
-| S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md), a readiness row of the [Std rewrite plan](roadmap/stdlib-rewrite-plan.md); the plan starts after BORROW-CLOSEOUT-002 with [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md) |
+| S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md), a readiness row of the [Std rewrite plan](roadmap/stdlib-rewrite-plan.md); the plan's documents slice [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md) is serialized after Stage 0 and its code starts at BORROW-FOUNDATION-001's qualification T (FOUNDATION-8 as amended) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md), the borrow close-out sprint (the [Final Borrow Checker plan](roadmap/borrow-final-plan.md), Sprints 1-5, landed; Sprints 3-5 at `819d2461c` via PR #85; [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) landed via PR66) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) and [CALLABLE-ENV-DROP-001](roadmap/slices/CALLABLE-ENV-DROP-001.md) landed with the ERA1 wave) |
+| C: compiler core | [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md) landing as Stage 0 of [BORROW-FOUNDATION-001](roadmap/slices/BORROW-FOUNDATION-001.md) (the audit's plan as amended: serial execution, contract, catalog, generator, one owner per judgment, verifier gates, qualification T starts the full Std rewrite, then the carried rows), the borrow close-out sprint (the [Final Borrow Checker plan](roadmap/borrow-final-plan.md), Sprints 1-5, landed; Sprints 3-5 at `819d2461c` via PR #85; [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) landed via PR66) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) and [CALLABLE-ENV-DROP-001](roadmap/slices/CALLABLE-ENV-DROP-001.md) landed with the ERA1 wave) |
 | G: generics and iterator foundation | [CONST-HEAD-DISPATCH-001](roadmap/slices/CONST-HEAD-DISPATCH-001.md) (PR63 delivered call anchors and inline arrays) |
 | H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) ([BUILD-RUNTIME-PATCH-001](roadmap/slices/BUILD-RUNTIME-PATCH-001.md) first, see the delivery order) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
@@ -242,9 +244,9 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
 - **Tests.**
   - Every language or Std change adds corpus cases (`tests/corpus/`, see its
     README).
-  - The full suite takes about 13–16 min (the corpus runs in sixteen parallel
-    shards). Run it at S3 or as one coordinator-authorized pre-check, not in the
-    inner loop.
+  - The full suite takes about 37–38 compute-minutes at full power (measured;
+    the corpus runs in sixteen parallel shards). Run it at S3 or as one
+    coordinator-authorized pre-check, not in the inner loop.
   - Every new F# test file needs a narrowing `development/test-affinity.json`
     rule. `truth`, and so `check` and every profile, refuses a test file
     without one.

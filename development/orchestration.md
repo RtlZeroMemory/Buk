@@ -30,10 +30,15 @@ from removing *repeated* and *idle* work:
 | One slice, or slices with no shared owner and no shared migration | Ordinary slice flow: `validate`, then `land -Rebase` |
 | Several independent, already-reviewed slices that are eligible for batching | The [merge train](validation-policy.md#merge-train): one combined S3 |
 | PRs that share semantic owners, depend on each other, or share a migration (the normal case for language, borrow and Std waves) | **Integration branch** (default, §2) |
+| A single serial programme whose cards share owner files and form one dependency chain (BORROW-FOUNDATION-001) | **Serial ordinary flow** (FOUNDATION-9, owner-decided 2026-10-26): one writer, cards landed in bounded-context batches onto `origin/main` (Stage 0 once from its integration branch); a scoped exemption from the integration-branch default (OR1), which is unchanged for independent work |
 | An urgent fix needed on `main` during a wave | Ordinary slice flow for the fix. The integration branch merges the new `main` once, at its next clean point (§5) |
 
 When unsure, use the integration branch. It costs one integration writer, and
-saves every serial recheck and every S3 but one.
+saves every serial recheck and every S3 but one. The serial shape above is the
+exception, not a new default: choose it only when one programme's cards are a
+single chain over shared owner files, where integration buys merge defects
+instead of parallelism (CLOSEOUT-002 measured the integration writer alone at
+19.5% of writer time).
 
 ## 2. The integration-branch wave
 
@@ -121,7 +126,8 @@ delta review.
 
 - **The selection.** Run `test -Affected`. If it cannot narrow (a base primitive
   changed), the coordinator authorizes **one** `test -Affected -AllowFullSuite`.
-  It takes about 13–16 minutes, which is cheaper than a failed S3.
+  It takes about 37–38 compute-minutes at full power (measured; loaded runs
+  are slower) — still cheaper than a failed S3.
 - **Also run:**
   - the borrow-matrix sample and `Category=BorrowMatrix`;
   - the Linux lane, wherever there are platform or ABI claims;
@@ -273,8 +279,9 @@ parent plus one member. Bisect with focused selections, not the full suite.
   with the current `main` compiler, and pair every fix with its valid twin.
 - **One heavy run at a time per writer.** Avoid two full suites at once on one
   host; they inflate each other's time.
-- **S3 and full pre-checks run without `DOTNET_PROCESSOR_COUNT=1`.** Keep the
-  stack-size variables.
+- **S3 and full pre-checks run without `DOTNET_PROCESSOR_COUNT=1` and without
+  any external processor/affinity cap** (a machine governor once held runs at
+  75% for a whole sprint). Keep the stack-size variables.
 - **S3 order:**
   1. `grants`;
   2. `validate`, whose locked restore and full Release rebuild is the one

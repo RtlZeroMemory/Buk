@@ -368,9 +368,12 @@ clauses, material assumption/decision evidence, the shared repair owner and the
 justification for any special handling, per
 [workflow](agent-workflow.md#specification-alignment-and-strategic-fixes). The
 harness enforces recorded coverage, not the truth of judgment: consolidation
-must verify reports. Absent, incomplete or stale reports are never clearance,
-and every known confirmed finding needs repair or evidence-backed rejection
-before attestation.
+must verify reports. Absent, incomplete or stale reports are never clearance.
+Every known confirmed P1 finding (wrong code, internal error, mode
+disagreement) needs repair or evidence-backed rejection before attestation;
+P2/P3 findings are recorded with their severity in
+`unresolvedConfirmedFindings`, bound into the receipt, and land with a
+follow-up instead of blocking.
 
 `truth` checks structure and consistency; an evidence string alone proves no
 test ran. It also keeps the lane bookkeeping in one shape: every lane appears

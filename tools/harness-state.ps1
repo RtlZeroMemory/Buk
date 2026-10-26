@@ -950,6 +950,9 @@ function Get-RequiredReviewLenses([string[]] $Changed) {
 }
 
 $script:ReviewTierReviewers = @{ A = 1; B = 1; C = 3 }
+# Written into every review-init report stub; admission rejects a report that
+# still carries it, so a generated skeleton can never pass as a review.
+$script:ReviewPlaceholderMarker = 'BUK-REVIEW-PLACEHOLDER: replace this stub with the review report (keep the tree identity line)'
 
 # RT1 floor, mirrored by development/slice-review-policy.md. This function is
 # self-contained: the published definition runs alone in an isolated runspace.
@@ -1102,19 +1105,43 @@ function Get-EffectiveReviewTier([string] $BaseIdentity, [string[]] $Paths, [str
 function Read-ReviewReportFile([string] $Relative, [string] $Failure, [string] $TreeIdentity) {
     $path = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $Relative))
     if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw $Failure }
+    if ([IO.File]::ReadAllText($path).Contains($script:ReviewPlaceholderMarker, [StringComparison]::Ordinal)) { throw "review report is an unfilled review-init stub: $Relative" }
     if ($TreeIdentity -and -not [IO.File]::ReadAllText($path).Contains($TreeIdentity, [StringComparison]::Ordinal)) { throw "review report does not name the candidate tree ${TreeIdentity}: $Relative" }
     return Get-FileSha256 $path
+}
+
+# ConvertFrom-Json resolves duplicate property names last-wins, so an
+# attestation could carry two severities and be read as the benign one.
+# Evidence JSON must name each property once, ordinally.
+function Assert-NoDuplicateJsonProperties([string] $Path) {
+    $stack = [Collections.Generic.Stack[Text.Json.JsonElement]]::new()
+    $document = [Text.Json.JsonDocument]::Parse([IO.File]::ReadAllText($Path))
+    $stack.Push($document.RootElement)
+    while ($stack.Count -gt 0) {
+        $element = $stack.Pop()
+        if ($element.ValueKind -eq [Text.Json.JsonValueKind]::Object) {
+            $seen = New-OrdinalSet @()
+            foreach ($property in $element.EnumerateObject()) {
+                if (-not $seen.Add($property.Name)) { throw "duplicate JSON property '$($property.Name)' in evidence: $Path" }
+                $stack.Push($property.Value)
+            }
+        } elseif ($element.ValueKind -eq [Text.Json.JsonValueKind]::Array) {
+            foreach ($item in $element.EnumerateArray()) { $stack.Push($item) }
+        }
+    }
+    $document.Dispose()
 }
 
 # Admits a buk.review.v1 attestation for $Identity: complete changed paths, a
 # declared tier at or above Get-ReviewTier, the tier's distinct clear reports
 # naming the candidate tree (an optional preReview remains hash-bound), collective and per-report
-# lenses, current standards and zero unresolved findings, all compared
+# lenses, current standards and zero unresolved P1 findings, all compared
 # ordinally. The returned record binds every file hash, so an identical re-read
 # proves nothing changed (Assert-ReviewUnchanged).
 function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identity) {
     if (-not $Path) { throw 'validate requires -ReviewReport <review JSON>; obtain the candidate with the identity command' }
     $attestation = [IO.Path]::GetFullPath($Path, $script:RepositoryRoot)
+    Assert-NoDuplicateJsonProperties $attestation
     $review = Read-Json $attestation
     if (-not (Test-Ordinal $review.schemaVersion 'buk.review.v1') -or -not (Test-Ordinal $review.profile $SelectedProfile)) { throw 'review schema/profile mismatch' }
     Assert-SameIdentity $Identity $review
@@ -1157,7 +1184,26 @@ function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identit
     $lenses = New-OrdinalSet @($review.reviews | ForEach-Object { @($_.lenses) })
     $required = Get-RequiredReviewLenses $changed
     foreach ($lens in $required) { if (-not $lenses.Contains($lens)) { throw "review missing required lens '$lens'" } }
-    if ($null -eq $review.unresolvedConfirmedFindings -or @($review.unresolvedConfirmedFindings).Count -ne 0) { throw 'review has unresolved confirmed findings or omits their disposition' }
+    # Only P1 findings block (slice-review-policy: a P1 is wrong code, an internal
+    # error or a mode disagreement). A bare string entry is a legacy finding and
+    # blocks as P1; an object entry names a distinct nonempty id and severity
+    # P1|P2|P3 (blocker|major|minor read as P1|P2|P3), compared ordinally like
+    # every evidence string (culture-sensitive comparison would let an invisible
+    # character smuggle a P1 past the gate). Non-P1 entries are bound into the
+    # record, so a landing with open P2/P3s is auditable, never silent.
+    if ($null -eq $review.unresolvedConfirmedFindings) { throw 'review has unresolved confirmed findings or omits their disposition' }
+    $severities = New-OrdinalSet @('P1', 'P2', 'P3', 'blocker', 'major', 'minor')
+    $findingIds = New-OrdinalSet @()
+    $nonBlockingFindings = @(foreach ($finding in @($review.unresolvedConfirmedFindings)) {
+        if ($finding -is [string]) { throw 'review has unresolved confirmed findings or omits their disposition' }
+        if ($finding.id -isnot [string] -or -not $finding.id.Trim() -or -not $findingIds.Add($finding.id)) { throw 'unresolved finding requires a distinct nonempty id' }
+        $severity = $finding.severity
+        if ($severity -isnot [string] -or -not $severities.Contains($severity)) { throw 'unresolved finding requires severity P1, P2 or P3' }
+        $normalized = if ((Test-Ordinal $severity 'P1') -or (Test-Ordinal $severity 'blocker')) { 'P1' }
+            elseif ((Test-Ordinal $severity 'P2') -or (Test-Ordinal $severity 'major')) { 'P2' } else { 'P3' }
+        if (Test-Ordinal $normalized 'P1') { throw 'review has unresolved P1 confirmed findings' }
+        [ordered]@{ id = $finding.id; severity = $normalized }
+    })
     $standards = @(Get-RequiredReviewStandards $changed)
     $reports = @(foreach ($entry in $review.reviews) {
         if (-not (Test-Ordinal $entry.verdict 'clear') -or $entry.report -isnot [string] -or -not $entry.report) { throw 'review report is not cleared' }
@@ -1175,12 +1221,58 @@ function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identit
     return [ordered]@{
         tier = $tier; computedTier = $computed; goal = $review.goal; attestation = $attestation; sha256 = Get-FileSha256 $attestation
         reports = $reports; preReview = $preReview; requiredLenses = $required; requiredStandards = $standards
+        unresolvedNonP1Findings = $nonBlockingFindings
     }
 }
 
 function Assert-ReviewUnchanged($Evidence, [string] $SelectedProfile, $Identity) {
     $current = Read-ReviewEvidence $Evidence.attestation $SelectedProfile $Identity
     if ((Get-JsonIdentity $current) -cne (Get-JsonIdentity $Evidence)) { throw 'review attestation, report or pre-review changed since admission' }
+}
+
+# Writes the mechanical part of a buk.review.v1 attestation for a frozen
+# candidate: identities, the complete changed paths, the computed tier, the
+# required standards with their current hashes, the collectively required
+# lenses, and one report stub per required reviewer (each naming the tree and
+# carrying the placeholder marker admission rejects). Reviewer identity,
+# surface, verdict and findings start empty/pending and stay human-filled;
+# the skeleton never validates as written.
+function New-ReviewSkeleton($Identity, [string] $SelectedProfile, [string] $Goal, [string] $Name) {
+    if (-not $SelectedProfile) { throw 'review-init requires -Profile <name>' }
+    if (-not $Goal) { throw 'review-init requires a goal (-Message "<slice>: <one line>")' }
+    if (-not $Name -or $Name -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9_-]\z' -or $Name -cmatch '\A(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)') { throw 'review-init requires -SliceId <id> (starts alphanumeric; letters, digits, ., _ or -; not a device name)' }
+    $directory = ".buk/reviews/$($Name.ToLowerInvariant())"
+    $attestationPath = Join-Path $script:RepositoryRoot "$directory/review.json"
+    if (Test-Path -LiteralPath $attestationPath) { throw "review attestation already exists: $directory/review.json (review-init never overwrites)" }
+    $paths = @(Get-ChangedPaths $Identity.baseIdentity $Identity.treeIdentity)
+    if ($paths.Count -eq 0) { throw 'review-init requires a frozen candidate with changed paths' }
+    $tier = Get-EffectiveReviewTier $Identity.baseIdentity $paths $Identity.treeIdentity
+    $minimum = $script:ReviewTierReviewers[$tier]
+    $standards = @(foreach ($standard in @(Get-RequiredReviewStandards $paths)) { [ordered]@{ path = $standard; sha256 = Get-FileSha256 (Join-Path $script:RepositoryRoot $standard); applied = $true } })
+    $requiredLenses = @(@(Get-RequiredReviewLenses $paths) + @('spec-alignment', 'strategic-maintainability', 'test-adequacy') | Select-Object -Unique)
+    $fullDirectory = Join-Path $script:RepositoryRoot $directory
+    $null = New-Item -ItemType Directory -Path $fullDirectory -Force
+    $reviews = @(for ($index = 0; $index -lt $minimum; $index++) {
+        $report = "$directory/report-$($index + 1).md"
+        $reportPath = Join-Path $script:RepositoryRoot $report
+        if (Test-Path -LiteralPath $reportPath) { throw "review report already exists: $report (review-init never overwrites)" }
+        [IO.File]::WriteAllText($reportPath, "$script:ReviewPlaceholderMarker`ntreeIdentity: $($Identity.treeIdentity)`n")
+        # Reviewer and surface start empty: admission rejects them until a
+        # reviewer fills them (a placeholder string would pass untouched).
+        $entry = [ordered]@{
+            reviewer = ''
+            verdict = 'pending'; report = $report; standards = $standards; lenses = $requiredLenses
+        }
+        if ($tier -ceq 'C') { $entry.surface = '' }
+        $entry
+    })
+    $review = [ordered]@{
+        schemaVersion = 'buk.review.v1'; profile = $SelectedProfile; goal = $Goal; tier = $tier
+        baseIdentity = $Identity.baseIdentity; trackedContentDigest = $Identity.trackedContentDigest; treeIdentity = $Identity.treeIdentity
+        paths = $paths; reviews = $reviews; unresolvedConfirmedFindings = @(); evidenceClaims = @()
+    }
+    Write-HarnessJson $attestationPath $review
+    return $attestationPath
 }
 
 # New implemented/validated states and new evidence IDs in the capability ledgers
@@ -2118,7 +2210,9 @@ function Test-TestEvidenceFixture {
         if ($env:BUK_COMPILER_PATH -cne $userCompiler) { throw 'test run did not select its user compiler' }
         if ($Arguments[0] -cne 'test' -or $Arguments[1] -cne (Join-Path $script:RepositoryRoot 'Buk.sln')) { throw "unexpected dotnet call: $($Arguments -join ' ')" }
         $hang = [array]::IndexOf($Arguments, '--blame-hang-timeout')
-        if ($hang -lt 0 -or $Arguments[$hang + 1] -cne $script:TestHangTimeout) { throw "test run without the hang timeout: $($Arguments -join ' ')" }
+        if ($hang -lt 0 -or $Arguments[$hang + 1] -cnotin @($script:TestHangTimeout, $script:FullSuiteHangTimeout)) { throw "test run without the hang timeout: $($Arguments -join ' ')" }
+        $script:LastHangTimeout = $Arguments[$hang + 1]
+        $script:CaptureEnvDuringRun = $env:BUK_PERF_PARITY_CAPTURE
         if ($duringRun) { & $duringRun }
         $results = $Arguments[[array]::IndexOf($Arguments, '--results-directory') + 1]
         if ($runStorage -ceq 'none') { return 0 }
@@ -2142,6 +2236,12 @@ function Test-TestEvidenceFixture {
         if ($script:TestEvidence.Count -ne $start) { throw 'a foreign or empty test run recorded evidence' }
         $runStorage = $assembly
         Invoke-Tests 'Slice=fixture'
+        if ($script:LastHangTimeout -cne $script:TestHangTimeout) { throw 'filtered test run did not use the tight hang timeout' }
+        Invoke-Tests -FullSuite
+        if ($script:LastHangTimeout -cne $script:FullSuiteHangTimeout) { throw 'full-suite test run did not use the proportional hang timeout' }
+        $env:BUK_PERF_PARITY_CAPTURE = '1'
+        try { Invoke-Tests 'Slice=fixture' } finally { Remove-Item -Path Env:BUK_PERF_PARITY_CAPTURE -ErrorAction SilentlyContinue }
+        if ($script:CaptureEnvDuringRun) { throw 'gated test run inherited an ambient golden-capture variable' }
         $baseline = $script:TestEvidence[$start]
         foreach ($mutation in @({ Remove-GeneratedDirectory $other 'buk-harness-other-*' (Split-Path -Parent $other) }, { & $makeOther; [IO.File]::WriteAllText($otherAssembly, 'changed build') })) {
             $duringRun = $mutation
@@ -2386,6 +2486,39 @@ function Test-ReviewFixture([string] $Root, $TestStep) {
     Assert-ReviewUnchanged $legacy 'foundation' $medium
     $evidence = & $read (Write-FixtureReview $high 'C') $high
     if (@($evidence.reports).Count -ne 3) { throw 'valid tier C review was not admitted' }
+    # P2/P3-only findings do not block (severity vocabulary normalized) and are bound into the record.
+    $nonBlockingPath = Write-FixtureReview $high 'C'
+    Edit-FixtureJson $nonBlockingPath { param($r) $r.unresolvedConfirmedFindings = @([ordered]@{ id = 'F2'; severity = 'P2' }, [ordered]@{ id = 'F3'; severity = 'minor' }) }
+    $nonBlocking = & $read $nonBlockingPath $high
+    if (@($nonBlocking.unresolvedNonP1Findings).Count -ne 2 -or $nonBlocking.unresolvedNonP1Findings[0].severity -cne 'P2' -or $nonBlocking.unresolvedNonP1Findings[1].severity -cne 'P3') { throw 'P2/P3 findings were not bound into the admitted record' }
+    Assert-ReviewUnchanged $nonBlocking 'foundation' $high
+    # review-init: the skeleton never admits; filled by reviewers it round-trips.
+    $skeletonPath = New-ReviewSkeleton $high 'foundation' 'harness fixture' 'fixture-skeleton'
+    Assert-HarnessRejects 'unfilled review skeleton' 'one reviewer name' { & $read $skeletonPath $high }
+    Edit-FixtureJson $skeletonPath { param($r)
+        for ($i = 0; $i -lt @($r.reviews).Count; $i++) {
+            $r.reviews[$i].reviewer = "skeleton-reviewer-$i"; $r.reviews[$i].verdict = 'clear'; $r.reviews[$i].surface = "skeleton-surface-$i"
+            $r.reviews[$i].lenses = @('correctness', 'architecture', 'harness', 'buk-source-ergonomics', 'spec-alignment', 'strategic-maintainability', 'test-adequacy')
+        }
+    }
+    Assert-HarnessRejects 'stub report left in place' 'unfilled review-init stub' { & $read $skeletonPath $high }
+    $skeletonJson = Read-Json $skeletonPath
+    foreach ($entry in $skeletonJson.reviews) { $null = Set-FixtureFile $entry.report "Filled fixture report for tree $($high.treeIdentity)." }
+    $skeleton = & $read $skeletonPath $high
+    if ($skeleton.tier -cne 'C' -or @($skeleton.reports).Count -ne 3) { throw 'filled review skeleton was not admitted' }
+    Assert-HarnessRejects 'review-init overwrite' 'never overwrites' { New-ReviewSkeleton $high 'foundation' 'harness fixture' 'fixture-skeleton' }
+    Assert-HarnessRejects 'review-init dotdot id' 'review-init requires -SliceId' { New-ReviewSkeleton $high 'foundation' 'harness fixture' '..' }
+    $placeholderPath = New-ReviewSkeleton $high 'foundation' 'harness fixture' 'fixture-skeleton-2'
+    $placeholderJson = Read-Json $placeholderPath
+    foreach ($entry in $placeholderJson.reviews) { $null = Set-FixtureFile $entry.report "Filled fixture report for tree $($high.treeIdentity)." }
+    Edit-FixtureJson $placeholderPath { param($r) foreach ($entry in $r.reviews) { $entry.verdict = 'clear' } }
+    Assert-HarnessRejects 'placeholder reviewer left in place' '' { & $read $placeholderPath $high }
+    # Duplicate property names read last-wins without the dedicated assertion.
+    $duplicatePath = Write-FixtureReview $high 'C'
+    Edit-FixtureJson $duplicatePath { param($r) $r.unresolvedConfirmedFindings = @([ordered]@{ id = 'F2'; severity = 'P2' }) }
+    $duplicateText = [IO.File]::ReadAllText($duplicatePath).Replace('"severity": "P2"', '"severity": "P1", "severity": "P2"')
+    [IO.File]::WriteAllText($duplicatePath, $duplicateText)
+    Assert-HarnessRejects 'duplicate severity key' 'duplicate JSON property' { & $read $duplicatePath $high }
     foreach ($case in @(
         @{ name = 'tier A collective lens'; identity = $low; tier = 'A'; reviewers = @('solo'); expected = "missing required lens 'architecture'"; edit = { param($r) $r.reviews[0].lenses = @($r.reviews[0].lenses | Where-Object { $_ -cne 'architecture' }) } },
         @{ name = 'voluntary tier C keeps its count'; identity = $low; tier = 'C'; reviewers = @('solo'); expected = 'at least 3 distinct' },
@@ -2421,6 +2554,15 @@ function Test-ReviewFixture([string] $Root, $TestStep) {
         @{ name = 'not cleared'; identity = $high; tier = 'C'; expected = 'not cleared'; edit = { param($r) $r.reviews[2].verdict = 'blocked' } },
         @{ name = 'empty report'; identity = $high; tier = 'C'; expected = 'missing or empty'; edit = { param($r) $null = Set-FixtureFile $r.reviews[0].report '' } },
         @{ name = 'unresolved finding'; identity = $high; tier = 'C'; expected = 'unresolved confirmed'; edit = { param($r) $r.unresolvedConfirmedFindings = @('unfixed') } },
+        @{ name = 'unresolved P1 finding'; identity = $high; tier = 'C'; expected = 'unresolved P1'; edit = { param($r) $r.unresolvedConfirmedFindings = @([ordered]@{ id = 'F1'; severity = 'P1' }) } },
+        @{ name = 'unresolved blocker finding'; identity = $high; tier = 'C'; expected = 'unresolved P1'; edit = { param($r) $r.unresolvedConfirmedFindings = @([ordered]@{ id = 'F1'; severity = 'blocker' }) } },
+        @{ name = 'malformed severity'; identity = $high; tier = 'C'; expected = 'severity P1, P2 or P3'; edit = { param($r) $r.unresolvedConfirmedFindings = @([ordered]@{ id = 'F9'; severity = 'low' }) } },
+        @{ name = 'missing severity'; identity = $high; tier = 'C'; expected = 'severity P1, P2 or P3'; edit = { param($r) $r.unresolvedConfirmedFindings = @([ordered]@{ id = 'F9' }) } },
+        @{ name = 'ghost severity inside P1'; identity = $high; tier = 'C'; expected = 'severity P1, P2 or P3'; edit = { param($r) $r.unresolvedConfirmedFindings = @([ordered]@{ id = 'F1'; severity = "P`u{00AD}1" }) } },
+        @{ name = 'ghost severity after P1'; identity = $high; tier = 'C'; expected = 'severity P1, P2 or P3'; edit = { param($r) $r.unresolvedConfirmedFindings = @([ordered]@{ id = 'F1'; severity = "P1`u{200B}" }) } },
+        @{ name = 'ghost blocker'; identity = $high; tier = 'C'; expected = 'severity P1, P2 or P3'; edit = { param($r) $r.unresolvedConfirmedFindings = @([ordered]@{ id = 'F1'; severity = "bloc`u{00AD}ker" }) } },
+        @{ name = 'finding without id'; identity = $high; tier = 'C'; expected = 'distinct nonempty id'; edit = { param($r) $r.unresolvedConfirmedFindings = @([ordered]@{ severity = 'P2' }) } },
+        @{ name = 'finding with duplicate id'; identity = $high; tier = 'C'; expected = 'distinct nonempty id'; edit = { param($r) $r.unresolvedConfirmedFindings = @([ordered]@{ id = 'F2'; severity = 'P2' }, [ordered]@{ id = 'F2'; severity = 'P3' }) } },
         @{ name = 'omitted findings'; identity = $high; tier = 'C'; expected = 'unresolved confirmed'; edit = { param($r) $r.PSObject.Properties.Remove('unresolvedConfirmedFindings') } },
         @{ name = 'incomplete paths'; identity = $high; tier = 'C'; expected = 'complete changed tree'; edit = { param($r) $r.paths = @() } },
         @{ name = 'wrong profile'; identity = $high; tier = 'C'; expected = 'schema/profile mismatch'; edit = { param($r) $r.profile = 'stdlib-core' } },

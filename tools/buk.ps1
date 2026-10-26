@@ -7,7 +7,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'identity', 'build', 'test', 'format', 'check',
+    [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'identity', 'review-init', 'goldens', 'build', 'test', 'format', 'check',
         'validate', 'land', 'publish', 'slot', 'grants', 'locks', 'scalars', 'truth', 'doctor', 'clean', 'restore', 'harness-test',
         'measure', 'scale', 'trx-summary', 'numeric-policy', 'linux-test', 'profile-step', 'train-enqueue', 'train-leave', 'train-status', 'train', 'fuzz')]
     [string] $Command = 'help',
@@ -93,6 +93,8 @@ $script:CommandHelp = @(
     @{ group = 'session'; command = 'slice-start'; text = 'Create ../Buk-worktrees/<id> on slice/<id> from fetched origin/main.'; example = 'slice-start -SliceId SCALAR-001' }
     @{ group = 'session'; command = 'slice-pr'; text = 'Push the slice branch and open (or show) its draft PR.'; example = 'slice-pr [-DryRun]' }
     @{ group = 'session'; command = 'identity'; text = 'Print the candidate identity, changed paths and review tier for the review JSON.'; example = 'identity' }
+    @{ group = 'session'; command = 'review-init'; text = 'Write the review JSON skeleton (identities, paths, tier, standards) and placeholder report stubs for the frozen candidate; reviewers fill verdicts and findings.'; example = 'review-init -Profile stdlib-core -SliceId SCALAR-001 -Message "SCALAR-001: <one line>"' }
+    @{ group = 'session'; command = 'goldens'; text = 'Recapture perf-parity and explain-borrow goldens outside S3 and classify the changes by file class (codegen/ABI rows are reported, never auto-applied).'; example = 'goldens (review the git diff, then commit the accepted rows)' }
     @{ group = 'inner loop'; command = 'build'; text = 'Verified Release IL build; -Full forces locked restore + rebuild; -UserCompiler also publishes incremental ReadyToRun.'; example = 'build [-Full] [-UserCompiler]' }
     @{ group = 'inner loop'; command = 'test'; text = 'Run tests: -Affected (changed paths), -Filter/-Slice, or -FullSuite; -VerifyShadow <out.json> lists later-only MIR rejections.'; example = 'test -Affected | test -Filter "Category=Corpus" [-VerifyShadow out.json]' }
     @{ group = 'inner loop'; command = 'format'; text = 'Format F# with the pinned Fantomas (-Check verifies only).'; example = 'format [-Check]' }
@@ -952,11 +954,16 @@ function Assert-TestSelection([string] $TestFilter, [switch] $FullSuite, [switch
 # Runs tests on the verified build into a fresh results directory; the run must
 # leave the candidate, build inputs and test outputs unchanged, and its TRX
 # evidence is recorded (and written to $EvidencePath for the Linux lane).
-# A test that runs longer than $script:TestHangTimeout (a native program in an
+# A test that runs longer than its hang timeout (a native program in an
 # endless loop or deadlock is wrong code) ends the run: the blame collector names
 # the test, stops the test host and its child processes, and the run fails,
-# instead of hanging and holding the machine's test capacity.
+# instead of hanging and holding the machine's test capacity. The limit is
+# proportional to the selection: a full-suite run legitimately contains single
+# tests (a borrow-matrix shard) longer than any filtered run may take; the
+# fixed 20m killed a 35-minute matrix sample in CLOSEOUT-002 (W6).
 $script:TestHangTimeout = '20m'
+$script:FullSuiteHangTimeout = '60m'
+function Get-TestHangTimeout([switch] $FullSuite) { if ($FullSuite) { $script:FullSuiteHangTimeout } else { $script:TestHangTimeout } }
 function Invoke-Tests([string] $TestFilter, [switch] $FullSuite, [string] $EvidencePath) {
     Assert-TestSelection $TestFilter -FullSuite:$FullSuite
     Ensure-ReleaseBuild
@@ -966,12 +973,22 @@ function Invoke-Tests([string] $TestFilter, [switch] $FullSuite, [string] $Evide
     $before = Get-TestRunIdentity
     $directory = Join-Path $script:RepositoryRoot ('.buk/test-results/' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $directory | Out-Null
-    $arguments = @('test', (Get-Workspace), '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $directory, '--blame-hang-timeout', $script:TestHangTimeout, '--blame-hang-dump-type', 'none') + @(if ($TestFilter) { '--filter', $TestFilter })
+    $arguments = @('test', (Get-Workspace), '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $directory, '--blame-hang-timeout', (Get-TestHangTimeout -FullSuite:$FullSuite), '--blame-hang-dump-type', 'none') + @(if ($TestFilter) { '--filter', $TestFilter })
     $priorCompiler = $env:BUK_COMPILER_PATH
+    # A gated test run never captures: ambient capture variables from the
+    # writer's shell would rewrite goldens inside the run (evidence would
+    # still refuse on identity drift, but as a confusing failure with
+    # dirtied fixtures). Only Invoke-GoldensRecapture sets them.
+    $captureVariables = @('BUK_PERF_PARITY_CAPTURE', 'BUK_EXPLAIN_GOLDEN', 'BUK_PARITY_RENDER', 'BUK_PARITY_RECAPTURE')
+    $priorCapture = @{}; foreach ($name in $captureVariables) { $priorCapture[$name] = [Environment]::GetEnvironmentVariable($name) }
     try {
         $env:BUK_COMPILER_PATH = $compiler
+        foreach ($name in $captureVariables) { Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue }
         $exitCode = Invoke-Dotnet $arguments 'tests'
-    } finally { $env:BUK_COMPILER_PATH = $priorCompiler }
+    } finally {
+        $env:BUK_COMPILER_PATH = $priorCompiler
+        foreach ($name in $captureVariables) { [Environment]::SetEnvironmentVariable($name, $priorCapture[$name]) }
+    }
     Assert-TestRunIdentity $before
     if ($exitCode -ne 0) { throw 'dotnet test failed' }
     $result = Read-TestEvidence @(Get-ChildItem -LiteralPath $directory -Filter '*.trx' -File -Recurse | ForEach-Object FullName) $TestFilter (Get-TestAssemblyPath)
@@ -1223,12 +1240,83 @@ function Invoke-AffectedTests([switch] $AllowFullSuite) {
     foreach ($project in @($changes.paths | Where-Object { $_ -cnotin $paths })) { Write-Host "AFFECTED $project changes only its Compile list; its added and removed files select the tests" }
     $wide = @($selection.fullSuite) + @($selection.unmapped | ForEach-Object { "$_ (no rule in development/test-affinity.json)" })
     if ($wide.Count -gt 0) {
-        if (-not $AllowFullSuite) { throw ("test -Affected cannot narrow these changed paths; add an affinity rule or pass -AllowFullSuite:`n  " + ($wide -join "`n  ")) }
-        Write-Host "AFFECTED full suite (-AllowFullSuite): $($wide -join '; ')"
+        $wideShown = @($wide | Select-Object -First 20) + @(if ($wide.Count -gt 20) { "... and $($wide.Count - 20) more" })
+        if (-not $AllowFullSuite) { throw ("test -Affected cannot narrow these $($wide.Count) changed paths; add an affinity rule or pass -AllowFullSuite:`n  " + ($wideShown -join "`n  ")) }
+        Write-Host "AFFECTED full suite (-AllowFullSuite): $($wideShown -join '; ')"
         Invoke-Tests -FullSuite
     }
     elseif (-not $selection.filter) { Write-Host 'AFFECTED no affected tests (only documentation, roadmap, status, policy or harness paths changed)' }
     else { Write-Host "AFFECTED filter: $($selection.filter)"; Invoke-Tests $selection.filter }
+}
+
+# Golden recapture (the `goldens` command). Capture deliberately runs outside
+# any S3 test step: a validation run must never mutate its candidate, so the
+# in-test capture env vars are only ever set here, on the writer's explicit
+# command. Changed goldens are classified by file class: codegen/ABI rows and
+# the public explain-borrow JSON are reported for manual review and never
+# auto-accepted (a hash alone cannot classify an LLVM/obj delta); inference
+# text, work counts, parse trees and explain text are apply candidates the
+# writer accepts by reviewing the git diff and committing. A path outside the
+# known golden directories classifies manual (fail-safe). The semantic
+# classifier is sprint card H-1.
+# Apply-candidates are an allowlist: a new perf-parity golden is manual until
+# its class is decided here (Test-GoldensClassification pins the default).
+$script:ApplyCandidateGoldenFiles = @('t1-4.json', 't1-5.json', 't1-6.json', 't3-2.json', 't3-3.json', 't3-7.json', 't3-fp1.json', 't4-11a.json', 't4-11d.json', 't4-2.json', 't4-4.json', 't4-5.json', 'borrow-baseline-live.json')
+function Get-GoldenFileClass([string] $Path) {
+    $name = [IO.Path]::GetFileName($Path)
+    if ($Path -cmatch '^tests/fixtures/perf-parity/[^/]+\.json$') {
+        if ($name -cin $script:ApplyCandidateGoldenFiles) { return 'apply-candidate' }
+        return 'manual-codegen-abi'
+    }
+    if ($Path -cmatch '^tests/fixtures/explain-borrow/[^/]+\.json$') { return 'manual-codegen-abi' }
+    if ($Path -cmatch '^tests/fixtures/explain-borrow/[^/]+\.txt$') { return 'apply-candidate' }
+    return 'manual-codegen-abi'
+}
+
+function Invoke-GoldensRecapture {
+    Ensure-ReleaseBuild
+    $compiler = Get-BukCompilerPath
+    $priorCompiler = $env:BUK_COMPILER_PATH; $priorParity = $env:BUK_PERF_PARITY_CAPTURE; $priorExplain = $env:BUK_EXPLAIN_GOLDEN
+    try {
+        $env:BUK_COMPILER_PATH = $compiler; $env:BUK_PERF_PARITY_CAPTURE = '1'; $env:BUK_EXPLAIN_GOLDEN = 'write'
+        $directory = Join-Path $script:RepositoryRoot ('.buk/test-results/' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $directory | Out-Null
+        $exitCode = Invoke-Dotnet @('test', (Get-Workspace), '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $directory, '--blame-hang-timeout', (Get-TestHangTimeout -FullSuite), '--blame-hang-dump-type', 'none', '--filter', 'Category=PerfParity|Category=ExplainBorrowGolden') 'golden recapture'
+    } finally {
+        $env:BUK_COMPILER_PATH = $priorCompiler; $env:BUK_PERF_PARITY_CAPTURE = $priorParity; $env:BUK_EXPLAIN_GOLDEN = $priorExplain
+    }
+    $status = @(Invoke-HarnessGit @('status', '--porcelain', '--', 'tests/fixtures/perf-parity', 'tests/fixtures/explain-borrow') | Where-Object { $_ })
+    # Classify before any failure throw: a failed run may have rewritten some
+    # goldens, and they must be announced, not left silent in the tree. The
+    # run uses the full-suite hang limit deliberately: a recapture executes
+    # matrix shards a filtered gate run never selects (the 35-minute sample).
+    if ($status.Count -eq 0) {
+        if ($exitCode -ne 0) { throw 'golden recapture run failed (no golden was rewritten)' }
+        Write-Host 'GOLDENS unchanged (every capture agreed with the committed goldens)'; return
+    }
+    foreach ($line in $status) {
+        $path = $line.Substring(3).Trim()
+        Write-Host "GOLDEN $(Get-GoldenFileClass $path) $path"
+    }
+    Write-Host 'GOLDENS recaptured: review `git diff -- tests/fixtures` and commit the accepted rows; manual-codegen-abi rows need an LLVM/objdiff review, never a blind accept.'
+    if ($exitCode -ne 0) { throw 'golden recapture run failed after rewriting the goldens above; review or restore them' }
+}
+
+function Test-GoldensClassification {
+    $cases = @{
+        'tests/fixtures/perf-parity/t1-11.json' = 'manual-codegen-abi'
+        'tests/fixtures/perf-parity/t2-1.json' = 'manual-codegen-abi'
+        'tests/fixtures/perf-parity/t3-7.json' = 'apply-candidate'
+        'tests/fixtures/perf-parity/t4-2.json' = 'apply-candidate'
+        'tests/fixtures/perf-parity/new-file.json' = 'manual-codegen-abi'
+        'tests/fixtures/explain-borrow/case.json' = 'manual-codegen-abi'
+        'tests/fixtures/explain-borrow/case.txt' = 'apply-candidate'
+        'tests/fixtures/other/thing.json' = 'manual-codegen-abi'
+    }
+    foreach ($path in $cases.Keys) {
+        if ((Get-GoldenFileClass $path) -cne $cases[$path]) { throw "golden classification wrong for ${path}: $(Get-GoldenFileClass $path)" }
+    }
+    Write-Host 'PASS goldens classification'
 }
 
 # Whitespace errors in the worktree, the index and the committed work since
@@ -4386,6 +4474,7 @@ function Test-Harness([switch] $WithCompiler) {
     Test-ClientNativeAotPacks
     Test-UserCompilerImages
     Test-TestAffinity
+    Test-GoldensClassification
     Test-InvocationRoot
     Test-ProfileSchedule
     Test-BorrowMatrixBase
@@ -4426,6 +4515,12 @@ try {
             $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
             $identity | ConvertTo-Json -Depth 8
         }
+        'review-init' {
+            $identity = Get-CandidateIdentity -Fetch
+            $path = New-ReviewSkeleton $identity $Profile $Message $(if ($SliceId) { $SliceId } else { $Slice })
+            Write-Output "REVIEW SKELETON $path (fill reviewer, surface, verdict, lenses and findings; replace every stub)"
+        }
+        'goldens' { Invoke-GoldensRecapture }
         'build' {
             if ($Full) { Invoke-FullReleaseBuild } else { Ensure-ReleaseBuild }
             if ($UserCompiler) { Write-Host "USER COMPILER $(Get-BukCompilerPath)" }

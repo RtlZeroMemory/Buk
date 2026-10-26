@@ -58,9 +58,11 @@ Reviewer: <your model>/buk-reviewer
 Candidate: base=<…> digest=<…> tree=<…>
 Scope checked: <files, invariants, commands run>
 Verdict: clear | blocked
+(clear = no unresolved P1 on your surface; P2/P3 findings are recorded and follow up, they do not block)
 
 ## Findings
-### F1 [severity: blocker|major|minor] <title>
+### F1 [severity: P1|P2|P3] <title>
+(P1 = wrong code, internal error or mode disagreement — the only blocking severity; blocker|major|minor are read as P1|P2|P3)
 Location: path:line
 Expected (source: <doc/decision>) vs actual:
 Reproduction or exact argument:

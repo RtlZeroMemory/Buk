@@ -40,10 +40,11 @@
     through its own agent definition. Reviewers stay at medium.
 - **Shell.** Windows host. The harness is PowerShell 7 (`pwsh`). Bash (Git Bash)
   is fine for read-only inspection.
-- **Long commands.** A full suite takes about 13–16 min (12 xUnit threads;
-  the corpus runs in sixteen parallel shards, the borrow-matrix sample in four)
-  and S3 about 16–18 min. Run them in the background without
-  `DOTNET_PROCESSOR_COUNT=1` and continue other work. Don't poll. S3 order:
+- **Long commands.** A full suite takes about 37–38 compute-minutes at full
+  power (measured; the corpus runs in sixteen parallel shards, the
+  borrow-matrix sample in four), and S3 the same plus its locked rebuild.
+  Run them in the background without `DOTNET_PROCESSOR_COUNT=1` and without
+  any external processor cap, and continue other work. Don't poll. S3 order:
   `grants`, then `validate` (which performs the one locked full rebuild).
 - **Commits.** End commit messages with the attribution line required by the
   session. Never force-push `main` or anyone else's branch; after rebasing your

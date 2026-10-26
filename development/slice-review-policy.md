@@ -140,16 +140,24 @@ human reviewers are all valid; the report must name the real reviewer.
    a follow-up spec. Do not grind through twenty rounds. An async sprint applies
    the cap to its final review and the clock to each milestone, and splits only
    at a milestone boundary its spec marks as landable (decision AT8).
-5. Zero unresolved confirmed in-scope findings, the required clear reports for
-   the tier, current standards hashes and complete collective lenses together
-   permit the attestation and the terminal S3.
+5. Zero unresolved P1 findings (a P1 is wrong code, an internal error or a mode
+   disagreement), the required clear reports for the tier, current standards
+   hashes and complete collective lenses together permit the attestation and
+   the terminal S3. P2/P3 findings do not block: they are recorded in
+   `unresolvedConfirmedFindings`, bound into the receipt, and land with a
+   follow-up card. Severity is the reviewers' recorded judgment; consolidation
+   verifies it (downgrading a P1 to pass is a false clearance).
 
 ## Attestation format
 
 `buk.review.v1` JSON, admitted by `Read-ReviewEvidence` in
-`tools/harness-state.ps1`. The template is in the `buk-review` skill
-(`.claude/skills/buk-review/SKILL.md`). The harness rejects the attestation
-unless:
+`tools/harness-state.ps1`. `pwsh ./tools/buk.ps1 review-init -Profile <profile>
+-SliceId <id> -Message "<goal>"` writes the mechanical skeleton (identities,
+paths, tier, standards, report stubs naming the tree) after the candidate
+freezes; reviewers fill identity, surface, verdict and findings, and replace
+every stub (a stub carrying the placeholder marker is rejected). The filled
+shape is in the `buk-review` skill (`.claude/skills/buk-review/SKILL.md`).
+The harness rejects the attestation unless:
 - `schemaVersion` is `buk.review.v1` and `profile` is the validated profile;
 - `baseIdentity`, `trackedContentDigest` and `treeIdentity` equal the candidate
   (`identity` prints them) and `goal` is nonempty;
@@ -174,8 +182,11 @@ unless:
   plus `harness` when a path is under `tools/` or starts with
   `development/agent-workflow` (including the profiles) or
   `development/validation-policy`;
-- `unresolvedConfirmedFindings` is present and empty;
-- every review has verdict `clear`, a nonempty `report` file, the exact
+- `unresolvedConfirmedFindings` is present and carries no P1: each entry is
+  `{id, severity}` with severity exactly `P1`, `P2` or `P3` (`blocker`,
+  `major`, `minor` read as P1, P2, P3); a bare string entry blocks as a legacy
+  P1. Non-P1 entries are bound into the receipt record;
+- every review has verdict `clear` (no unresolved P1 on its surface), a nonempty `report` file, the exact
   lenses `spec-alignment`, `strategic-maintainability` and `test-adequacy`, and
   `standards` naming exactly the required standards, each with `applied: true`
   (a Boolean) and its current lowercase SHA-256. Both Buk standards are always
