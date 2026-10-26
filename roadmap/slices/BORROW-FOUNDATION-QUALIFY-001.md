@@ -18,6 +18,10 @@ G1-G16 at S10. Nothing here is satisfied by a summary another sprint wrote (T5.6
 
 ## Task cards
 
+### Q-0: census triage at S1 (before CONTRACT)
+Owner: architect. Triage the census unassigned rows to member owners (the 425) so every later card inherits
+named rows, not a pile; Q-2 at S10 only verifies closure. **Size** M. **Review** A.
+
 ### Q-1: the exit gates on the dated tree
 | Field | Value |
 | --- | --- |
@@ -25,7 +29,7 @@ G1-G16 at S10. Nothing here is satisfied by a summary another sprint wrote (T5.6
 | Depends on | S7 landed (Q-1 executes T, sprint §6) |
 | Size | L |
 | Review tier / surface | C / qualification evidence |
-| Files and functions | `roadmap/assessments/borrow-qualify-001/README.md` (every gate row: artefact, result, state), `roadmap/assessments/borrow-foundation-001/README.md` (the integration record), the pre-check scripts of the integration record |
+| Files and functions | `roadmap/assessments/borrow-qualify-001/README.md` (every gate row: artefact, result, state), `roadmap/assessments/borrow-foundation-001/README.md` (the integration record), the pre-check scripts of the integration record; at T also `status/language-capabilities.json` (the `lang.borrow-*` rows scoped to exactly the supported-scope statement, D-05) and `roadmap/stdlib-rewrite-plan.md` §4 (the T entry gate recorded in the plan itself; Q-3 at S10 then only verifies the readiness rows) |
 
 **Invariant.** Every gate row names the artefact executed on the dated tree (commit, tree identity, compiler
 digest) and its counted result; an open gate stays open with its reason; no gate is closed by design coherence.

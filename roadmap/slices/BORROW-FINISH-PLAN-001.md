@@ -25,7 +25,7 @@ harness from its first card.
 - The draft checker contract [compiler/borrow-contract.md](../../compiler/borrow-contract.md): fact vocabulary,
   body judgments, transfer rules per operation class, summary semantics, the soundness statement, the operation
   and type-property catalogs and the semantics-change checklist.
-- The sprint [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md) with its ten member specs and their 78 task
+- The sprint [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md) with its ten member specs and their 87 task
   cards in one total serial order (§4), the replication gate L-0, the staged landing of BORROW-CLOSEOUT-002,
   exit gates G1-G16 with qualification T (§6), agentic-unit costs (§10) and recorded owner decisions (§12).
 - The decision rows, the imported CO-R rulings, the roadmap, lane-table and `CONTEXT.md` pointers.
@@ -40,10 +40,11 @@ harness from its first card.
     limit a borrow-matrix shard needs; filtered runs keep the tight one); documented suite times corrected to
     the measured 37-38 compute-minutes (`CLAUDE.md`, `CONTEXT.md`, `development/orchestration.md`); the
     `-Affected` refusal lists at most 20 wide paths plus a count.
-  - **Census de-anchoring:** census schema v2 — `sourceFiles` carry path+status, not content hashes;
-    historical present-pins drop per-file hashes; test-method cases are checked by method-name presence
-    (strictly stronger than a whole-file hash). Case input hashes and evidence-anchor hashes stay: they bind
-    executed evidence and are not bookkeeping.
+  - **Census de-anchoring:** census schema v2 — `sourceFiles` carry path+status, not content hashes, and
+    absent historical pins drop per-file hashes. Present pins and test-method cases stay content-bound:
+    review showed no presence derivation identifies a test-method case's pinned input the way its file
+    hash does, and the present pin packages are named by no `cases[]` entry. Case input hashes and
+    evidence-anchor hashes stay: they bind executed evidence and are not bookkeeping.
   - **Work-count pins become ceilings:** `ContractScheduleTests` exact work charges become one coarse ceiling
     beside the relative properties that already exist there.
   - **`goldens` command:** recapture outside S3 (the S3 test step never mutates the candidate), changed

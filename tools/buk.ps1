@@ -975,10 +975,20 @@ function Invoke-Tests([string] $TestFilter, [switch] $FullSuite, [string] $Evide
     New-Item -ItemType Directory -Path $directory | Out-Null
     $arguments = @('test', (Get-Workspace), '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $directory, '--blame-hang-timeout', (Get-TestHangTimeout -FullSuite:$FullSuite), '--blame-hang-dump-type', 'none') + @(if ($TestFilter) { '--filter', $TestFilter })
     $priorCompiler = $env:BUK_COMPILER_PATH
+    # A gated test run never captures: ambient capture variables from the
+    # writer's shell would rewrite goldens inside the run (evidence would
+    # still refuse on identity drift, but as a confusing failure with
+    # dirtied fixtures). Only Invoke-GoldensRecapture sets them.
+    $captureVariables = @('BUK_PERF_PARITY_CAPTURE', 'BUK_EXPLAIN_GOLDEN', 'BUK_PARITY_RENDER', 'BUK_PARITY_RECAPTURE')
+    $priorCapture = @{}; foreach ($name in $captureVariables) { $priorCapture[$name] = [Environment]::GetEnvironmentVariable($name) }
     try {
         $env:BUK_COMPILER_PATH = $compiler
+        foreach ($name in $captureVariables) { Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue }
         $exitCode = Invoke-Dotnet $arguments 'tests'
-    } finally { $env:BUK_COMPILER_PATH = $priorCompiler }
+    } finally {
+        $env:BUK_COMPILER_PATH = $priorCompiler
+        foreach ($name in $captureVariables) { [Environment]::SetEnvironmentVariable($name, $priorCapture[$name]) }
+    }
     Assert-TestRunIdentity $before
     if ($exitCode -ne 0) { throw 'dotnet test failed' }
     $result = Read-TestEvidence @(Get-ChildItem -LiteralPath $directory -Filter '*.trx' -File -Recurse | ForEach-Object FullName) $TestFilter (Get-TestAssemblyPath)
@@ -1249,12 +1259,14 @@ function Invoke-AffectedTests([switch] $AllowFullSuite) {
 # writer accepts by reviewing the git diff and committing. A path outside the
 # known golden directories classifies manual (fail-safe). The semantic
 # classifier is sprint card H-1.
-$script:ManualGoldenFiles = @('t1-11.json', 't1-7.json', 't4-6.json', 't2-1.json', 't3-13.json')
+# Apply-candidates are an allowlist: a new perf-parity golden is manual until
+# its class is decided here (Test-GoldensClassification pins the default).
+$script:ApplyCandidateGoldenFiles = @('t1-4.json', 't1-5.json', 't1-6.json', 't3-2.json', 't3-3.json', 't3-7.json', 't3-fp1.json', 't4-11a.json', 't4-11d.json', 't4-2.json', 't4-4.json', 't4-5.json', 'borrow-baseline-live.json')
 function Get-GoldenFileClass([string] $Path) {
     $name = [IO.Path]::GetFileName($Path)
     if ($Path -cmatch '^tests/fixtures/perf-parity/[^/]+\.json$') {
-        if ($name -cin $script:ManualGoldenFiles) { return 'manual-codegen-abi' }
-        return 'apply-candidate'
+        if ($name -cin $script:ApplyCandidateGoldenFiles) { return 'apply-candidate' }
+        return 'manual-codegen-abi'
     }
     if ($Path -cmatch '^tests/fixtures/explain-borrow/[^/]+\.json$') { return 'manual-codegen-abi' }
     if ($Path -cmatch '^tests/fixtures/explain-borrow/[^/]+\.txt$') { return 'apply-candidate' }
@@ -1273,14 +1285,21 @@ function Invoke-GoldensRecapture {
     } finally {
         $env:BUK_COMPILER_PATH = $priorCompiler; $env:BUK_PERF_PARITY_CAPTURE = $priorParity; $env:BUK_EXPLAIN_GOLDEN = $priorExplain
     }
-    if ($exitCode -ne 0) { throw 'golden recapture run failed' }
     $status = @(Invoke-HarnessGit @('status', '--porcelain', '--', 'tests/fixtures/perf-parity', 'tests/fixtures/explain-borrow') | Where-Object { $_ })
-    if ($status.Count -eq 0) { Write-Host 'GOLDENS unchanged (every capture agreed with the committed goldens)'; return }
+    # Classify before any failure throw: a failed run may have rewritten some
+    # goldens, and they must be announced, not left silent in the tree. The
+    # run uses the full-suite hang limit deliberately: a recapture executes
+    # matrix shards a filtered gate run never selects (the 35-minute sample).
+    if ($status.Count -eq 0) {
+        if ($exitCode -ne 0) { throw 'golden recapture run failed (no golden was rewritten)' }
+        Write-Host 'GOLDENS unchanged (every capture agreed with the committed goldens)'; return
+    }
     foreach ($line in $status) {
         $path = $line.Substring(3).Trim()
         Write-Host "GOLDEN $(Get-GoldenFileClass $path) $path"
     }
     Write-Host 'GOLDENS recaptured: review `git diff -- tests/fixtures` and commit the accepted rows; manual-codegen-abi rows need an LLVM/objdiff review, never a blind accept.'
+    if ($exitCode -ne 0) { throw 'golden recapture run failed after rewriting the goldens above; review or restore them' }
 }
 
 function Test-GoldensClassification {
@@ -1289,7 +1308,7 @@ function Test-GoldensClassification {
         'tests/fixtures/perf-parity/t2-1.json' = 'manual-codegen-abi'
         'tests/fixtures/perf-parity/t3-7.json' = 'apply-candidate'
         'tests/fixtures/perf-parity/t4-2.json' = 'apply-candidate'
-        'tests/fixtures/perf-parity/new-file.json' = 'apply-candidate'
+        'tests/fixtures/perf-parity/new-file.json' = 'manual-codegen-abi'
         'tests/fixtures/explain-borrow/case.json' = 'manual-codegen-abi'
         'tests/fixtures/explain-borrow/case.txt' = 'apply-candidate'
         'tests/fixtures/other/thing.json' = 'manual-codegen-abi'

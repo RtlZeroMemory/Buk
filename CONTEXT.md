@@ -55,10 +55,10 @@
 > [dated record](roadmap/assessments/borrow-qualify-001/README.md) (all exit gates open; no qualification claimed)
 > holds the gates' executed results and the named limits. **Next work: [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md)**, landing as Stage 0 of
 > [BORROW-FOUNDATION-001](roadmap/slices/BORROW-FOUNDATION-001.md) (the October 2026 [borrow audit](roadmap/assessments/borrow-audit-2026-10/README.md):
-> every one of the sprint's 22 accepted-wrong-code defects is on main today; decision FOUNDATION-1 proposed), the close-out
-> sprint for every carried residual; then the Std rewrite, following the cemented [Std rewrite plan](roadmap/stdlib-rewrite-plan.md),
-> starting with [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md); today's `lib/` Std is replaced by it
-> (decision CLOSEOUT-NEXT2). The [roadmap](roadmap/roadmap.md) owns the full order.
+> every one of the sprint's 22 accepted-wrong-code defects is on main today, subject to LANDING L-0 replication; FOUNDATION-1/8/9 owner-decided 2026-10-26, serial execution), the close-out
+> sprint for every carried residual; the full Std rewrite follows the cemented [Std rewrite plan](roadmap/stdlib-rewrite-plan.md):
+> [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md) (documents) is serialized after Stage 0 and Std code starts
+> at qualification T; today's `lib/` Std is replaced by it (FOUNDATION-8 as amended, superseding CLOSEOUT-NEXT2). The [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.

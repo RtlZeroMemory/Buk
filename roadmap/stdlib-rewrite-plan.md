@@ -10,10 +10,8 @@ folded in the findings of five independent verifier agents (spec alignment and
 facts; an adversarial review; algorithms and OS APIs; compiler feasibility; API
 design); v3 added SR35–SR39.
 
-**Start condition (owner, 15 October 2026, FN1; 22 October 2026, CLOSEOUT-NEXT2).**
-No slice of this plan, sprint or readiness, starts before
-[BORROW-QUALIFY-001](slices/BORROW-QUALIFY-001.md) and then
-[BORROW-CLOSEOUT-002](slices/BORROW-CLOSEOUT-002.md) have landed on origin/main. §4 lists the readiness rows each sprint needs and the
+**Start condition (owner, 15 October 2026, FN1; 22 October 2026, CLOSEOUT-NEXT2; FOUNDATION-8 as amended, owner-decided 2026-10-26).**
+No code slice of this plan starts before [BORROW-FOUNDATION-001](slices/BORROW-FOUNDATION-001.md)'s qualification T (its §6: no known wrong-code/ICE, gates G10-G14, generator green, Shadow MIR090 zero untriaged, authentic S3, supported-scope statement). The documents slice E0b is serialized after that sprint's Stage 0. §4 lists the readiness rows each sprint needs and the
 borrow-programme sprint each one depends on.
 
 Design changes are the decisions
@@ -22,7 +20,7 @@ Cementing fixed this plan as the programme's schedule. The owner then approved
 the whole plan on 15 October 2026 ("I approve all std plans"; coordinator
 ruling BP-R76, recorded by
 [STD-REWRITE-RATIFY-001](slices/STD-REWRITE-RATIFY-001.md)), so SR1–SR39 are
-ratified and the rewrite starts straight after E0 (§4). The existing owners
+ratified; the rewrite's code starts at qualification T (§4, FOUNDATION-8 as amended). The existing owners
 keep their meaning until an entry's implementing slice lands. A sprint's M1
 does not start until every SR entry it implements is ratified; that gate is
 met for SR1–SR39. A later amendment of an SR entry still needs ratification
@@ -298,14 +296,10 @@ approved by the owner (2026-10-15); deviating needs a recorded decision.
 
 ## 4. Entry gate and the readiness phase
 
-**Program entry** (hard). E0 comes before any slice of this plan. E0b is the
-plan's first slice and lands before any readiness row or sprint. E1–E6 come
-before STD-CORE-001.
+**Program entry** (hard). E0 (as completed by BORROW-FOUNDATION-001 through qualification T) comes before any code slice of this plan. E0b is the plan's first slice: documents only, serialized after Stage 0, before any readiness row or sprint. E1–E6 come before STD-CORE-001.
 
 **Ratification** (owner, 15 October 2026; ruling BP-R76). SR1–SR39 are
-ratified, so no sprint waits on a ratification of them: the rewrite starts
-straight up once E0 has landed, with E0b (STD-REWRITE-OWNERS-001) and then
-R0 of the schedule. A later amendment of an SR entry is ratified before the M1
+ratified, so no sprint waits on a ratification of them: once qualification T lands the rewrite starts straight up with R0 of the schedule (E0b, STD-REWRITE-OWNERS-001, is already landed by then). A later amendment of an SR entry is ratified before the M1
 of the sprint that implements it. Every design gate that names a recommended
 default has that default approved by the owner (2026-10-15); deviating needs a
 recorded decision. The stub gates with no default (DEFAULT-PARAM-001,
@@ -315,7 +309,7 @@ by their readiness slices under the coordinator's delegation.
 | ID | Item | Gives the rewrite | State (15 October 2026; E0 and E0b 23 October) |
 | --- | --- | --- | --- |
 | E0 | [BORROW-QUALIFY-001](slices/BORROW-QUALIFY-001.md), the last sprint of the [Final Borrow Checker plan](borrow-final-plan.md) | the qualified checker; its assessment states which borrow facilities the rewrite relies on are qualified (place lending, views as places, owner indexing, generic iterator item relations) | code landed at `819d2461c` (PR #85) with every exit gate of its [dated record](assessments/borrow-qualify-001/README.md) open; no qualification claimed; the start condition also waits for [BORROW-CLOSEOUT-002](slices/BORROW-CLOSEOUT-002.md) (CLOSEOUT-NEXT2) |
-| E0b | [STD-REWRITE-OWNERS-001](slices/STD-REWRITE-OWNERS-001.md), the first slice of this plan, right after E0 and BORROW-CLOSEOUT-002 (CLOSEOUT-NEXT2) | the ratified SR text (SR1–SR39, owner, 15 October 2026) applied to the design owners (`std/`, `language/`); the review policy's sprint rules; the async spec edits of §6; the design ledgers; the Buk Stdlib skills; the [staged source profile](std-rewrite-source-profile.md) moved into the Std code standards | queued (stub) |
+| E0b | [STD-REWRITE-OWNERS-001](slices/STD-REWRITE-OWNERS-001.md), the first slice of this plan (documents; serialized after BORROW-FOUNDATION-001's Stage 0, FOUNDATION-8 as amended) | the ratified SR text (SR1–SR39, owner, 15 October 2026) applied to the design owners (`std/`, `language/`); the review policy's sprint rules; the async spec edits of §6; the design ledgers; the Buk Stdlib skills; the [staged source profile](std-rewrite-source-profile.md) moved into the Std code standards | queued (stub) |
 | E1 | [MEMORY-SAFETY-003](slices/MEMORY-SAFETY-003.md) (including [VIEW-WRITE-001](slices/VIEW-WRITE-001.md)) and [EDGE-RECLAIM-001](slices/EDGE-RECLAIM-001.md) | span element writes; struct-held storage owners admitted (the SEM151 part) | landed (PR66; EDGE-RECLAIM-001's SEM151 part in PR69); BORROW-BASELINE-001 T1.9 records MEMORY-SAFETY-003's receipt truth |
 | E2 | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) as expanded by the owner and Astra (it folds in [TRY-MARKER-001](slices/TRY-MARKER-001.md) and the Era 1 syntax ergonomics) | the final source idiom (below) | landed in ERA1 except three items, which are now readiness rows (below) |
 | E3 | [TEXT-CONST-001](slices/TEXT-CONST-001.md) with [PRELUDE-RESULT-001](slices/PRELUDE-RESULT-001.md) | text constants; Result in the prelude | landed (PR67) |

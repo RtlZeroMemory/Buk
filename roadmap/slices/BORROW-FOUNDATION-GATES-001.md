@@ -55,9 +55,13 @@ Owner: writer (with each owner member for its file). The 64 open arms in `Borrow
 located diagnostic, or a `typeGuarded`/`narrowed` closed arm with its proof in the reason; `undescribedIndependent`
 is P-2's; the two Stage-0 ratchets are closed. The 150/60-line gate extends to `MirRelationInference`,
 `MirFlowVerification`, `MirFacts`, `MirSummaryScheduler`, `MirContracts` and `MirCallContracts` (today 126 oversized
-paths allowlisted), with A-4's floor. **Acceptance.** Allowlist open count for the core producers = 0 on the S7
+paths allowlisted), with A-4's floor. Serial assignment (one file group per landing, in order): `BorrowIssue`
+arms with V-2, `MirRelationInference` arms with V-3, `BorrowForwarding`/`BorrowAccesses` arms with P-3,
+`MirSummaryScheduler` arms with P-1, the remaining `Borrow*`/`MirBorrow` arms as A-2's own closing landing at
+S7; the A-4 floor records the open count at each checkpoint so no step ends above it. **Acceptance.**
+Allowlist open count for the core producers = 0 on the S7
 head; every closure is a pure behavior-preserving change (zero moved verdicts, E-A per file) or a documented
-fail-closed tightening with a pin. **Size** L (spread over S2-S7, closed in S7). **Review** C per file owner.
+fail-closed tightening with a pin. **Size** L (spread over S2-S7 as assigned above, closed in S7). **Review** C per file owner.
 
 ### A-3: `inferFrom` decomposed
 Owner: writer (after V-3 and P-1/P-6 land, to avoid double moves). `MirRelationInference.inferFrom` (2,398 lines on

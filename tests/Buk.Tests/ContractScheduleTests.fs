@@ -3,8 +3,8 @@
 // T4.11(a)): a pass re-infers only the members whose recorded reads changed.
 // What it does:
 // Checks that a non-recursive member is inferred once (its production charges exactly one
-// pass's work), that a recursive component reaches the same contracts and states with the
-// charges pinned at the new schedule, and that the pass budget at which a component first
+// pass's work), that a recursive component reaches the same contracts and states with its
+// charges under the recorded schedule's ceiling, and that the pass budget at which a component first
 // reaches its fixed point is the parent's (a pass with nothing to infer still counts), so
 // exhaustion and ceilings are unchanged.
 // Why and how:

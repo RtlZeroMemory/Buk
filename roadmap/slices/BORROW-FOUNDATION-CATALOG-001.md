@@ -1,4 +1,4 @@
-# BORROW-FOUNDATION-CATALOG-001: one operation catalog and one type-property catalog (serial S2 subset, S3/S7 full)
+# BORROW-FOUNDATION-CATALOG-001: one operation catalog and one type-property catalog (serial S2 subset, S3 deletions, S6 completion)
 
 | Field | Value |
 | --- | --- |
@@ -38,8 +38,8 @@ enumerates operator constructors or type kinds for a borrow or ownership fact.
 lists and V-1's rules read, named exhaustively in the card's design note — has one record with every column of
 the contract §5 filled; a *new* operation in that subset without a record fails `check`; a subset record with
 an empty cell fails the catalog test. Operations outside the subset carry `undecided` under a counted budget
-(the count is a gate floor, lowered per card; the full 136-row exhaustive catalog is the S7 exit, G11 — the
-subset never claims it early). The iterator `Next` row is in the subset and names the CONTRACT-6 trust
+(the count is a gate floor, lowered per checkpoint under GATES A-4; the full 136-row exhaustive catalog is
+K-7's exit in S6, G11 — the subset never claims it early). The iterator `Next` row is in the subset and names the CONTRACT-6 trust
 (compiler-owned partition, alarm) explicitly.
 
 **Design.** Add the columns `kind`, `preserves_place` (origin transparency: today's `PreservesPlace` plus the
@@ -111,8 +111,8 @@ gap: a fix with a regression that failed before) and a probe.
 versus place-preserving loans and `operand_is_storage_owner` (-11, +3); (3) `derivedMode` versus shared
 place-preserving loans (-4, +1); (4) `elementStorageCore` versus loan-creating operations (-22, +4 pointer
 wrappers); (5) `mutablePlace` (-4, +1); (6) the four partition name lists versus `ExclusivePartitionUse` and
-`result_views`; (7) the `payloadObservation`/recovery payload-read triple; (8) `valueViews` override arms (if
-sub-task 8 is owned by V-2 in S4; K-3 lands sub-tasks 1-7 and 9); (9) `compilerKnownLoanSource`'s narrowing (a span element token borrows the
+`result_views`; (7) the `payloadObservation`/recovery payload-read triple; (8) `valueViews` override arms —
+not a K-3 landing: owned by V-2 in S4 (the K-3.x tokens are 1-7 and 9, eight landings); (9) `compilerKnownLoanSource`'s narrowing (a span element token borrows the
 whole span: a precision decision, pinned). Each sub-task: regenerate the set difference with `probes/W7/w7gen.py`
 (copied into `tests/` tooling or re-implemented as a test), write one probe per differing operation (an element
 whose backing is a parameter's scoped region reaches the recovery or inference list without the store-side rule
@@ -149,8 +149,16 @@ Owner: writer. `src/Buk.Semantics/Hir/HirTokenReach.fs` (`step` :64-123: `binary
 with an agreement test), so the three `ownerStep` triplets collapse to one reading. K-6 is the HIR mapping
 only; VERIFIERS X-1 (next in the serial order) deletes the disposition copies. **Size** M. **Review** C.
 
+### K-7: catalog completion (the undecided budget to zero)
+Owner: writer. Depends on K-6. Decide every operation K-1 left outside the subset: fill every column of the
+contract §5 from the owner documents (an undecidable column is a QUESTION to CONTRACT, never a guess), drive
+the `undecided` count to exactly zero, and remove the budget mechanism itself. **Acceptance.**
+`OperationCatalogTests`: every union case has a record (reflection-generated), no cell is `Unknown` or
+`undecided`; the seed table's 136 rows agree column by column; zero moved verdicts (readers unchanged).
+**Evidence.** E-A + matrix sample. **Size** M. **Review** C.
+
 ## Done when
 
-G11 holds on the S7 head: every operator case has every column, no operator-name arm outside the
+G11 holds on the S6 head (K-7 landed): every operator case has every column, no operator-name arm outside the
 catalog (gate at zero for the K-3 files, ratchet for the rest), the eight lists deleted, the type-property
 agreement test covers §6; zero moved verdicts outside the decided differences.

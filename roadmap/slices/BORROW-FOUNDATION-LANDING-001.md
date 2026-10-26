@@ -6,7 +6,7 @@
 | Minimum review tier | C (three surfaces at the final review) |
 | Depends on | the branches as recorded on 25 October 2026: integration `c02c84907` (`slice/borrow-closeout-002-integration-001`), C1 `11692067a`, C3 `191cbf712`, C4b `693184606`, C11 `56d0e9862` (branch `c11-002`), C12 `53972e580`, C78 `23701a3e0`, C5 `50869e1fa` (branch `c5-fix-001`; its code `212faaeec` is already merged, integration row 18, so no card merges it) |
 | Decisions | FOUNDATION-1; the CLOSEOUT-002 rulings imported into the decision log by BORROW-FINISH-PLAN-001 stay binding where they concern this branch |
-| Status | serial step S0 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md) §4 (FOUNDATION-9); one writer-run per card, highest-effort reviewers trailing by one card; L-0 replication gates every later card |
+| Status | serial step S0 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md) §4 (FOUNDATION-9): cards execute serially on the Stage-0 integration branch to the one landing at L-13/L-14 (intermediate states are not landable on main); one writer-run per card, highest-effort reviewers trailing by one card; L-0 replication gates every later card |
 
 Parent: [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md) §2. Record: the integration's
 `roadmap/assessments/borrow-closeout-002/README.md` (merge rows continue from row 30).
@@ -203,7 +203,9 @@ Owner: writer. No census row exists for #16-#22 (keys proposed in C1's matrix
 `disjoint-token-element-write-escapes`, `token-write-call-inference-flow`, `element-roots-single-store`,
 `element-roots-aggregate-token-parts`, `element-roots-call-result-relations`). Add them by script
 (`merge-census.py`) with the pins as case references and the twins as unsafe twins; close by executed anchors
-after L-1. Run the ledger in both modes after every census step (102/102 plus the new rows). **Size** S.
+after L-1. The per-merge census step belongs to each merge card that precedes this token (L-5..L-9 run it as
+part of their own evidence, as their cards' records already say); this closing token adds the #16-#22 rows
+and verifies no merge skipped its step. Run the ledger in both modes after every census step (102/102 plus the new rows). **Size** S.
 
 ### L-11: the landing checklist
 Owner: writer. (a) The single BP-R150 golden re-capture: 466 parent goldens + the wave-8 46, run through

@@ -1,8 +1,9 @@
 # Borrow baseline census contract
 
 `census.json` is the sole checked ledger. Schema `buk.borrow-baseline-census.v2`
-(v2: `sourceFiles` are path+status and historical pins carry no per-file hashes;
-case input hashes and evidence-anchor hashes are unchanged)
+(v2: `sourceFiles` are path+status and absent historical pins carry no per-file
+hashes; present pins, case input/source hashes and evidence-anchor hashes are
+unchanged)
 retains one `rows[]` entry per documentary/source obligation, even when several
 entries reference the same `cases[]` input. Repository IDs use forward slashes
 and ordinal spelling. The preparation's 445 provenance records remain verbatim
@@ -43,10 +44,12 @@ Canonical cases have `id`, `kind`, `path`, `variant`, `inputSha256`, `sourceSha2
 `header` and `reproductionCommand`. The existing matrix discovery/header/hash
 owner projects matrix and standalone probe cases; `Corpus.parse/headerFile`
 owns corpus oracles. A test-method case instead names an exact existing method
-(the validator checks the named method is present in its file; it keeps
-`inputSha256` and has no `sourceSha256`). `historicalPins` preserve unavailable
-private paths separately from reconstructed successor cases (path+present only:
-no `sourceSha256`, no `packageFiles`). `sourceFiles` entries are `{path, status}`.
+and source hash (content-bound: `inputSha256` equals `sourceSha256` over its
+file). `historicalPins` preserve unavailable private paths separately from
+reconstructed successor cases: a present pin is content-bound
+(`sourceSha256`, plus `packageFiles` for a package); an absent pin is
+path+present only. `sourceFiles` entries are `{path, status}` with status
+`tracked`.
 Neither a pin nor a source assertion is executed evidence.
 
 Consumers (ORACLE/SOLVER/INT) supply a row's `observations[]` entry:
@@ -203,8 +206,9 @@ counts the reported obligation, while `observations[]` remains empty until INT
 integrates the authentic case/anchor files. This retains the finding without
 inventing a standalone case hash or claiming execution in the census worktree.
 
-The ledger tests re-derive documentary keys, live marks, stub membership, pin
-hashes and headers. They reject missing/duplicate records, stale inputs/oracles,
+The ledger tests re-derive documentary keys (for the re-parsed sources), live
+marks, stub membership, case input/source hashes, present-pin hashes and
+headers. They reject missing/duplicate records, stale inputs/oracles,
 unreviewed shrinkage and invalid partitions. Tests of injected mutations cover
 the negative and boundary matrix. Final baseline adjudication, reviews and S3
 remain with post-performance integration.

@@ -309,7 +309,7 @@ the affected specs together.
 | BORROW-PRECISION-001 | BORROW-WITNESS-001; FN3 stage 2 for its joins member; the three BORROW-BASELINE-001 T1.10 owner rows for its OWNERSHIP members (unratified members are ejected, OR5) |
 | BORROW-QUALIFY-001 | BORROW-PRECISION-001 |
 | FUZZ-001 (lane H) | BORROW-CORE-001 (the `fuzz` command and the borrow targets, T2.14) |
-| The Std rewrite ([plan](stdlib-rewrite-plan.md), cemented by STD-REWRITE-PLAN-001; first slice STD-REWRITE-OWNERS-001) | BORROW-CLOSEOUT-002 (owner order of 22 October 2026, CLOSEOUT-NEXT2; BORROW-QUALIFY-001 landed, FN1) |
+| The Std rewrite ([plan](stdlib-rewrite-plan.md), cemented by STD-REWRITE-PLAN-001; first slice STD-REWRITE-OWNERS-001, documents serialized after Stage 0) | BORROW-FOUNDATION-001 qualification T (FOUNDATION-8 as amended, owner-decided 2026-10-26, superseding CLOSEOUT-NEXT2; BORROW-QUALIFY-001 landed, FN1) |
 | BINDER-SPLIT-001 | no L1/L2 slice in flight |
 | LINUX-LANE-001 | FACTS-MODULES-001 (landed; lane L1; `facts check` on multi-module packages); its container-grant derivation moved to ASYNC-PROTOCOL-001 M1 (AT8) |
 | DOC-LINT-001 | FORMAT-001 |

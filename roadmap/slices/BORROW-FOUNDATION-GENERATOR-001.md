@@ -25,6 +25,12 @@ the correct value under an understated contract is `wrong-contract`, never `ok`.
 
 ## Task cards
 
+### G-0: the generator design note (before G-1)
+Owner: architect. The design note G-1 names ("Design note first (G-0)": the escape lattice, the header model
+and the stack-oracle disposition for stack cases) is written and ruled before any generator code. Cards
+G-5a/G-5b below are two landings of one card family (split at the X-2 dependency, sprint §4).
+**Size** S. **Review** C.
+
 ### G-1: the `escape` family
 | Field | Value |
 | --- | --- |

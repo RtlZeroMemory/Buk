@@ -5,7 +5,7 @@
 | Lane | C |
 | Minimum review tier | C (borrow semantics, verifiers, projection) |
 | Depends on | the audit record [borrow-audit-2026-10](../assessments/borrow-audit-2026-10/README.md) and the draft [borrow contract](../../compiler/borrow-contract.md) (landed by BORROW-FINISH-PLAN-001); Stage 0 depends on the BORROW-CLOSEOUT-002 branches as they stood on 25 October 2026 (integration `c02c84907`, C1 `11692067a`, C3 `191cbf712`, C4b `693184606`, C11 `56d0e9862`, C12 `53972e580`, C78 `23701a3e0`) |
-| Decisions | FOUNDATION-1..FOUNDATION-9 and CONTRACT-1..CONTRACT-6 ([decision log](../../development/decision-log.md)); FOUNDATION-1 (staged path, unification first in Stage 1), FOUNDATION-8 as amended (Std code at qualification T, §6) and FOUNDATION-9 (serial execution) decided by the owner 2026-10-26; CONTRACT-4/CONTRACT-6 fail-closed defaults owner-directed 2026-10-26, ratification recorded at merge; no row in this sprint auto-ratifies |
+| Decisions | FOUNDATION-1..FOUNDATION-9 and CONTRACT-1..CONTRACT-6 ([decision log](../../development/decision-log.md)); FOUNDATION-1 (staged path, unification first in Stage 1), FOUNDATION-8 as amended (Std code at qualification T, §6) and FOUNDATION-9 (serial execution) decided by the owner 2026-10-26; CONTRACT-4/CONTRACT-6 fail-closed defaults owner-directed 2026-10-26 and in force without ratification; no row in this sprint auto-ratifies |
 | Status | specified 2026-10-25 by the borrow audit; amended 2026-10-26 (Muse re-verification of PR #86: serial execution, harness strictness fixes landed with the plan, Std gate split, replication gate L-0); execution is serial under one coordinator (§4); the full Std rewrite starts at qualification T (§6), not at G15 |
 
 Members (one spec each, with task cards one writer-run executes without design work):
@@ -53,7 +53,7 @@ does not reproduce corrects the audit record and the 22-count first. Cost: 1 wri
 | --- | --- | --- | --- |
 | LANDING | L-0 replication, then the Stage-0 landing: C1 re-merge, MIR057 and bounded-template interactions, C3/C4b/C11 merges, C12 as a Shadow station, CONTRACT-4 conformance refusal, the landing checklist, pre-check, final review, S3, land; carry records | S0 | C |
 | CONTRACT | `compiler/borrow-contract.md` cemented; `language/` paragraphs; decision rows; the semantics-change checklist in the agent workflow; the reviewer surface | S1 | C (docs) |
-| CATALOG | S2 subset: every operation yielding a MutView/token/element-view gets a row, a new op without one fails `check`; S7 full: one operation record with every column, type-property agreement tests, the eight hand lists deleted with set-difference evidence, the operator-name gate rule | S2, S7 | C |
+| CATALOG | S2 subset: every operation yielding a MutView/token/element-view gets a row, a new op without one fails `check`; S3: the eight hand lists deleted one landing each; S6 K-7 completion: every remaining operation decided, the undecided budget at zero; type-property agreement tests, the operator-name gate rule | S2, S3, S6 | C |
 | GENERATOR | the `escape`, forwarding-chain and callable-contract families with contract-derived verdicts and the `wrong-contract` judge; value twins; S3 sample; seeded-defect runner; the pins of every audit witness | S3 | A/C |
 | VIEWED-STORAGE | `BorrowViewedStorage.fs` before inference, read by inference, loans, exports, diagnostics and MIR090; the BorrowIssue split; `BorrowPlaces` the only place walk; PROVENANCE P-1 (callee-first access, soundness) lands inside this step | S4 | C |
 | PROVENANCE | one caller default; one predicate per type-carry meaning; one closure-environment walk; one element-backing owner (P-1 is in S4) | S5 | C |
@@ -65,10 +65,14 @@ does not reproduce corrects the audit record and the 22-count first. Cost: 1 wri
 
 ## 4. Serial execution (FOUNDATION-9, owner-decided 2026-10-26)
 
-One writer. One card at a time. Each card lands on `origin/main` through the ordinary slice flow
-(`slice-start`, `check`, one review, `validate`, `land -Rebase`) before the next card starts. No integration
-branch, no waves, no wave runs, no end-of-wave re-pins. This sprint is a scoped exemption from OR1's
-integration-branch default; OR1 is unchanged for independent work (the Std rewrite's packages, §6).
+One writer. One card at a time. No waves, no wave runs, no end-of-wave re-pins. Landing target per step:
+Stage 0 (S0) executes its cards serially on the Stage-0 integration branch — its intermediate states are
+deliberately not landable on main (L-0 pins reproducing wrong-code before fixes exist; L-1 leaves the MIR057
+internal error for L-3) — and lands once, reviewed, at L-13/L-14. From E0b (S1) onward every card lands on
+`origin/main` through the ordinary slice flow (`slice-start`, `check`, one review, `validate`,
+`land -Rebase`) before the next card starts; no card from S1 on may carry a known-red acceptance state onto
+main. This sprint is a scoped exemption from OR1's integration-branch default; OR1 is unchanged for
+independent work (the Std rewrite's packages, §6).
 
 Why serial, from CLOSEOUT-002's measured record (W6): the integration writer alone took 19.5% of writer time;
 13 of 30 merge rows conflicted; five interaction defects arrived through clean auto-merges; the critical path
@@ -98,13 +102,15 @@ VIEWED-STORAGE cards own `BorrowViewedStorage.fs` (new), `BorrowIssue.fs`, `MirR
 `TakeRetention.fs`, `MirCallContracts.fs`, X-1 after P-1) and the mode documents. `BorrowExports.fs` belongs
 to PROVENANCE/VERIFIERS cards only (V-2 has no `viewedPlace` readers there).
 
-Total serial order (74 cards; `◆` = checkpoint: `test -Affected` + A-4 floor + goldens re-captured via
+Total serial order (87 sprint cards plus E0b, an existing docs slice; `◆` = checkpoint: `test -Affected` + A-4 floor + goldens re-captured via
 `buk.ps1 goldens`, never deferred — the audit's second-ranked bottleneck):
 
 `H-1 → H-2 → H-3 ◆ → L-0 → L-1 → L-2 → L-3 → L-4 → L-4b → L-5 → L-6 → L-7 → L-8 → L-9 → L-10(close) → L-11 →
-L-12 → L-13 → L-14 ◆S0 → E0b (STD-REWRITE-OWNERS-001, docs) → Q-0 → C-1 → C-2 → C-3 → C-4 → C-5 ◆S1 → K-1(subset) → K-2 → A-1 → K-4 ◆S2 → G-0 →
-G-1 → G-2 → G-6 → G-3 → K-3(1-7,9) → K-5 ◆S3 → V-1 → V-2 → V-3 → V-4 → V-5 → P-1 ◆S4 → P-2 → P-3 → P-4 → P-5 → P-6 → P-7 ◆S5 →
-G-5a → X-4 → X-2 → G-5b → G-4 → K-6 → X-1 → X-6 → X-3 → X-5 ◆S6 → A-3 → A-5 → A-2(close) ◆S7 →
+L-12 → L-13 → L-14 ◆S0 (Stage-0 cards serial on the integration branch; L-14 is the one landing) →
+E0b (STD-REWRITE-OWNERS-001, docs; an existing slice, not a sprint card) → Q-0 → C-1 → C-2 → C-3 → C-4 → C-5 ◆S1 → K-1(subset) → K-2 → A-1 → K-4 ◆S2 → G-0 →
+G-1 → G-2 → G-6 → G-3 → G-4 → K-3.1 → K-3.2 → K-3.3 → K-3.4 → K-3.5 → K-3.6 → K-3.7 → K-3.9 → K-5 ◆S3 (K-3's
+eight list deletions, one landing each; sub-task 8 is V-2) → V-1 → V-2 → V-3 → V-4 → V-5 → P-1 ◆S4 → P-2 → P-3 → P-4 → P-5 → P-6 → P-7 ◆S5 →
+G-5a → X-4 → X-2 → G-5b → K-6 → K-7 → X-1 → X-6 → X-3 → X-5 ◆S6 → A-3 → A-5 → A-2(close) ◆S7 →
 Q-1(T) ◆S8=T: full Std rewrite starts → R-1 → R-2 → R-3 → R-4 → R-5 → R-6 → R-7 → R-8a → R-8b → R-8c → R-9
 (pull-driven by Std after T) ◆S9 → G-7 → Q-2 → Q-3 → Q-4 → Q-5 ◆S10`
 
@@ -164,7 +170,7 @@ G1-G9 are the Final Borrow Checker plan's nine ([plan §2](../borrow-final-plan.
 | Gate | Statement | Executed by |
 | --- | --- | --- |
 | G10 | one owner per catalogued judgment: the architecture test names the owner of every §1.2 judgment of the contract and fails on a second definition; exception list empty | GATES A-1 |
-| G11 | the operation catalog is exhaustive and the only source: every operator case has every column; no operator-name arm outside `MirModel.fs`; the eight hand lists are deleted | CATALOG K-1..K-4 |
+| G11 | the operation catalog is exhaustive and the only source: every operator case has every column; no operator-name arm outside `MirModel.fs`; the eight hand lists are deleted | CATALOG K-1..K-7 |
 | G12 | the escape, forwarding-chain and callable-contract lattices are green with the `wrong-contract` judge in both library modes, sampled in S3; every audit witness is a pin with its twin | GENERATOR G-1..G-4, G-6 |
 | G13 | MIR090 runs in Shadow as an S3 gate by default (FOUNDATION-7 as amended; enabling Production needs a new decision row with the mirWork and zero-alarm evidence) with zero untriaged alarms over corpus, matrix store, Std and dogfood; for the viewed-storage class MIR090 is a second consumer of the one owner, not an independent verifier; a seeded-defect proof exists for every class of the audit's `defects.md`, each detected by its named gate: the viewed-storage class (#16-#22) by the escape family and the `wrong-contract` judge, demonstrated on a seeded viewed-storage defect (MIR090 reads the same shared map and cannot see a seed in it); the forwarded-projection, storage-backing, stated-empty and retention classes by MIR090; reintroduced duplicates by the one-owner gate | VERIFIERS X-2, GENERATOR G-5a/G-5b |
 | G14 | zero open entries in the allowlist for the core borrow producers (`Borrow*`, `MirBorrow`, `MirRelationInference`, `MirFlowVerification`'s borrow checks) and zero hits of the denied shapes of the one-owner gate (omitted flows, predicate defaults and map defaults are invisible to the syntactic allowlist, so the gate names them by shape: `undescribedIndependent`-style `Some []` defaults, single-root `Map.ofList` tables); the size gate covers the inference and verification files | GATES A-1, A-2, A-3 |
@@ -200,7 +206,7 @@ Every open item known on 25 October 2026 is a task, merged into a task, or dropp
 C5 (b)-(d), C6's P3s, C78 phase 3, C9's IO-1 gap, C11's WIP, C12's steps 2-5 and nine alarms, C10b's parity
 ceiling), the reviews' P3s, the before-freeze list, and the seven defects #16-#22 that have no census row today.
 
-## 8. Proposed decision rows (defaults; full text in the decision log)
+## 8. Decision rows (decided and proposed; full text and statuses in the decision log)
 
 | Row | Default |
 | --- | --- |
@@ -251,16 +257,16 @@ rotations and integration, all removed by §4.
 | S0 Stage 0 (incl. L-0 replication, L-4b) | 16 | 16-20 (L-11's 512 golden re-captures now run through `buk.ps1 goldens` classification, not by hand; the C1 re-merge is one conflict hunk by merge simulation) | 16 + 3 final Tier-C surfaces | 1 full at freeze + per-card profiles |
 | E0b + S1 CONTRACT (+Q-0) | 7 | 7 | 7 | docs profile (seconds) |
 | S2 CATALOG subset + GATES rules | 4 | 4-5 | 4 | 4 building |
-| S3 GENERATOR + K-3/K-5 | 7 | 7-9 | 7 | 7 building |
+| S3 GENERATOR + G-4 + K-3.1-K-3.9 + K-5 | 15 | 15-17 | 15 | 15 building |
 | S4 VIEWED-STORAGE + P-1 (critical path K-1 → V-1 → V-2 → V-3) | 6 | 6-9 | 6 (highest effort) | 6 building |
 | S5 PROVENANCE rest | 6 | 6-8 | 6 | 6 building |
-| S6 VERIFIERS + G-5a/G-5b/G-4/K-6 | 10 | 10-13 | 10 | 10 building |
+| S6 VERIFIERS + G-5a/G-5b/K-6/K-7 | 10 | 10-13 | 10 | 10 building |
 | S7 GATES close | 3 | 3 | 3 | 3 building |
 | S8 = T (Std rewrite starts) | 1 | 1-2 | 3 surfaces | 1 full + snapshot + soak + parity (≈100 min) |
 | S9 RESIDUALS (Std-pull after T) | 11 | 11-16 | 11 | 11 building |
 | S10 full QUALIFY G1-G16 | 5 | 5-6 | 5 + 3 surfaces | 1 full set (≈100 min) |
-| **Total to T (S8)** | **62** | **≈65-80 writer-runs** | **≈70 reviewer-runs** | **≈55 building S3 + 2 full freezes** |
-| **Total to S10** | **78** | **≈85-105 writer-runs** | **≈90 reviewer-runs** | **≈70 building S3 + 3 full freezes** |
+| **Total to T (S8)** | **73 (incl. E0b)** | **≈71-88 writer-runs** | **≈76 reviewer-runs** | **≈63 building S3 + 2 full freezes** |
+| **Total to S10** | **88 (incl. E0b)** | **≈87-110 writer-runs** | **≈95 reviewer-runs** | **≈79 building S3 + 3 full freezes** |
 
 Each building S3 is 37-38 compute-minutes on the single S3 slot; serial landings never queue behind another
 member of this sprint. Fix-round allowance is inside the run ranges: the second-P1 rule (§5) converts a
