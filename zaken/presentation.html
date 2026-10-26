@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zaken — a simple, agent-first successor proposal for Buk</title>
+<meta name="description" content="Zaken: Go/Zig simplicity, borrow checking without lifetimes, first-class errors, Jai-level metaprogramming, structured concurrency, and a compiler built for agents. A clean-break design proposal derived from Buk.">
+<style>
+:root{
+  --ink:#16181d; --paper:#eef0ea; --panel:#ffffff; --line:#c9cdc2; --line-dark:#2c2f36;
+  --accent:#b3401e; --accent-soft:#f3ddd2; --ok:#1d6b4f; --warn:#8a5a00;
+  --code-bg:#14161a; --code-ink:#e8e6df; --code-dim:#9aa0a6; --code-kw:#e0a458; --code-str:#a8c686; --code-fn:#7fb4c7; --code-com:#767c85;
+  --serif:"Iowan Old Style",Palatino,"Palatino Linotype",Georgia,serif;
+  --sans:"Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif;
+  --mono:Consolas,"Cascadia Code","SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.55}
+#progress{position:fixed;top:0;left:0;height:3px;background:var(--accent);width:0;z-index:60}
+nav#side{position:fixed;left:0;top:0;bottom:0;width:216px;padding:28px 18px;border-right:1px solid var(--line);background:var(--paper);overflow:auto;z-index:50}
+nav#side .brand{font-family:var(--serif);font-size:26px;font-weight:700;letter-spacing:.2px;margin:0 0 2px}
+nav#side .tag{font-size:12px;color:#4c5049;margin:0 0 22px;line-height:1.4}
+nav#side a{display:block;color:var(--ink);text-decoration:none;font-size:13.5px;padding:5px 8px;border-radius:4px;margin:1px 0}
+nav#side a:hover{background:#e2e5db}
+nav#side a.active{background:var(--ink);color:#fff}
+nav#side .keys{margin-top:22px;font-size:12px;color:#4c5049;line-height:1.6}
+kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line-dark);border-bottom-width:2px;border-radius:3px;padding:0 4px;background:#fff}
+main{margin-left:216px}
+section{max-width:980px;margin:0 auto;padding:84px 48px 72px;border-bottom:1px solid var(--line)}
+.num{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:2px;margin:0 0 10px}
+h1{font-family:var(--serif);font-size:64px;line-height:1.02;margin:0 0 18px;font-weight:700}
+h2{font-family:var(--serif);font-size:40px;line-height:1.12;margin:0 0 16px;font-weight:700}
+h3{font-size:19px;margin:26px 0 8px}
+.lede{font-size:21px;line-height:1.45;max-width:44em}
+p{max-width:46em}
+.small{font-size:14px;color:#3d4139}
+.verdict{border:2px solid var(--ink);background:var(--panel);padding:20px 24px;margin:28px 0;font-size:19px;line-height:1.45}
+.verdict strong{color:var(--accent)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:22px 0}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:22px 0}
+.stat{background:var(--panel);border:1px solid var(--line);padding:16px 18px}
+.stat b{display:block;font-family:var(--serif);font-size:32px;line-height:1.05}
+.stat span{font-size:13.5px;color:#3d4139}
+table{border-collapse:collapse;width:100%;margin:20px 0;font-size:14.5px;background:var(--panel)}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--ink);color:#fff;font-weight:600}
+td.win{background:#e4efe9} td.lose{background:var(--accent-soft)}
+ul,ol{max-width:46em;padding-left:22px}
+li{margin:5px 0}
+figure{margin:22px 0}
+figcaption{font-size:13.5px;color:#3d4139;margin-top:8px;max-width:52em}
+pre{background:var(--code-bg);color:var(--code-ink);border-radius:6px;padding:18px 20px;overflow:auto;font-family:var(--mono);font-size:13.5px;line-height:1.55;margin:0}
+pre .k{color:var(--code-kw)} pre .s{color:var(--code-str)} pre .f{color:var(--code-fn)} pre .c{color:var(--code-com);font-style:italic} pre .d{color:var(--code-dim)}
+code{font-family:var(--mono);font-size:.92em;background:#e3e6dd;border-radius:3px;padding:0 4px}
+pre code{background:none;padding:0}
+.tabs{display:flex;gap:0;flex-wrap:wrap;margin:22px 0 0}
+.tabs button{font-family:var(--sans);font-size:14px;font-weight:600;padding:9px 16px;border:1px solid var(--line-dark);background:var(--panel);color:var(--ink);cursor:pointer;margin-right:-1px}
+.tabs button[aria-selected="true"]{background:var(--ink);color:#fff}
+.tabpanel{display:none}
+.tabpanel.on{display:block}
+.tabpanel pre{border-radius:0 6px 6px 6px}
+.note{border:1px solid var(--line-dark);background:var(--panel);padding:14px 18px;margin:18px 0}
+.note em{color:var(--accent);font-style:normal;font-weight:700}
+.ksd{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:22px 0}
+.ksd div{padding:16px 18px;border:1px solid var(--line)}
+.ksd .k1{background:#e4efe9}.ksd .k2{background:var(--accent-soft)}.ksd .k3{background:#f4ecd2}
+.ksd h3{margin-top:0}
+.era{display:grid;grid-template-columns:110px 1fr;gap:16px;border-top:2px solid var(--ink);padding:14px 0}
+.era b{font-family:var(--mono);font-size:15px}
+footer{max-width:980px;margin:0 auto;padding:36px 48px 60px;font-size:14px;color:#3d4139}
+a{color:var(--accent)}
+@media (max-width:880px){
+  nav#side{position:static;width:auto;border-right:none;border-bottom:1px solid var(--line)}
+  nav#side a{display:inline-block}
+  main{margin-left:0}
+  section{padding:52px 22px}
+  h1{font-size:42px} h2{font-size:30px}
+  .grid2,.grid3,.ksd{grid-template-columns:1fr}
+}
+@media print{nav#side,#progress{display:none}main{margin:0}section{page-break-inside:avoid;border:none}}
+</style>
+</head>
+<body>
+<div id="progress" aria-hidden="true"></div>
+<nav id="side" aria-label="Sections">
+  <p class="brand">Zaken</p>
+  <p class="tag">A clean-break successor proposal for Buk. Design only — nothing implemented.</p>
+  <a href="#cover">Cover</a>
+  <a href="#verdict">Verdict</a>
+  <a href="#diagnosis">Buk today, in numbers</a>
+  <a href="#principles">Principles</a>
+  <a href="#tour">Language tour</a>
+  <a href="#borrow">Borrow, no lifetimes</a>
+  <a href="#errors">Errors, first-class</a>
+  <a href="#meta">Metaprogramming</a>
+  <a href="#async">Concurrency</a>
+  <a href="#stdlib">Standard library</a>
+  <a href="#compiler">Compiler &amp; agents</a>
+  <a href="#compare">Five languages</a>
+  <a href="#matrix">Keep / strip / defer</a>
+  <a href="#eras">Eras &amp; decision</a>
+  <p class="keys"><kbd>&darr;</kbd> / <kbd>Space</kbd> next &middot; <kbd>&uarr;</kbd> previous<br>Full text: <code>zaken/01&ndash;10</code></p>
+</nav>
+<main>
+
+<section id="cover">
+  <p class="num">00 &middot; PROPOSAL</p>
+  <h1>Zaken</h1>
+  <p class="lede">A simple, memory-safe systems language for the agent era: Go/Zig-sized surface,
+  a borrow checker with <b>no lifetimes</b>, errors as first-class values, Jai-level metaprogramming,
+  structured concurrency without function color — and a compiler whose diagnostics an AI agent can act on.</p>
+  <p>Derived from <b>Buk</b> by keeping its three proven ideas and rebuilding everything around them:</p>
+  <ol>
+    <li><b>Look / Change / Take</b> ownership, visible at every call site.</li>
+    <li><b>Lifetime-free borrowing</b> — rich analysis inside a body, seven spelled facts at boundaries, projected into a <code>.zki</code> interface (Buk&rsquo;s <code>.bki</code>, second iteration).</li>
+    <li><b>The typed <code>fails</code> edge</b> — distinct from <code>Result</code> data, <code>Option</code>, panic and cancellation.</li>
+  </ol>
+  <figure>
+<pre><code><span class="k">pub fn</span> <span class="f">load_config</span>(path: text.View, <span class="k">change</span> cache: Cache, <span class="k">take</span> fallback: Config)
+    -&gt; Config <span class="k">fails</span> LoadError {
+    <span class="k">let</span> raw = <span class="k">try</span> fs.<span class="f">read_text</span>(path) <span class="k">catch</span> _ =&gt; <span class="k">return</span> fallback
+    <span class="k">defer</span> raw.<span class="f">free</span>()
+    <span class="k">let</span> cfg = <span class="k">try</span> Config.<span class="f">parse</span>(raw.view)
+    cache.<span class="f">put_copy</span>(path, cfg)  <span class="c">// copies key+value; cfg stays ours</span>
+    <span class="k">return</span> cfg
+}
+<span class="c">// caller: try load_config("app.toml", change cache, take Config.defaults())</span></code></pre>
+    <figcaption>No lifetimes. No <code>&amp;mut</code>. No <code>async fn</code>. No exceptions. Mutation, transfer, failure and cleanup are all spelled where they happen.</figcaption>
+  </figure>
+</section>
+
+<section id="verdict">
+  <p class="num">01 &middot; THE HONEST VERDICT</p>
+  <h2>Everything at once fails. Staged, it works.</h2>
+  <div class="verdict">Adversarial review verdict: <strong>&ldquo;simple + no lifetimes + Jai meta + first-class errors + Go async + big stdlib&rdquo; fails as a simultaneous v1 claim. It survives as a staged north-star with era gates.</strong> This proposal obeys that verdict. Era 1 is deliberately small; no Era 1 material may claim Era 3&ndash;4 power.</div>
+  <p>Buk&rsquo;s history is the evidence: borrow qualification, performance gates GT1&ndash;GT5 and Meta were each carried for months because breadth was claimed before its foundation was qualified. Zaken&rsquo;s process fix is structural — numeric era gates are frozen <em>before</em> feature work, and a red gate freezes new features. (<a href="01-diagnosis.md">01-diagnosis</a>, <a href="10-migration-roadmap.md">10-roadmap</a>)</p>
+  <div class="grid3">
+    <div class="stat"><b>E0</b><span>2&ndash;4 week host-language bake-off + borrow/comptime prototype. Cheap, measured, decides what docs cannot.</span></div>
+    <div class="stat"><b>E1</b><span>Usable language + day-one stdlib + <code>fmt</code>/<code>test</code>/LSP-min. Agent writes real CLIs from JSON diagnostics alone.</span></div>
+    <div class="stat"><b>E2&ndash;E4</b><span>Full meta parity, scale runtime, signed distribution. Each behind its own frozen gate.</span></div>
+  </div>
+</section>
+
+<section id="diagnosis">
+  <p class="num">02 &middot; DIAGNOSIS</p>
+  <h2>Buk today: a mature core inside an unfinished language</h2>
+  <p class="lede">&ldquo;The semantic core is mature. The ordinary-program surface is not.&rdquo; — Buk&rsquo;s own <code>CONTEXT.md</code>. The numbers behind that sentence:</p>
+  <div class="grid3">
+    <div class="stat"><b>259k lines</b><span>of F# compiler (<code>src/</code>, 248 .fs/.fsi files at base). Largest file: <code>BodyBinding.fs</code>, 13,340 lines.</span></div>
+    <div class="stat"><b>HIR + 5 MIR phases</b><span>each fact produced, translated, re-verified. Verify-once was unsound until facts were moved to phase 1.</span></div>
+    <div class="stat"><b>~0%</b><span>— share of MIR work spent in the borrow solver. The top charges: contract inference 24.7%, double interface resolution 18.9%.</span></div>
+    <div class="stat"><b>10.66 s</b><span>for a 50k-line private edit (gate: &le;1 s, carried). S3 full suite 23.98 min (gate &le;16 min, carried).</span></div>
+    <div class="stat"><b>0</b><span>reproduced accepted-unsound borrow cases in the final-plan audit. Lifetime-free borrowing is <em>buildable</em> — Buk proved it.</span></div>
+    <div class="stat"><b>bsum blocked</b><span>the 5-module flagship still lacks number parsing, a real <code>HashMap</code>, text lines, portable file errors, <code>fmt</code>, an LSP.</span></div>
+  </div>
+  <p>What &ldquo;overdone&rdquo; means here: higher-kinded generics and specialization in the core; twelve projected boundary atoms; five surface fallible-Take dispositions; three allocator spellings; ten contract dimensions <em>inferred</em> instead of spelled; whole facilities designed years ahead of any executable evidence. Each mechanism multiplies the others (meta &times; incremental &times; projection &times; generics) at owner-plus-agents team size.</p>
+  <p>Root cause, one line: <b>Buk optimized for compiler-proven completeness; at small-team scale, completeness anti-compounds.</b> Zaken is the dual: spell the contract, shrink the mechanisms, finish the surface, spend compiler effort on diagnostics and speed. Full evidence: <a href="01-diagnosis.md">01-diagnosis.md</a>.</p>
+</section>
+
+<section id="principles">
+  <p class="num">03 &middot; PRINCIPLES</p>
+  <h2>Ten testable principles. One admission test per feature.</h2>
+  <ol>
+    <li><b>One obvious way, one owner.</b> No second spelling of the same meaning.</li>
+    <li><b>Authority and cost visible at the use site</b> — <code>change</code>, <code>take</code>, <code>try</code>, <code>await</code>, <code>any I</code>, <code>defer</code>.</li>
+    <li><b>Public contracts are spelled;</b> private ones may be inferred. (The deliberate reversal of Buk&rsquo;s deepest choice — and its biggest compile-cost center.)</li>
+    <li><b>The agent-need test:</b> a feature ships only if an agent can <em>discover</em> it via the facts API, get a located diagnostic with ranked fixes when misused, <em>apply</em> a fix and converge, and <em>diff</em> its contract effect. Fail any leg: cut or defer.</li>
+    <li><b>Errors are data</b> with types, stable codes and witnesses.</li>
+    <li><b>Metaprogramming is ordinary code, run earlier.</b> No second language, no token trees.</li>
+    <li><b>Deterministic cleanup; structured lifetime of work.</b> No detached anything.</li>
+    <li><b>Performance is a gate, and gates freeze features.</b></li>
+    <li><b>Truth has three states</b> — designed, implemented, evidenced — forever separated.</li>
+    <li><b>Budgets are design tools</b> — &le;40 keywords, one IR, file-size caps.</li>
+  </ol>
+  <div class="note"><em>Agent-era thesis:</em> agents need <b>fewer, more regular features</b> and <b>much better machinery around them</b> — facts, fixes, diffs, expansions. A language an agent can operate at 3 a.m. from <code>--json</code> output alone is also the language a tired human can operate. (<a href="02-principles.md">02-principles</a>)</div>
+</section>
+
+<section id="tour">
+  <p class="num">04 &middot; LANGUAGE TOUR</p>
+  <h2>Small surface, name-first, one formatter</h2>
+  <div class="grid2">
+    <figure>
+<pre><code><span class="k">type</span> Point <span class="k">struct</span> { x: f64, y: f64 }
+<span class="k">type</span> Shape <span class="k">enum</span> { Circle(r: f64), Rect(w: f64, h: f64) }
+<span class="k">type</span> Meters <span class="k">distinct</span> f64
+
+<span class="k">pub fn</span> <span class="f">area</span>(s: Shape) -&gt; f64 {
+    <span class="k">match</span> s {
+        .Circle(r)  =&gt; 3.14159 * r * r,
+        .Rect(w, h) =&gt; w * h,
+    }  <span class="c">// exhaustive: missing case = error + skeleton fix</span>
+}</code></pre>
+      <figcaption>Nominal types, no null, no implicit conversions. <code>match</code> is an exhaustive expression.</figcaption>
+    </figure>
+    <figure>
+<pre><code><span class="k">pub fn</span> <span class="f">sort</span>[T](<span class="k">change</span> xs: List[T], less: <span class="k">fn</span>(T, T) -&gt; bool) {
+    <span class="k">comptime</span> <span class="f">require</span>(T <span class="k">is</span> Copy <span class="k">or</span> T <span class="k">is</span> Movable,
+        <span class="s">"sort needs movable elements"</span>)
+    <span class="c">// a constraint is readable code, not a solver language</span>
+}
+
+<span class="k">interface</span> Display { <span class="k">fn</span> <span class="f">fmt</span>(self, <span class="k">change</span> w: Writer) <span class="k">fails</span> IoError }
+<span class="c">// generic param = static dispatch;  any Display = spelled vtable</span></code></pre>
+      <figcaption>Generics are compile-time parameters. Dispatch cost is spelled at the declaration.</figcaption>
+    </figure>
+  </div>
+  <ul>
+    <li><code>let</code> / <code>var</code> / <code>const</code>; one file = one module; declared name beats path; private by default.</li>
+    <li>Checked ints panic on overflow; wrapping is spelled. Strings: exactly two types — <code>text.View</code> and <code>text.String</code>.</li>
+    <li>Entry point injects the world: <code>fn main(rt: Runtime)</code> — allocator, IO, args, clock as a value. Tests swap in a deterministic runtime.</li>
+    <li>No generators, open enums, SIMD or runtime reflection in Era 1 — each refusal era-tagged in <a href="03-language.md">03-language</a>.</li>
+  </ul>
+</section>
+
+<section id="borrow">
+  <p class="num">05 &middot; BORROWING</p>
+  <h2>Borrow checking without lifetimes</h2>
+  <table>
+    <tr><th>Mode</th><th>Declaration</th><th>Call site</th><th>Meaning</th></tr>
+    <tr><td>Look</td><td><code>s: Shape</code></td><td><code>area(s)</code></td><td>shared loan — the default, never written</td></tr>
+    <tr><td>Change</td><td><code>change c: Cache</code></td><td><code>put(change c, &hellip;)</code></td><td>exclusive loan; ownership stays with caller</td></tr>
+    <tr><td>Take</td><td><code>take o: String</code></td><td><code>free(take o)</code></td><td>ownership moves; later use is a located error</td></tr>
+  </table>
+  <div class="grid2">
+    <div>
+      <h3>Inside a body: rich, invisible</h3>
+      <p>Polonius-family, edge-sensitive loan analysis — last-use loan ends, two-phase <code>change</code>, disjoint fields. The Era 1 claim is a <em>named fixture list</em> (conditional reborrow, get-or-insert, two-phase mutation, split views), not the word &ldquo;Polonius&rdquo;.</p>
+    </div>
+    <div>
+      <h3>At boundaries: finite, spelled</h3>
+      <p>The entire cross-function story is one clause — <code>-&gt; view[Item] of xs</code> — plus seven facts in <code>.zki</code>. No outlives syntax, no proof language. Ambiguous exclusive source = rejected, with the fixing annotation as a machine-applicable hint.</p>
+    </div>
+  </div>
+  <p><b>Loans are second-class</b> (locals, params, results — never heap fields, never across tasks; sync-owner handles excepted). That single restriction deletes most of what lifetimes exist to express. When code outgrows it, the diagnostic offers three ranked escapes: <code>take</code>/clone, restructure behind an accessor, or a generational <code>Handle[T]</code> whose stale access is a typed failure (check elided when the solver proves the owner live). Buk&rsquo;s audit found zero accepted-unsound cases for the two-layer design — Zaken inherits it instead of reinventing it. (<a href="03-language.md">03-language &sect;5</a>)</p>
+</section>
+
+<section id="errors">
+  <p class="num">06 &middot; ERRORS</p>
+  <h2>Errors are first-class citizens</h2>
+  <table>
+    <tr><th>Channel</th><th>Spelling</th><th>For</th></tr>
+    <tr><td>Failure edge</td><td><code>-&gt; T fails E</code></td><td>expected inability, typed — file missing</td></tr>
+    <tr><td>Absence</td><td><code>Option[T]</code></td><td>no value, no cause — key absent</td></tr>
+    <tr><td>Failure data</td><td><code>Result[T,E]</code></td><td>failure stored/collected as a value</td></tr>
+    <tr><td>Defect</td><td><code>panic</code> / trap</td><td>bugs — runs cleanup, aborts the operation</td></tr>
+  </table>
+  <figure>
+<pre><code><span class="k">pub type</span> LoadError <span class="k">enum</span> {
+    NotFound(path: text.String),                 <span class="c">// code load.not_found = 1201</span>
+    Permission(path: text.String, os_code: i32),  <span class="c">// payloads always — never bare tags</span>
+    Parse(line: u32, column: u32, message: text.String),
+}
+
+<span class="k">var</span> tx = <span class="k">try</span> db.<span class="f">begin</span>()
+<span class="k">onfail</span> tx.<span class="f">rollback</span>()   <span class="c">// failure exits only</span>
+<span class="k">defer</span>  tx.<span class="f">close</span>()      <span class="c">// every exit</span>
+<span class="k">try</span> tx.<span class="f">exec</span>(stmt)       <span class="c">// every propagation site is greppable</span>
+tx.<span class="f">commit</span>()             <span class="c">// discharges the must_drop obligation</span></code></pre>
+    <figcaption>Propagation never allocates. Codes, <code>Display</code>, JSON and <code>zaken explain load.not_found</code> are derived by readable std meta code — runtime failures arrive as structured records an agent can triage, not strings to scrape. (<a href="04-errors.md">04-errors</a>)</figcaption>
+  </figure>
+</section>
+
+<section id="meta">
+  <p class="num">07 &middot; METAPROGRAMMING</p>
+  <h2>Jai-level metaprogramming, disciplined</h2>
+  <p class="lede">Hard requirement: at least Jai level. No macro language exists — ordinary code, run earlier, with typed generation and hard determinism. (Jai is closed/unreleased; claims rest on community primer/wiki — see <a href="05-metaprogramming.md">05</a>.)</p>
+  <table>
+    <tr><th>Capability</th><th>Jai form</th><th>Zaken form</th><th>Era</th></tr>
+    <tr><td>Run code at compile time</td><td><code>#run</code></td><td class="win"><code>const X = f()</code> — any pure fn, no marker</td><td>E1</td></tr>
+    <tr><td>Inspect types/decls</td><td><code>Type_Info</code></td><td class="win"><code>std.meta.fields(T)</code>, annotations as values</td><td>E2</td></tr>
+    <tr><td>Generate code &amp; types</td><td><code>#insert</code>, modify blocks</td><td class="win"><code>quote</code> + one splice <code>$( )</code>, hygienic, origins kept</td><td>E2&ndash;E3</td></tr>
+    <tr><td>Drive the compiler</td><td>message loop; build is a program</td><td class="win"><code>build.zaken</code>: declared action DAG + messages — cacheable</td><td>E2/E4</td></tr>
+    <tr><td>Replace macros/derives</td><td>no macro system</td><td class="win">no macro system; derives are std library functions</td><td>E1&ndash;E2</td></tr>
+  </table>
+  <figure>
+<pre><code><span class="k">const</span> CRC_TABLE: [u32; 256] = <span class="f">build_crc_table</span>()  <span class="c">// #run, Zaken spelling</span>
+
+<span class="k">impl</span> Eq <span class="k">for</span> Point = derive_eq(Point)  <span class="c">// a library fn over std.meta — read it, fork it</span>
+
+<span class="k">fn</span> <span class="f">accessors</span>(T: <span class="k">type</span>) -&gt; meta.Code {
+    <span class="k">var</span> out = meta.Code.empty
+    <span class="k">comptime for</span> f <span class="k">in</span> meta.<span class="f">fields</span>(T) {
+        out.<span class="f">add</span>(<span class="k">quote</span> { <span class="k">pub fn</span> $(f.name)(self) -&gt; $(f.type) { <span class="k">return</span> self.$(f.name) } })
+    }
+    <span class="k">return</span> out   <span class="c">// checked at construction; `zaken expand` shows it as plain Zaken</span>
+}</code></pre>
+    <figcaption>Pure evaluator, declared file inputs, content-hash caching, budgets as located diagnostics. Acceptance = a six-case parity portfolio, each with a handwritten oracle. If a case needs a compiler builtin, the design fails its own test.</figcaption>
+  </figure>
+</section>
+
+<section id="async">
+  <p class="num">08 &middot; CONCURRENCY</p>
+  <h2>Go-easy concurrency, without color or races</h2>
+  <figure>
+<pre><code><span class="k">fn</span> <span class="f">fetch_all</span>(rt: Runtime, urls: view[text.View]) -&gt; List[Page] <span class="k">fails</span> NetError {
+    <span class="k">let</span> shared = Mutex.<span class="f">new</span>(List[Page].<span class="f">new</span>(rt.alloc))  <span class="c">// the Mutex is the sync owner</span>
+    <span class="k">scope</span> {                                   <span class="c">// owns every child; no detached spawn exists</span>
+        <span class="k">for</span> u <span class="k">in</span> urls {
+            <span class="k">spawn</span> {
+                <span class="k">let</span> p = <span class="k">try await</span> rt.net.<span class="f">get</span>(u)  <span class="c">// both costs spelled</span>
+                shared.<span class="f">with</span> |<span class="k">change</span> pages| pages.<span class="f">push</span>(p)
+            }
+        }
+    }  <span class="c">// scope exit: all children done — or cancelled and drained, cleanup run</span>
+    <span class="k">return</span> shared.<span class="f">into_inner</span>()
+}  <span class="c">// capturing a plain `var` by change in two children = compile error</span></code></pre>
+    <figcaption>No <code>async fn</code>: suspension is an inferred, spelled-in-<code>.zki</code> fact; <code>await</code> appears only where suspension is possible. (<a href="06-concurrency.md">06-concurrency</a>)</figcaption>
+  </figure>
+  <ul>
+    <li><b>Race freedom is derived, never asserted.</b> Values cross tasks by <code>take</code>, by immutability, or inside <code>Mutex</code>/<code>Channel</code>. There is no <code>unsafe impl Send</code> to get wrong.</li>
+    <li><b>Cancellation drains.</b> It is never a failure value and never abandons a cleanup obligation — checked at suspension points like returns.</li>
+    <li><b>One std runtime</b>, stackless; scheduler facts are queryable; tests replay interleavings from a seed. Multi-thread work-stealing is Era 3; Era 1 programs recompile unchanged.</li>
+  </ul>
+</section>
+
+<section id="stdlib">
+  <p class="num">09 &middot; STANDARD LIBRARY</p>
+  <h2>The language stays small because the library is finished</h2>
+  <div class="verdict">The day-one rule: <strong>anything a 200-line CLI needs ships in Era 1 std, tested — or Era 1 is not done.</strong> No language feature jumps this queue.</div>
+  <table>
+    <tr><th>Era 1</th><th>Era 2</th><th>Era 3+</th></tr>
+    <tr>
+      <td><code>kernel, alloc (Arena!), collections (real HashMap), text, fmt, parse, io, fs, process, json, time, random, sync, async, meta, test</code></td>
+      <td>derived serialization everywhere, fuzz harnesses, DNS, full Unicode, benchmarks vs Rust controls</td>
+      <td>async net + TLS, regex, compression, crypto, SIMD</td>
+    </tr>
+  </table>
+  <ul>
+    <li>Allocators are values captured by owners (<code>List.new(rt.alloc)</code>) — no global, no per-call threading. Ephemeral work: one <code>in arena { }</code> statement replaces Buk&rsquo;s three spellings.</li>
+    <li>Std errors are enums with portable kind + native payload (<code>FsErrorKind</code> + OS code) — the exact gap bsum hit.</li>
+    <li>Every doc example compiles and runs in CI. Agents copy working code, not prose-shaped code.</li>
+    <li>Acceptance: an agent writes bsum-class + JSON-filter CLIs using only docs and <code>zaken explain</code> — recorded. (<a href="07-stdlib.md">07-stdlib</a>)</li>
+  </ul>
+</section>
+
+<section id="compiler">
+  <p class="num">10 &middot; COMPILER &amp; AGENT TOOLING</p>
+  <h2>One IR, content identity, diagnostics as the product</h2>
+  <pre><code>source ─&gt; parse (one full-fidelity tree for compiler, fmt, LSP, expand)
+       ─&gt; resolve + typecheck (demand-driven query DB)
+       ─&gt; comptime eval (the ONE MIR interpreter)
+       ─&gt; MIR (single, typed by construction; borrow check on CFGs)
+       ─&gt; LLVM (release) / Cranelift [E2 dev]   ─&gt; .zki on every check/build</code></pre>
+  <div class="grid2">
+    <div>
+      <h3>Implementation: Zig, gated</h3>
+      <p>Zig primary (arenas/indices fit IRs, fast builds, single binary); Rust fallback. The choice is made by a <b>timeboxed E0 bake-off</b> scored on build time, check latency and agent task success — measured, not argued. Self-hosting is an Era 3 <em>trial</em> with differential tests, not a bootstrap hostage. F#/.NET and Go are rejected with reasons in <a href="08-compiler.md">08-compiler</a>.</p>
+    </div>
+    <div>
+      <h3>Performance gates (frozen now)</h3>
+      <p><code>check</code> after a 1-line edit in 50k lines: <b>&lt; 1 s</b>. Cold: <b>&lt; 8 s</b>. Hello-CLI build: <b>&lt; 2 s</b>, binary <b>&le; 300 KB</b>. Buk&rsquo;s carried GT misses, restated as entry conditions — red gate = feature freeze.</p>
+    </div>
+  </div>
+  <h3>The agent contract</h3>
+  <ul>
+    <li>Every command (<code>check build run test fmt expand explain api-diff audit graph</code>) speaks versioned <code>--json</code>; the human view is a rendering of the same structure.</li>
+    <li>Diagnostics carry stable codes, labeled spans, a <b>witness</b> (loan graph, failure path, suspension chain, expansion origin) and <b>ranked, convergent, machine-applicable fixes</b>.</li>
+    <li>The facts API (same schema over LSP, same query DB — one parser, no drift) answers: loans, failure sets, may-suspend/may-block, allocation sites, expansion trees.</li>
+    <li><code>api-diff</code> over <code>.zki</code> enforces semver mechanically: removed decl, widened <code>fails</code>, renumbered error code = breaking, caught pre-publish.</li>
+    <li>An <b>agent regression suite</b> publishes, per release, the fraction of canned broken programs an agent fixes to green using only JSON + <code>explain</code>. &ldquo;Agent-first&rdquo; as a number.</li>
+  </ul>
+</section>
+
+<section id="compare">
+  <p class="num">11 &middot; SAME PROGRAM, FIVE LANGUAGES</p>
+  <h2>Read a file, parse it, cache it, fail typed, clean up</h2>
+  <p>Pick a tab. The task is identical; watch what each language makes you write, what it hides, and what it cannot say.</p>
+  <div class="tabs" role="tablist" aria-label="Language comparison">
+    <button role="tab" id="tab-zaken" aria-controls="panel-zaken" aria-selected="true">Zaken</button>
+    <button role="tab" id="tab-buk" aria-controls="panel-buk" aria-selected="false">Buk</button>
+    <button role="tab" id="tab-rust" aria-controls="panel-rust" aria-selected="false">Rust</button>
+    <button role="tab" id="tab-go" aria-controls="panel-go" aria-selected="false">Go</button>
+    <button role="tab" id="tab-zig" aria-controls="panel-zig" aria-selected="false">Zig</button>
+    <button role="tab" id="tab-c" aria-controls="panel-c" aria-selected="false">C</button>
+  </div>
+  <div class="tabpanel on" id="panel-zaken" role="tabpanel" aria-labelledby="tab-zaken">
+<pre><code><span class="k">pub fn</span> <span class="f">load</span>(path: text.View, <span class="k">change</span> cache: Cache, <span class="k">take</span> fallback: Config)
+    -&gt; Config <span class="k">fails</span> LoadError {
+    <span class="k">let</span> raw = <span class="k">try</span> fs.<span class="f">read_text</span>(path) <span class="k">catch</span> _ =&gt; <span class="k">return</span> fallback
+    <span class="k">defer</span> raw.<span class="f">free</span>()
+    <span class="k">let</span> cfg = <span class="k">try</span> Config.<span class="f">parse</span>(raw.view)
+    cache.<span class="f">put_copy</span>(path, cfg)  <span class="c">// copies key+value; cfg stays ours</span>
+    <span class="k">return</span> cfg
+}</code></pre>
+    <p class="small">Authority (<code>change</code>/<code>take</code>), failure (<code>fails</code>/<code>try</code>) and cleanup (<code>defer</code>) are all at the site. Borrow-checked; no lifetimes.</p>
+  </div>
+  <div class="tabpanel" id="panel-buk" role="tabpanel" aria-labelledby="tab-buk">
+<pre><code><span class="k">export func</span> <span class="f">Load</span>(path: Text, <span class="k">change</span> cache: Cache, <span class="k">take</span> fallback: Config): Config <span class="k">fails</span> LoadError {
+    <span class="k">let</span> raw: Text = <span class="k">try</span> Fs.<span class="f">ReadText</span>(path) <span class="k">catch</span> { |_| <span class="k">return</span> fallback }
+    <span class="k">use</span> raw
+    <span class="k">let</span> cfg: Config = <span class="k">try</span> Config.<span class="f">Parse</span>(raw)
+    cache.<span class="f">Put</span>(path, cfg)
+    <span class="k">return</span> cfg
+}</code></pre>
+    <p class="small">Buk&rsquo;s body is fine — Zaken keeps this skeleton. Buk&rsquo;s cost is around ordinary code: inferred 10-dimension contracts, allocation destinations, authority grants, and the still-missing <code>Parse</code>/<code>HashMap</code>/<code>fmt</code> underneath.</p>
+  </div>
+  <div class="tabpanel" id="panel-rust" role="tabpanel" aria-labelledby="tab-rust">
+<pre><code><span class="k">pub fn</span> <span class="f">load</span>(path: &amp;Path, cache: &amp;<span class="k">mut</span> Cache, fallback: Config)
+    -&gt; <span class="f">Result</span>&lt;Config, LoadError&gt; {
+    <span class="k">let</span> raw = <span class="k">match</span> fs::<span class="f">read_to_string</span>(path) {
+        Ok(s) =&gt; s, Err(_) =&gt; <span class="k">return</span> Ok(fallback),
+    };
+    <span class="k">let</span> cfg = Config::<span class="f">parse</span>(&amp;raw)?;   <span class="c">// conversion From impl lives elsewhere</span>
+    cache.<span class="f">put</span>(path, cfg.<span class="f">clone</span>());
+    Ok(cfg)                            <span class="c">// raw dropped here — silently</span>
+}</code></pre>
+    <p class="small">Powerful and safe — and the three costs you pay daily: lifetime vocabulary when the checker pushes back, conversions defined away from the site, destruction invisible at the site.</p>
+  </div>
+  <div class="tabpanel" id="panel-go" role="tabpanel" aria-labelledby="tab-go">
+<pre><code><span class="k">func</span> <span class="f">Load</span>(path <span class="k">string</span>, cache *Cache, fallback Config) (Config, <span class="k">error</span>) {
+    raw, err := os.<span class="f">ReadFile</span>(path)
+    <span class="k">if</span> err != <span class="k">nil</span> { <span class="k">return</span> fallback, <span class="k">nil</span> }
+    cfg, err := <span class="f">ParseConfig</span>(raw)
+    <span class="k">if</span> err != <span class="k">nil</span> { <span class="k">return</span> Config{}, fmt.<span class="f">Errorf</span>(<span class="s">"load %s: %w"</span>, path, err) }
+    cache.<span class="f">Put</span>(path, cfg)  <span class="c">// goroutine-safe? the types cannot say</span>
+    <span class="k">return</span> cfg, <span class="k">nil</span>   <span class="c">// GC owns cleanup; races are runtime luck</span>
+}</code></pre>
+    <p class="small">Go-simple, Go-honest — and untyped errors, no race or lifetime story in the types at all. Zaken keeps Go&rsquo;s <code>defer</code> and runtime ergonomics, adds the missing types.</p>
+  </div>
+  <div class="tabpanel" id="panel-zig" role="tabpanel" aria-labelledby="tab-zig">
+<pre><code><span class="k">pub fn</span> <span class="f">load</span>(alloc: std.mem.Allocator, path: []<span class="k">const</span> u8,
+            cache: *Cache, fallback: Config) !Config {
+    <span class="k">const</span> raw = std.fs.cwd().<span class="f">readFileAlloc</span>(alloc, path, 1 &lt;&lt; 20)
+        <span class="k">catch return</span> fallback;
+    <span class="k">defer</span> alloc.<span class="f">free</span>(raw);
+    <span class="k">const</span> cfg = <span class="k">try</span> <span class="f">parseConfig</span>(alloc, raw); <span class="c">// which file? a tag can't say</span>
+    <span class="k">try</span> cache.<span class="f">put</span>(path, cfg);
+    <span class="k">return</span> cfg;  <span class="c">// aliasing safety is the programmer's discipline</span>
+}</code></pre>
+    <p class="small">No hidden control flow, superb <code>comptime</code> — Zaken adopts both, then fixes tag-only errors (payloads + codes) and allocator threading (owners capture storage), and adds the borrow checker Zig refuses.</p>
+  </div>
+  <div class="tabpanel" id="panel-c" role="tabpanel" aria-labelledby="tab-c">
+<pre><code><span class="c">/* Borrows `path`. Mutates `cache`. Takes ownership of `fallback`.
+   Returns 0 on success and writes *out; on error returns -errno.
+   Caller must config_free(*out). Not thread-safe on `cache`. */</span>
+<span class="k">int</span> <span class="f">load_config</span>(<span class="k">const char</span> *path, cache_t *cache,
+                config_t *fallback, config_t **out) {
+    <span class="k">char</span> *raw = <span class="f">read_file</span>(path);
+    <span class="k">if</span> (!raw) { *out = fallback; <span class="k">return</span> 0; }  <span class="c">// fallback leak if parse path forgets…</span>
+    config_t *cfg = <span class="f">config_parse</span>(raw);
+    <span class="k">if</span> (!cfg) { <span class="f">free</span>(raw); <span class="f">config_free</span>(fallback); <span class="k">return</span> -EINVAL; }
+    <span class="f">cache_put</span>(cache, path, cfg);  <span class="c">// who owns cfg now? see comment v3</span>
+    <span class="f">free</span>(raw); *out = cfg; <span class="k">return</span> 0;
+}</code></pre>
+    <p class="small">The baseline: every Zaken mechanism deletes a named line of this — ownership comments (<code>change</code>/<code>take</code>), sentinel errors (<code>fails</code>), manual unwind paths (<code>defer</code>/<code>onfail</code>), aliasing discipline (the checker).</p>
+  </div>
+</section>
+
+<section id="matrix">
+  <p class="num">12 &middot; KEEP / STRIP / DEFER</p>
+  <h2>The negotiation surface, on one slide</h2>
+  <div class="ksd">
+    <div class="k1"><h3>Keep (Buk semantics)</h3><p>Look/Change/Take &middot; lifetime-free two-layer borrow &middot; <code>.bki</code>&rarr;<code>.zki</code> projection &middot; <code>fails</code> edge + <code>try</code> &middot; colorless execution &middot; obligations vs reclaim &middot; exhaustive match &middot; <code>[]</code> generics &middot; name-first &middot; one Iterator &middot; truth ledgers &middot; corpus discipline</p></div>
+    <div class="k2"><h3>Strip (second spellings)</h3><p>HKT &middot; specialization &middot; generative domains &middot; <code>view struct</code> &middot; 5 Take dispositions &middot; 3 allocator syntaxes &middot; trailing fact lists &middot; 12 atoms &rarr; 7 &middot; per-edit grants &middot; triple-role <code>$</code> &middot; compiler derives &middot; inferred <em>public</em> contracts</p></div>
+    <div class="k3"><h3>Defer (era-tagged)</h3><p>quote transforms <b>E3</b> &middot; SmartFFI <b>E4</b> &middot; generators <b>E3</b> &middot; open sums &middot; SIMD <b>E3</b> &middot; multi-thread runtime <b>E3</b> &middot; source-free distribution <b>E4</b> &middot; <code>i128</code> <b>E2</b></p></div>
+  </div>
+  <table>
+    <tr><th></th><th>Keywords</th><th>Ways to fail a call</th><th>Meta systems</th><th>Compiler IRs</th><th>Error payloads</th></tr>
+    <tr><td>Buk</td><td>~60+</td><td>edge + sets + 5 dispositions</td><td>Meta V2, multi-owner</td><td>HIR + 5-phase MIR</td><td>yes</td></tr>
+    <tr><td>Rust</td><td>~50</td><td>Result / Option / panic</td><td>decl + proc macros + const</td><td>HIR / THIR / MIR</td><td>as data</td></tr>
+    <tr><td>Go</td><td>25</td><td><code>error</code> values, panic</td><td>none (+generate)</td><td>SSA</td><td>strings</td></tr>
+    <tr><td>Zig</td><td>~45</td><td>error-tag unions</td><td><code>comptime</code></td><td>ZIR / AIR</td><td class="lose">no</td></tr>
+    <tr><td><b>Zaken</b></td><td class="win">&le; 40</td><td class="win">1 edge + sets</td><td class="win">1 — comptime code</td><td class="win">1 MIR</td><td class="win">yes + stable codes</td></tr>
+  </table>
+</section>
+
+<section id="eras">
+  <p class="num">13 &middot; ERAS &amp; THE DECISION ASKED</p>
+  <h2>Staged claims, each falsifiable</h2>
+  <div class="era"><b>E0</b><p><b>Prototype (2&ndash;4 wks).</b> Zig-vs-Rust bake-off; checker + MIR skeleton; borrow fixtures; comptime incrementality bound. <em>Gate: published scorecard; host language chosen on evidence.</em></p></div>
+  <div class="era"><b>E1</b><p><b>Usable.</b> Core language, errors, comptime eval, single-thread scopes, day-one stdlib, <code>fmt</code>/<code>test</code>/<code>expand</code>/LSP-min, <code>.zki</code> v1. <em>Gate: perf numbers above; agent writes real CLIs from JSON alone, recorded.</em></p></div>
+  <div class="era"><b>E2</b><p><b>Meta.</b> Reflection, derives-as-library, computed types, hermetic <code>build.zaken</code>, <code>Handle[T]</code>, Cranelift dev builds. <em>Gate: Jai-parity portfolio green against handwritten oracles.</em></p></div>
+  <div class="era"><b>E3</b><p><b>Scale.</b> Work-stealing runtime, net/TLS, transforms, generators, self-host trial. <em>Gate: published benchmarks vs Go/Rust; self-host go/no-go by measurement.</em></p></div>
+  <div class="era"><b>E4</b><p><b>Distribution.</b> Signed <code>.zki</code> publishing, treaty FFI generation. <em>Gate: hostile-input qualification, dated record.</em></p></div>
+  <div class="verdict"><strong>Decision ZAKEN-001 (proposed, owner-ratified only):</strong> adopt this design for <b>E0 only</b>. Buk continues unchanged. After E0&rsquo;s scorecard, a second owner decision picks Zaken-primary, Buk-primary, or dual maintenance — with evidence this document cannot have today. Even on rejection, the diagnosis stands: formatter, HashMap, parsing, grant granularity and the gate-freeze rule are worth fixing inside Buk itself.</div>
+  <p class="small">Open questions and unresolved research items are carried verbatim in <a href="10-migration-roadmap.md">10-migration-roadmap.md &sect;5</a> — including the frozen BKI-INFERENCE cross-check for the spelled-contracts rule, and the secondary-source status of Jai/Zig/Elm primaries.</p>
+</section>
+</main>
+
+<footer>
+  <p><b>Zaken</b> — design proposal in <code>zaken/</code> (README + 01&ndash;10). Status: proposed, clean break, Buk untouched, nothing implemented.
+  Review surface: <a href="02-principles.md">02-principles</a> and <a href="09-comparison.md">09-comparison</a>. Slice: ZAKEN-PROPOSAL-001, draft PR for owner ratification.</p>
+</footer>
+
+<script>
+(function(){
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tabs [role="tab"]'));
+  function pick(tab){
+    tabs.forEach(function(t){
+      var on = t === tab;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      document.getElementById(t.getAttribute('aria-controls')).classList.toggle('on', on);
+    });
+  }
+  tabs.forEach(function(t){ t.addEventListener('click', function(){ pick(t); }); });
+
+  var sections = Array.prototype.slice.call(document.querySelectorAll('main > section'));
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav#side a'));
+  var prog = document.getElementById('progress');
+  function currentIndex(){
+    var y = window.scrollY + 120, idx = 0;
+    sections.forEach(function(s, i){ if (s.offsetTop <= y) idx = i; });
+    return idx;
+  }
+  function onScroll(){
+    var idx = currentIndex();
+    links.forEach(function(a){
+      a.classList.toggle('active', a.getAttribute('href') === '#' + sections[idx].id);
+    });
+    var max = document.documentElement.scrollHeight - window.innerHeight;
+    prog.style.width = (max > 0 ? (window.scrollY / max) * 100 : 0) + '%';
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  window.addEventListener('resize', onScroll);
+  onScroll();
+
+  document.addEventListener('keydown', function(e){
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    var idx = currentIndex(), next = null;
+    if (e.key === 'ArrowDown' || e.key === ' ') next = Math.min(idx + 1, sections.length - 1);
+    if (e.key === 'ArrowUp') next = Math.max(idx - 1, 0);
+    if (next !== null && next !== idx) { e.preventDefault(); sections[next].scrollIntoView(); }
+  });
+})();
+</script>
+</body>
+</html>
