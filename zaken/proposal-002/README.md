@@ -1,3 +1,5 @@
+> **Migrated (2026-10-27).** The frozen design now lives in https://github.com/RtlZeroMemory/Zaken (migrated from this branch at `af418a508`). This directory is archival; read and change the design there.
+
 # Zaken: a proposal
 
 **Zaken is a native, memory-safe systems language derived from Buk.** It keeps
